@@ -11,6 +11,7 @@
     "build": "vite build && tsc -p tsconfig.server.json",
     "start": "node dist/server/index.js",
     "db:migrate": "tsx src/server/db/migrate.ts",
+    "db:backup": "tsx src/server/db/backup.ts",
     "playwright:install": "playwright install chromium",
     "test": "vitest run --config vitest.unit.config.ts",
     "test:watch": "vitest --config vitest.unit.config.ts",

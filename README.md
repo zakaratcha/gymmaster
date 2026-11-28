@@ -54,3 +54,32 @@ npm run dev   # http://127.0.0.1:5173
 Локальные dev-аккаунты: `first-admin@local` и `second-trainer@local`, пароль `changeme`.
 
 Тесты: `npm run test:e2e`, `npm run test:api`. Линт и типы: `npm run lint`.
+
+## Резервная копия
+
+```bash
+npm run db:backup                      # data/backups/gymmaster-<YYYYMMDD-HHmmss>.db
+npm run db:backup -- <путь>/snap.db    # свой путь, относительно текущего каталога
+```
+
+- Снимает целостный снимок БД через `VACUUM INTO`. Сервер останавливать не нужно.
+- Источник — БД сервера: `GYMMASTER_DB_PATH`, иначе `data/gymmaster.db`.
+- Каталог `data/backups/` создаётся сам и в git не попадает.
+- Если файл назначения уже существует, даже пустой, команда завершается ошибкой и не трогает его.
+- Путь передавайте после `--`, иначе путь, начинающийся с `-`, npm примет за свой флаг.
+
+Восстановление:
+
+1. Остановить сервер.
+2. Удалить `-wal` и `-shm` рядом с текущей БД (`data/gymmaster.db-wal`, `data/gymmaster.db-shm`). Иначе SQLite применит чужой WAL к снимку и испортит его.
+3. Заменить файл БД снимком: `cp data/backups/<снимок>.db data/gymmaster.db`.
+4. Запустить сервер.
+
+Проверка снимка без восстановления: скопировать его и запустить сервер на копии.
+
+```bash
+cp data/backups/<снимок>.db /tmp/snap-check.db
+GYMMASTER_DB_PATH=/tmp/snap-check.db PORT=5174 npm run dev
+```
+
+Сам снимок серверу не отдавайте: сервер включает WAL, выполняет миграции и пишет сессии, то есть изменит файл бэкапа.
