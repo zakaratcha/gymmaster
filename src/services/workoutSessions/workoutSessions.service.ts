@@ -1,6 +1,7 @@
 import { workoutSessionsClient } from './workoutSessions.client';
 import type {
   ActiveWorkoutSession,
+  CompletedWorkoutSessionSummary,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
   WorkoutSession
@@ -17,6 +18,14 @@ export async function createWorkoutSession(
 ): Promise<WorkoutSession> {
   const response = await workoutSessionsClient.create(clientId, payload);
   return response.workoutSession;
+}
+
+export async function listCompletedWorkoutSessions(
+  clientId: string,
+  splitTag?: string
+): Promise<readonly CompletedWorkoutSessionSummary[]> {
+  const response = await workoutSessionsClient.listCompleted(clientId, splitTag);
+  return response.workoutSessions;
 }
 
 export async function getActiveWorkoutSession(clientId: string): Promise<WorkoutSession | null> {

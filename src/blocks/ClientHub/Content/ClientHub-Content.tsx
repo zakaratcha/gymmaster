@@ -118,7 +118,7 @@ export const ClientHubContent: FC<ClientHubContentProps> = ({
             session={latestCompletedSession}
             onRetry={onSessionsRetry}
           />
-          <ClientHubHistory onOpen={onHistoryOpen} />
+          <ClientHubHistory clientId={client.id} onOpen={onHistoryOpen} />
           <ClientHubSplit
             addDisabled={id === undefined || staticMode || splitTagsLoading}
             error={splitTagsError}

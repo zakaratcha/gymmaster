@@ -9,6 +9,7 @@ import {
   getLatestCompletedWorkoutSession,
   getPreviousWorkoutSession,
   getWorkoutSessionById,
+  listCompletedWorkoutSessions,
   updateWorkoutSession,
   WorkoutSessionAlreadyInProgressError,
   WorkoutSessionCompletedError,
@@ -81,6 +82,29 @@ workoutSessionsRouter.post('/', async (req, res) => {
 
     throw error;
   }
+});
+
+workoutSessionsRouter.get('/', async (req, res) => {
+  const { clientId: clientIdParam } = readParams(req);
+  const clientId = readClientId(clientIdParam);
+  if (clientId === undefined) {
+    res.status(400).json({ error: 'Некорректный id клиента' });
+    return;
+  }
+
+  const splitTag: unknown = req.query.splitTag;
+  if (splitTag !== undefined && typeof splitTag !== 'string') {
+    res.status(400).json({ error: 'Некорректный тег' });
+    return;
+  }
+
+  const result = await listCompletedWorkoutSessions(req.auth!, clientId, splitTag);
+  if (result === undefined) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+
+  res.json(result);
 });
 
 workoutSessionsRouter.get('/active', async (req, res) => {

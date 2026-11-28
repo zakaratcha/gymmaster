@@ -1,0 +1,41 @@
+.RecentWorkouts-Header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    justify-content: center;
+
+    width: 40px;
+    height: 40px;
+    margin-left: calc(-1 * var(--space-sm));
+
+    transition: background-color var(--transition-fast);
+    text-decoration: none;
+
+    color: var(--color-text);
+    border-radius: 50%;
+
+    font-size: 1.375rem;
+    line-height: 1;
+
+    &:hover {
+      background-color: var(--color-surface-elevated);
+    }
+  }
+
+  h1 {
+    margin: 0;
+
+    letter-spacing: -0.01em;
+
+    color: var(--color-text);
+
+    font-size: var(--font-size-xl);
+    font-weight: 700;
+    line-height: 1.25;
+  }
+}

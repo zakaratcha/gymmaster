@@ -14,6 +14,7 @@ import { PlannedWorkoutEditor } from '../blocks/PlannedWorkoutEditor/PlannedWork
 import { PlannedWorkoutList } from '../blocks/PlannedWorkoutList/PlannedWorkoutList';
 import { PreviousWorkoutComparison } from '../blocks/PreviousWorkoutComparison/PreviousWorkoutComparison';
 import { Profile } from '../blocks/Profile/Profile';
+import { RecentWorkouts } from '../blocks/RecentWorkouts/RecentWorkouts';
 import { Shell } from '../blocks/Shell/Shell';
 import { Workouts } from '../blocks/Workouts/Workouts';
 import { WorkoutSession } from '../blocks/WorkoutSession/WorkoutSession';
@@ -31,6 +32,7 @@ export const AppRoutes: FC = () => {
           <Route path='/clients/:id/exercises/:exerciseId/history' element={<ExerciseHistoryScreen />} />
           <Route path='/clients/:id' element={<ClientHub />} />
           <Route path='/clients/:id/plans' element={<PlannedWorkoutList />} />
+          <Route path='/clients/:id/workouts' element={<RecentWorkouts />} />
           <Route path='/clients/:id/plans/new' element={<PlannedWorkoutEditor />} />
           <Route path='/clients/:id/plans/:planId' element={<PlannedWorkoutEditor />} />
           <Route path='/exercises' element={<Exercises />} />

@@ -4,6 +4,7 @@ import { api } from '../api/api.service';
 import { ApiClient } from '../api/ApiClient';
 import type {
   ActiveWorkoutSessionsResponse,
+  CompletedWorkoutSessionsResponse,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
   WorkoutSessionActiveResponse,
@@ -40,6 +41,13 @@ class WorkoutSessionsClient extends ApiClient {
 
   async create(clientId: string, payload: CreateWorkoutSessionRequest): Promise<WorkoutSessionResponse> {
     return await api.post<WorkoutSessionResponse>(this.getWorkoutSessionsUrl(clientId), payload);
+  }
+
+  async listCompleted(clientId: string, splitTag?: string): Promise<CompletedWorkoutSessionsResponse> {
+    return await api.get<CompletedWorkoutSessionsResponse>(this.getWorkoutSessionsUrl(clientId), {
+      params: splitTag === undefined ? undefined : { splitTag },
+      cache: { disabled: true }
+    });
   }
 
   async getActive(clientId: string): Promise<WorkoutSessionActiveResponse> {

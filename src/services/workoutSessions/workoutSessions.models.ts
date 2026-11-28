@@ -66,3 +66,16 @@ export type WorkoutSessionLatestCompletedResponse = {
 export type WorkoutSessionPreviousResponse = {
   readonly workoutSession: WorkoutSession | null;
 };
+
+export type CompletedWorkoutSessionSummary = {
+  readonly id: string;
+  readonly splitTag: string;
+  readonly completedAt: string;
+  readonly exerciseCount: number;
+  readonly setCount: number;
+  readonly volumeKg: number;
+};
+
+export type CompletedWorkoutSessionsResponse = {
+  readonly workoutSessions: readonly CompletedWorkoutSessionSummary[];
+};

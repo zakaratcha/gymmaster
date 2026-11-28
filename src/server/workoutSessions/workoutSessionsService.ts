@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, inArray, lt, ne } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 
 import type { PlannedWorkout } from '../../services/plans/plans.models.ts';
+import { toSplitTagKey } from '../../services/splitTags/splitTags.utils.ts';
 import type {
   ActiveWorkoutSessionsResponse,
+  CompletedWorkoutSessionsResponse,
   WorkoutSession,
   WorkoutSessionActiveResponse,
   WorkoutSessionExercise,
@@ -298,6 +300,70 @@ export async function getLatestCompletedWorkoutSession(
 
   const row = await getWorkoutSessionRowByStatus(auth, clientId, 'completed');
   return { workoutSession: row === undefined ? null : await loadWorkoutSession(auth, row) };
+}
+
+export async function listCompletedWorkoutSessions(
+  auth: AuthContext,
+  clientId: string,
+  splitTag?: string
+): Promise<CompletedWorkoutSessionsResponse | undefined> {
+  if (!(await hasClient(auth, clientId))) {
+    return undefined;
+  }
+
+  const rows = await getDb()
+    .select({
+      id: workoutSessions.id,
+      splitTag: workoutSessions.splitTag,
+      completedAt: workoutSessions.completedAt,
+      exerciseCount: countDistinct(sessionExercises.id),
+      setCount: count(sessionSets.id),
+      volumeKg: sql<number>`coalesce(sum(${sessionSets.reps} * ${sessionSets.weightKg}), 0)`
+    })
+    .from(workoutSessions)
+    .leftJoin(
+      sessionExercises,
+      and(eq(sessionExercises.workoutSessionId, workoutSessions.id), eq(sessionExercises.trainerId, auth.trainerId))
+    )
+    .leftJoin(
+      sessionSets,
+      and(eq(sessionSets.sessionExerciseId, sessionExercises.id), eq(sessionSets.trainerId, auth.trainerId))
+    )
+    .where(
+      and(
+        eq(workoutSessions.trainerId, auth.trainerId),
+        eq(workoutSessions.clientId, clientId),
+        eq(workoutSessions.status, 'completed')
+      )
+    )
+    .groupBy(workoutSessions.id)
+    .orderBy(
+      desc(workoutSessions.completedAt),
+      desc(workoutSessions.startedAt),
+      desc(workoutSessions.createdAt),
+      desc(workoutSessions.id)
+    );
+
+  const splitTagKey = splitTag === undefined ? '' : toSplitTagKey(splitTag);
+
+  return {
+    workoutSessions: rows.flatMap(row => {
+      if (row.completedAt === null || (splitTagKey.length > 0 && toSplitTagKey(row.splitTag) !== splitTagKey)) {
+        return [];
+      }
+
+      return [
+        {
+          id: row.id,
+          splitTag: row.splitTag,
+          completedAt: row.completedAt,
+          exerciseCount: row.exerciseCount,
+          setCount: row.setCount,
+          volumeKg: row.volumeKg
+        }
+      ];
+    })
+  };
 }
 
 export async function getWorkoutSessionById(

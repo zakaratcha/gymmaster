@@ -1,6 +1,8 @@
+import { api } from '../../../../src/services/api/api.service';
 import { workoutSessionsClient } from '../../../../src/services/workoutSessions/workoutSessions.client';
 import type {
   ActiveWorkoutSessionsResponse,
+  CompletedWorkoutSessionsResponse,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
   WorkoutSessionActiveResponse,
@@ -212,5 +214,51 @@ export async function completeWorkoutSessionWithoutAuth(
     workoutSessionsClient.complete,
     clientId,
     sessionId
+  );
+}
+
+export async function listCompletedWorkoutSessions(
+  clientId: string,
+  splitTag?: string
+): Promise<CompletedWorkoutSessionsResponse> {
+  return await requestAsAdmin<CompletedWorkoutSessionsResponse, [string, string?]>(
+    workoutSessionsClient.listCompleted,
+    clientId,
+    splitTag
+  );
+}
+
+export async function listCompletedWorkoutSessionsForTrainer(
+  clientId: string
+): Promise<CompletedWorkoutSessionsResponse> {
+  return await requestAsTrainer<CompletedWorkoutSessionsResponse, [string]>(
+    workoutSessionsClient.listCompleted,
+    clientId
+  );
+}
+
+export async function listCompletedWorkoutSessionsWithoutAuth(
+  clientId: string
+): Promise<CompletedWorkoutSessionsResponse> {
+  return await requestWithoutAuth<CompletedWorkoutSessionsResponse, [string]>(
+    workoutSessionsClient.listCompleted,
+    clientId
+  );
+}
+
+// Клиент API передаёт тег одним параметром, поэтому повтор splitTag собирается в URL вручную.
+function getCompletedWorkoutSessionsUrlWithTags(clientId: string, splitTags: readonly string[]): string {
+  const query = new URLSearchParams(splitTags.map(splitTag => ['splitTag', splitTag]));
+
+  return `${api.baseUrl}/api/clients/${encodeURIComponent(clientId)}/workout-sessions?${query.toString()}`;
+}
+
+export async function listCompletedWorkoutSessionsWithRepeatedTag(
+  clientId: string,
+  splitTags: readonly string[]
+): Promise<CompletedWorkoutSessionsResponse> {
+  return await requestAsAdmin<CompletedWorkoutSessionsResponse, [string]>(
+    url => api.get<CompletedWorkoutSessionsResponse>(url, { cache: { disabled: true } }),
+    getCompletedWorkoutSessionsUrlWithTags(clientId, splitTags)
   );
 }

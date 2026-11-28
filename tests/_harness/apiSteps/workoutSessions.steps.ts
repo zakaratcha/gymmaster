@@ -3,8 +3,10 @@ import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
 import type {
+  CompletedWorkoutSessionsResponse,
   CreateWorkoutSessionRequest,
-  UpdateWorkoutSessionRequest
+  UpdateWorkoutSessionRequest,
+  WorkoutSession
 } from '../../../src/services/workoutSessions/workoutSessions.models';
 import { createClient, createClientForTrainer } from '../commands/clients/createClient';
 import { createExercise, createExerciseForTrainer } from '../commands/exercises/createExercise';
@@ -31,6 +33,10 @@ import {
   listActiveWorkoutSessions,
   listActiveWorkoutSessionsForTrainer,
   listActiveWorkoutSessionsWithoutAuth,
+  listCompletedWorkoutSessions,
+  listCompletedWorkoutSessionsForTrainer,
+  listCompletedWorkoutSessionsWithoutAuth,
+  listCompletedWorkoutSessionsWithRepeatedTag,
   updateWorkoutSession,
   updateWorkoutSessionForTrainer,
   updateWorkoutSessionWithoutAuth
@@ -772,3 +778,99 @@ Then('прошлой аналогичной тренировки нет', functi
   expect(this.lastError).toBeUndefined();
   expect(this.previousWorkoutSession).toBeNull();
 });
+
+function requireSessionAt(this: ApiWorld, position: number): WorkoutSession {
+  const session = this.workoutSessions?.[position - 1];
+  if (session === undefined) {
+    throw new Error(`Нет сессии ${position}`);
+  }
+
+  return session;
+}
+
+async function saveCompletedWorkoutSessions(
+  this: ApiWorld,
+  request: () => Promise<CompletedWorkoutSessionsResponse>
+): Promise<void> {
+  try {
+    const response = await request();
+    this.completedWorkoutSessions = response.workoutSessions;
+    this.lastError = undefined;
+  } catch (error) {
+    setApiError.call(this, error);
+  }
+}
+
+Given(
+  'у второго клиента есть завершённая тренировка с тегом {string}',
+  async function (this: ApiWorld, splitTag: string) {
+    this.secondaryClient ??= await createClient({ name: 'Борис' });
+    const created = await createWorkoutSession(this.secondaryClient.id, { splitTag });
+    await completeWorkoutSession(this.secondaryClient.id, created.workoutSession.id);
+  }
+);
+
+When('я запрашиваю список завершённых тренировок через API', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  await saveCompletedWorkoutSessions.call(this, () => listCompletedWorkoutSessions(clientId));
+});
+
+When(
+  'я запрашиваю список завершённых тренировок через API с тегом {string}',
+  async function (this: ApiWorld, splitTag: string) {
+    const clientId = requireClient.call(this);
+    await saveCompletedWorkoutSessions.call(this, () => listCompletedWorkoutSessions(clientId, splitTag));
+  }
+);
+
+When(
+  'я запрашиваю список завершённых тренировок через API с тегами {string} и {string}',
+  async function (this: ApiWorld, firstSplitTag: string, secondSplitTag: string) {
+    const clientId = requireClient.call(this);
+    await saveCompletedWorkoutSessions.call(this, () =>
+      listCompletedWorkoutSessionsWithRepeatedTag(clientId, [firstSplitTag, secondSplitTag])
+    );
+  }
+);
+
+When('я запрашиваю список завершённых тренировок через API от имени другого тренера', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  await saveCompletedWorkoutSessions.call(this, () => listCompletedWorkoutSessionsForTrainer(clientId));
+});
+
+When('я запрашиваю список завершённых тренировок через API без авторизации', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  await saveCompletedWorkoutSessions.call(this, () => listCompletedWorkoutSessionsWithoutAuth(clientId));
+});
+
+Then('список завершённых тренировок через API содержит сессии {string}', function (this: ApiWorld, positions: string) {
+  const expected = positions.split(',').map(position => requireSessionAt.call(this, Number(position.trim())));
+
+  expect(this.lastError).toBeUndefined();
+  expect(this.completedWorkoutSessions?.map(session => session.id)).toEqual(expected.map(session => session.id));
+  expect(
+    this.completedWorkoutSessions?.map(session => ({ splitTag: session.splitTag, completedAt: session.completedAt }))
+  ).toEqual(expected.map(session => ({ splitTag: session.splitTag, completedAt: session.completedAt })));
+});
+
+Then('список завершённых тренировок через API пуст', function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.completedWorkoutSessions).toEqual([]);
+});
+
+Then(
+  'сводка сессии {int} в списке завершённых тренировок: упражнений {int}, подходов {int}, объём {float} кг',
+  function (this: ApiWorld, position: number, exerciseCount: number, setCount: number, volumeKg: number) {
+    const session = requireSessionAt.call(this, position);
+
+    expect(this.lastError).toBeUndefined();
+    expect(this.completedWorkoutSessions?.find(item => item.id === session.id)).toEqual({
+      id: session.id,
+      splitTag: session.splitTag,
+      completedAt: session.completedAt,
+      exerciseCount,
+      setCount,
+      volumeKg
+    });
+  }
+);

@@ -1,0 +1,13 @@
+.RecentWorkouts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+
+  width: 100%;
+  max-width: var(--content-width);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--space-lg);
+
+  background-color: var(--color-bg);
+}

@@ -307,6 +307,12 @@ export class ClientHubBlock extends Block {
     await expect(dialog.getByRole('button', { name: exerciseName, exact: true })).toHaveCount(0);
   }
 
+  async openRecentWorkouts(): Promise<void> {
+    await this.waitForReady();
+    await this.page.getByRole('link', { name: 'Последние тренировки', exact: true }).click();
+    await expect(this.page).toHaveURL(/\/clients\/[^/]+\/workouts$/);
+  }
+
   async openLatestCompletedResult(): Promise<void> {
     await this.waitForWorkoutDataReady();
     await this.findBySelector('latestWorkoutLink').click();

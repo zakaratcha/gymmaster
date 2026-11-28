@@ -7,7 +7,11 @@ import type { ExerciseHistoryResponse } from '../../src/services/exerciseHistory
 import type { Exercise } from '../../src/services/exercises/exercises.models';
 import type { PlannedWorkout } from '../../src/services/plans/plans.models';
 import type { AdminTrainer, Trainer } from '../../src/services/trainers/trainers.models';
-import type { ActiveWorkoutSession, WorkoutSession } from '../../src/services/workoutSessions/workoutSessions.models';
+import type {
+  ActiveWorkoutSession,
+  CompletedWorkoutSessionSummary,
+  WorkoutSession
+} from '../../src/services/workoutSessions/workoutSessions.models';
 
 export class ApiWorld extends World {
   adminTrainer?: AdminTrainer;
@@ -20,6 +24,7 @@ export class ApiWorld extends World {
   archivedExercise?: Exercise;
   client?: Client;
   clients?: readonly Client[];
+  completedWorkoutSessions?: readonly CompletedWorkoutSessionSummary[];
   exercise?: Exercise;
   exerciseHistory?: ExerciseHistoryResponse;
   historyFixtures?: readonly {
