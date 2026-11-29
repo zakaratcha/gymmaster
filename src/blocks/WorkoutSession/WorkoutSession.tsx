@@ -7,6 +7,11 @@ import type { Client } from '../../services/clients/clients.models';
 import { getClientById } from '../../services/clients/clients.service';
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
+import {
+  COMPLETION_SUMMARY_UNITS,
+  type CompletionSummary
+} from '../../services/workoutSessions/completionSummary.models';
+import { buildCompletionSummary } from '../../services/workoutSessions/completionSummary.utils';
 import type {
   UpdateWorkoutSessionRequest,
   WorkoutSession as WorkoutSessionModel
@@ -22,6 +27,7 @@ import { Dialog } from '../Dialog/Dialog';
 import { ExerciseHistory } from '../ExerciseHistory/ExerciseHistory';
 import { WorkoutComparison } from '../WorkoutComparison/WorkoutComparison';
 import { WorkoutSessionActions } from './Actions/WorkoutSession-Actions';
+import { WorkoutSessionCompleteDialog } from './CompleteDialog/WorkoutSession-CompleteDialog';
 import { WorkoutSessionErrorBlock } from './ErrorBlock/WorkoutSession-ErrorBlock';
 import { WorkoutSessionExerciseList } from './ExerciseList/WorkoutSession-ExerciseList';
 import { WorkoutSessionForm } from './Form/WorkoutSession-Form';
@@ -50,6 +56,8 @@ type WorkoutSessionState = {
   saveSuccess: boolean;
   saving: boolean;
   completing: boolean;
+  completionSummary?: CompletionSummary;
+  completionError?: string;
   setClient(value: Client): void;
   setSession(value: WorkoutSessionModel): void;
   setPreviousSession(value: WorkoutSessionModel | null): void;
@@ -62,6 +70,8 @@ type WorkoutSessionState = {
   setSaveSuccess(value: boolean): void;
   setSaving(value: boolean): void;
   setCompleting(value: boolean): void;
+  setCompletionSummary(value: CompletionSummary | undefined): void;
+  setCompletionError(value: string | undefined): void;
   addExercise(exerciseId: string, exerciseName: string): void;
   removeExercise(position: number): void;
   moveExercise(from: number, to: number): void;
@@ -163,6 +173,12 @@ export const WorkoutSession: FC = observer(() => {
     },
     setCompleting(value) {
       this.completing = value;
+    },
+    setCompletionSummary(value) {
+      this.completionSummary = value;
+    },
+    setCompletionError(value) {
+      this.completionError = value;
     },
     addExercise(exerciseId, exerciseName) {
       this.drafts = [
@@ -351,29 +367,38 @@ export const WorkoutSession: FC = observer(() => {
     [state]
   );
 
-  const saveFacts = useCallback(async (): Promise<boolean> => {
+  const persistFacts = useCallback(
+    async (payload: UpdateWorkoutSessionRequest): Promise<void> => {
+      if (clientId === undefined || sessionId === undefined) {
+        throw new Error('Тренировка не найдена');
+      }
+
+      const updated = await updateWorkoutSession(clientId, sessionId, payload);
+      state.setSession(updated);
+    },
+    [clientId, sessionId, state]
+  );
+
+  const saveFacts = useCallback(async (): Promise<void> => {
     if (clientId === undefined || sessionId === undefined || state.session?.status !== 'in_progress') {
-      return false;
+      return;
     }
 
     const validation = buildPayload(state.drafts);
     if (!validation.ok) {
       state.setFormError(validation.error);
-      return false;
+      return;
     }
 
     state.setFormError(undefined);
     state.setSaveSuccess(false);
     try {
-      const updated = await updateWorkoutSession(clientId, sessionId, validation.payload);
-      state.setSession(updated);
+      await persistFacts(validation.payload);
       state.setSaveSuccess(true);
-      return true;
     } catch {
       state.setFormError('Не удалось сохранить факт тренировки');
-      return false;
     }
-  }, [clientId, sessionId, state]);
+  }, [clientId, persistFacts, sessionId, state]);
 
   const handleSave = useCallback(
     async (event: SyntheticEvent<HTMLFormElement>) => {
@@ -392,31 +417,67 @@ export const WorkoutSession: FC = observer(() => {
     [saveFacts, state]
   );
 
-  const handleComplete = useCallback(async () => {
-    if (clientId === undefined || sessionId === undefined || state.saving || state.completing) {
+  const handleComplete = useCallback(() => {
+    const currentSession = state.session;
+    if (state.saving || state.completing || currentSession?.status !== 'in_progress') {
+      return;
+    }
+
+    const validation = buildPayload(state.drafts);
+    if (!validation.ok) {
+      state.setFormError(validation.error);
+      return;
+    }
+
+    state.setCompletionError(undefined);
+    state.setCompletionSummary(
+      buildCompletionSummary({
+        startedAt: currentSession.startedAt,
+        now: Date.now(),
+        plan: currentSession.plan,
+        exercises: validation.payload.exercises,
+        units: COMPLETION_SUMMARY_UNITS,
+        random: Math.random()
+      })
+    );
+  }, [state]);
+
+  const handleCancelComplete = useCallback(() => {
+    if (state.completing) {
+      return;
+    }
+
+    state.setCompletionSummary(undefined);
+  }, [state]);
+
+  const handleConfirmComplete = useCallback(async () => {
+    if (clientId === undefined || sessionId === undefined || state.completing) {
       return;
     }
 
     state.setCompleting(true);
+    state.setCompletionError(undefined);
     try {
-      const saved = await saveFacts();
-      if (!saved) {
-        return;
+      const validation = buildPayload(state.drafts);
+      if (!validation.ok) {
+        throw new Error(validation.error);
       }
 
+      await persistFacts(validation.payload);
       const homePath = workoutTabsStore.homePath;
       await completeWorkoutSession(clientId, sessionId);
       await navigate(homePath);
     } catch {
-      state.setFormError('Не удалось завершить тренировку');
+      state.setCompletionError('Не удалось завершить тренировку');
     } finally {
       state.setCompleting(false);
     }
-  }, [clientId, navigate, saveFacts, sessionId, state]);
+  }, [clientId, navigate, persistFacts, sessionId, state]);
 
   const session = state.session;
   const client = state.client;
   const historyExerciseId = state.historyExerciseId;
+  const completionSummary = state.completionSummary;
   const inProgress = session?.status === 'in_progress';
   const mutationDisabled = state.saving || state.completing;
   const factList = (
@@ -475,6 +536,15 @@ export const WorkoutSession: FC = observer(() => {
           </>
         )}
       </WorkoutSessionMain>
+      {inProgress && completionSummary !== undefined && (
+        <WorkoutSessionCompleteDialog
+          completing={state.completing}
+          error={state.completionError}
+          summary={completionSummary}
+          onCancel={handleCancelComplete}
+          onConfirm={handleConfirmComplete}
+        />
+      )}
       {inProgress && historyExerciseId !== undefined && clientId !== undefined && clientId.length > 0 && (
         <Dialog ariaLabel='История упражнения' onCancel={handleCloseHistory}>
           <ExerciseHistory

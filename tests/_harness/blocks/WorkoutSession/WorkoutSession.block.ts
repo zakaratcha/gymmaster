@@ -1,7 +1,10 @@
 import { expect } from '@playwright/test';
-import type { Page as PlaywrightPage } from 'playwright';
+import type { Locator, Page as PlaywrightPage, Route } from 'playwright';
 
 import { Block } from '../../classes/Block';
+
+const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
+const PHRASE_PREFIX = 'Это как ';
 
 export class WorkoutSessionBlock extends Block {
   readonly selectors = {
@@ -19,6 +22,7 @@ export class WorkoutSessionBlock extends Block {
     setValue: '.WorkoutSession-SetValue',
     save: '.WorkoutSession-Save',
     complete: '.WorkoutSession-Complete',
+    completeDialog: '.WorkoutSession-CompleteDialog',
     previous: '.WorkoutSession-Previous',
     split: '.WorkoutSession-Split'
   } as const;
@@ -171,20 +175,135 @@ export class WorkoutSessionBlock extends Block {
     });
     const completeResponse = this.page.waitForResponse(response => {
       const url = new URL(response.url());
-      return (
-        response.request().method() === 'POST' &&
-        /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/.test(url.pathname)
-      );
+      return response.request().method() === 'POST' && COMPLETE_PATH.test(url.pathname);
     });
 
+    await this.openCompleteDialog();
     const [savedResponse, completedResponse] = await Promise.all([
       patchResponse,
       completeResponse,
-      this.findBySelector('complete').click()
+      this.completeDialogButton('Завершить и сохранить').click()
     ]);
     expect(savedResponse.status()).toBe(200);
     expect(completedResponse.status()).toBe(200);
     await expect(this.page).not.toHaveURL(/\/workouts\/[^/]+\/[^/]+$/);
+  }
+
+  private completeDialogButton(name: 'Отмена' | 'Завершить и сохранить'): Locator {
+    return this.findBySelector('completeDialog').getByRole('button', { name, exact: true });
+  }
+
+  private summaryValue(label: string): Locator {
+    return this.findBySelector('completeDialog')
+      .locator('.WorkoutSession-MetaRow')
+      .filter({ has: this.page.getByText(label, { exact: true }) })
+      .locator('span')
+      .nth(1);
+  }
+
+  private summaryPhrase(): Locator {
+    return this.findBySelector('completeDialog').locator('p', { hasText: PHRASE_PREFIX });
+  }
+
+  async openCompleteDialog(): Promise<void> {
+    await this.findBySelector('complete').click();
+  }
+
+  async cancelCompleteDialog(): Promise<void> {
+    await this.completeDialogButton('Отмена').click();
+    await this.expectCompleteDialogClosed();
+  }
+
+  async clickConfirmCompleteDialog(): Promise<void> {
+    await this.completeDialogButton('Завершить и сохранить').click();
+  }
+
+  async confirmCompleteDialog(): Promise<void> {
+    const dialog = this.findBySelector('completeDialog');
+    await this.clickConfirmCompleteDialog();
+    await expect
+      .poll(async () => (await dialog.count()) === 0 || (await dialog.locator(this.getSelector('error')).count()) > 0)
+      .toBe(true);
+  }
+
+  async expectCompleteDialogClosed(): Promise<void> {
+    await expect(this.findBySelector('completeDialog')).toHaveCount(0);
+  }
+
+  async expectCompleteDialogError(message: string): Promise<void> {
+    const dialog = this.findBySelector('completeDialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(this.getSelector('error'))).toHaveText(message);
+  }
+
+  async expectCompleteDialogButtonsDisabled(): Promise<void> {
+    await expect(this.completeDialogButton('Отмена')).toBeDisabled();
+    await expect(this.completeDialogButton('Завершить и сохранить')).toBeDisabled();
+  }
+
+  async expectSummaryDuration(): Promise<void> {
+    await expect(this.summaryValue('Длительность')).toHaveText(/^\d{2}:\d{2}$|^\d+ ч \d{2} мин$/);
+  }
+
+  async expectSummaryPlanCompletion(value: string): Promise<void> {
+    await expect(this.summaryValue('Выполнение плана')).toHaveText(value);
+  }
+
+  async expectSummaryVolume(value: string): Promise<void> {
+    await expect(this.summaryValue('Объём')).toHaveText(value);
+  }
+
+  async expectSummaryPhrase(): Promise<void> {
+    await expect(this.summaryPhrase()).toHaveText(new RegExp(String.raw`^${PHRASE_PREFIX}\S`));
+  }
+
+  async expectNoSummaryPhrase(): Promise<void> {
+    await expect(this.findBySelector('completeDialog')).toBeVisible();
+    await expect(this.summaryValue('Объём')).toBeVisible();
+    await expect(this.summaryPhrase()).toHaveCount(0);
+  }
+
+  async expectSummaryPhraseNumber(): Promise<void> {
+    await expect(this.summaryPhrase()).toHaveText(new RegExp(String.raw`^${PHRASE_PREFIX}\d+(,\d)? \S`));
+  }
+
+  async failNextComplete(status: number): Promise<void> {
+    let failed = false;
+    await this.page.route(COMPLETE_PATH, async route => {
+      if (route.request().method() !== 'POST' || failed) {
+        await route.continue();
+        return;
+      }
+
+      failed = true;
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Временная ошибка сервера' })
+      });
+    });
+  }
+
+  async delayNextComplete(): Promise<void> {
+    const held: Route[] = [];
+    await this.page.route(COMPLETE_PATH, async route => {
+      if (route.request().method() !== 'POST' || held.length > 0) {
+        await route.continue();
+        return;
+      }
+
+      held.push(route);
+    });
+  }
+
+  async expectInProgress(): Promise<void> {
+    await this.waitForReady();
+    await expect(this.findBySelector('status')).toHaveText('В процессе');
+    await expect(this.findBySelector('form')).toBeVisible();
+  }
+
+  async expectFormErrorText(message: string): Promise<void> {
+    await expect(this.findBySelector('form').locator(this.getSelector('error'))).toHaveText(message);
   }
 
   async reload(): Promise<void> {

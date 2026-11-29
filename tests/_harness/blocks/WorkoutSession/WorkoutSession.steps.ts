@@ -259,3 +259,74 @@ When('я открываю сравнение с прошлой трениров�
   await new WorkoutSessionBlock(this.page).openPrevious(splitTag);
   await new PreviousWorkoutComparisonBlock(this.page).waitForReady();
 });
+
+When('я нажимаю «Завершить тренировку»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).openCompleteDialog();
+});
+
+When('я отменяю завершение тренировки', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).cancelCompleteDialog();
+});
+
+When('я подтверждаю завершение тренировки', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).confirmCompleteDialog();
+});
+
+When('я нажимаю «Завершить и сохранить»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).clickConfirmCompleteDialog();
+});
+
+Given('следующее завершение тренировки завершится ошибкой {int}', async function (this: CustomWorld, status: number) {
+  await new WorkoutSessionBlock(this.page).failNextComplete(status);
+});
+
+Given('ответ на завершение тренировки задерживается', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).delayNextComplete();
+});
+
+Then('окно завершения тренировки закрыто', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogClosed();
+});
+
+Then(
+  'окно завершения тренировки открыто и показывает ошибку {string}',
+  async function (this: CustomWorld, message: string) {
+    await new WorkoutSessionBlock(this.page).expectCompleteDialogError(message);
+  }
+);
+
+Then('кнопки окна завершения тренировки неактивны', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogButtonsDisabled();
+});
+
+Then('сводка завершения показывает длительность в формате времени', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSummaryDuration();
+});
+
+Then('сводка завершения показывает выполнение плана {string}', async function (this: CustomWorld, value: string) {
+  await new WorkoutSessionBlock(this.page).expectSummaryPlanCompletion(value);
+});
+
+Then('сводка завершения показывает объём {string}', async function (this: CustomWorld, value: string) {
+  await new WorkoutSessionBlock(this.page).expectSummaryVolume(value);
+});
+
+Then('сводка завершения показывает фразу, начинающуюся с «Это как »', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSummaryPhrase();
+});
+
+Then('в сводке завершения нет фразы «Это как …»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoSummaryPhrase();
+});
+
+Then('число во фразе сводки завершения — целое или с одним знаком после запятой', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSummaryPhraseNumber();
+});
+
+Then('тренировка отображается как тренировка в процессе', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectInProgress();
+});
+
+Then('форма тренировки показывает ошибку {string}', async function (this: CustomWorld, message: string) {
+  await new WorkoutSessionBlock(this.page).expectFormErrorText(message);
+});
