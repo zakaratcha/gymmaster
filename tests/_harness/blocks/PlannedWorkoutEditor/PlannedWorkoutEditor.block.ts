@@ -31,6 +31,11 @@ export class PlannedWorkoutEditorBlock extends Block {
     await this.findBySelector('tag').fill(splitTag);
   }
 
+  async expectPlanFields(plannedDate: string, splitTag: string): Promise<void> {
+    await expect(this.findBySelector('date')).toHaveValue(plannedDate);
+    await expect(this.findBySelector('tag')).toHaveValue(splitTag);
+  }
+
   async addExercise(name: string): Promise<void> {
     await this.findBySelector('exerciseSelect').selectOption({ label: name });
     await this.findBySelector('addExercise').click();

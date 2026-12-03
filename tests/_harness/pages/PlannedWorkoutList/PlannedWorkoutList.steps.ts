@@ -68,6 +68,13 @@ When(
   }
 );
 
+Then(
+  'редактор плана показывает дату {string} и тег {string}',
+  async function (this: CustomWorld, plannedDate: string, splitTag: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectPlanFields(plannedDate, splitTag);
+  }
+);
+
 When('я добавляю в план упражнение {string}', async function (this: CustomWorld, exerciseName: string) {
   await new PlannedWorkoutEditorBlock(this.page).addExercise(exerciseName);
 });

@@ -3,6 +3,7 @@ import { cn } from '@bem-react/classname';
 
 import type { PlannedWorkout } from '../../../services/plans/plans.models';
 import { formatPlannedDate } from '../../../services/util/format.utils';
+import { ClientHubOpenPlan } from '../OpenPlan/ClientHub-OpenPlan';
 import { ClientHubPlanCount } from '../PlanCount/ClientHub-PlanCount';
 import { ClientHubPlanRow } from '../PlanRow/ClientHub-PlanRow';
 import { ClientHubPlansError } from '../PlansError/ClientHub-PlansError';
@@ -45,6 +46,7 @@ export const ClientHubPlan: FC<ClientHubPlanProps> = ({
             {formatPlannedDate(nearestPlan.plannedDate)} · {nearestPlan.splitTag}
           </span>
           {plans.length > 1 && <ClientHubPlanCount>+ ещё {plans.length - 1}</ClientHubPlanCount>}
+          <ClientHubOpenPlan clientId={nearestPlan.clientId} planId={nearestPlan.id} />
         </ClientHubPlanRow>
       )}
       <ClientHubStubAction disabled={!plansAvailable} onClick={onAllPlans} />

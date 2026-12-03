@@ -9,6 +9,7 @@ import { ClientsPage } from '../../pages/Clients/Clients.page';
 import type { CustomWorld } from '../../world';
 import { ClientCreateFormBlock } from '../ClientCreateForm/ClientCreateForm.block';
 import { ClientsBlock } from '../Clients/Clients.block';
+import { PlannedWorkoutEditorBlock } from '../PlannedWorkoutEditor/PlannedWorkoutEditor.block';
 import { SplitTagFieldBlock } from '../SplitTagField/SplitTagField.block';
 import { WorkoutSessionBlock } from '../WorkoutSession/WorkoutSession.block';
 import { ClientHubBlock, type ClientHubSection } from './ClientHub.block';
@@ -245,6 +246,31 @@ Then('на карточке клиента отображается ближай
   const block = new ClientHubBlock(this.page);
   await block.waitForWorkoutDataReady();
   await block.expectNearestPlan(text);
+});
+
+When('я открываю ближайший план на карточке клиента', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).openNearestPlan();
+  await new PlannedWorkoutEditorBlock(this.page).waitForReady();
+});
+
+Then('адрес страницы — экран плана', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectPlanUrl();
+});
+
+Then('блок «Ближайший план» показывает «Нет предстоящих планов»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectPlansEmpty();
+});
+
+Then('блок «Ближайший план» показывает ошибку загрузки', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectPlansLoadError();
+});
+
+Then('блок «Ближайший план» показывает загрузку', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectPlansLoading();
+});
+
+Then('блок «Ближайший план» не показывает действие «Открыть»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectNoOpenPlan();
 });
 
 Then(/^действие «Старт с плана» (доступно|недоступно)$/, async function (this: CustomWorld, state: string) {

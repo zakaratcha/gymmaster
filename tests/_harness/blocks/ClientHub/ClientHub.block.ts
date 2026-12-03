@@ -64,6 +64,9 @@ export class ClientHubBlock extends Block {
     sectionTitle: '.ClientHub-SectionTitle',
     allPlans: '.ClientHub-Section_type_plan .ClientHub-StubAction',
     planRow: '.ClientHub-PlanRow',
+    openPlan: '.ClientHub-OpenPlan',
+    plansEmpty: '.ClientHub-Section_type_plan .ClientHub-StubText',
+    plansLoading: '.ClientHub-Section_type_plan .ClientHub-PlansLoading',
     start: '.ClientHub-Section_type_actions .ClientHub-ActionButton:has-text("Старт с плана")',
     emptyStart: '.ClientHub-Section_type_actions .ClientHub-ActionButton:has-text("Пустая сессия")',
     emptyStartDialog: 'dialog.ClientHub-EmptyStartDialog',
@@ -199,6 +202,35 @@ export class ClientHubBlock extends Block {
 
   async expectNearestPlan(text: string): Promise<void> {
     await expect(this.findBySelector('planRow')).toContainText(text);
+  }
+
+  async openNearestPlan(): Promise<void> {
+    await this.findBySelector('openPlan').click();
+    await this.expectPlanUrl();
+  }
+
+  async expectPlanUrl(): Promise<void> {
+    await expect(this.page).toHaveURL(/\/clients\/[^/]+\/plans\/(?!new$)[^/]+$/);
+  }
+
+  async expectPlansEmpty(): Promise<void> {
+    await expect(this.findBySelector('plansEmpty')).toHaveText('Нет предстоящих планов');
+  }
+
+  async expectPlansLoadError(): Promise<void> {
+    await expect(this.findBySelector('plansError')).toContainText('Не удалось загрузить планы');
+  }
+
+  async expectPlansLoading(): Promise<void> {
+    await expect(this.findBySelector('plansLoading')).toBeVisible();
+  }
+
+  async expectNoOpenPlan(): Promise<void> {
+    const state = this.findBySelector('plansLoading')
+      .or(this.findBySelector('plansError'))
+      .or(this.findBySelector('plansEmpty'));
+    await expect(state).toBeVisible();
+    await expect(this.findBySelector('openPlan')).toHaveCount(0);
   }
 
   async waitForWorkoutDataReady(): Promise<void> {

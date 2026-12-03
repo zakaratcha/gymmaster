@@ -25,23 +25,39 @@ async function requireExerciseId(exerciseName: string): Promise<string> {
   return exercise.id;
 }
 
+async function createPlanWithExercise(
+  clientName: string,
+  plannedDate: string,
+  splitTag: string,
+  exerciseName: string
+): Promise<void> {
+  const client = await findClientByName(clientName);
+  await createPlan(client.id, {
+    plannedDate,
+    splitTag,
+    exercises: [
+      {
+        exerciseId: await requireExerciseId(exerciseName),
+        sets: [
+          { reps: 8, weightKg: 80.5 },
+          { reps: 10, weightKg: 82.5 }
+        ]
+      }
+    ]
+  });
+}
+
 Given(
   'для клиента {string} создан план {string} с упражнением {string}',
   async function (this: CustomWorld, clientName: string, splitTag: string, exerciseName: string) {
-    const client = await findClientByName(clientName);
-    await createPlan(client.id, {
-      plannedDate: '2099-12-31',
-      splitTag,
-      exercises: [
-        {
-          exerciseId: await requireExerciseId(exerciseName),
-          sets: [
-            { reps: 8, weightKg: 80.5 },
-            { reps: 10, weightKg: 82.5 }
-          ]
-        }
-      ]
-    });
+    await createPlanWithExercise(clientName, '2099-12-31', splitTag, exerciseName);
+  }
+);
+
+Given(
+  'для клиента {string} создан план {string} на дату {string} с упражнением {string}',
+  async function (this: CustomWorld, clientName: string, splitTag: string, plannedDate: string, exerciseName: string) {
+    await createPlanWithExercise(clientName, plannedDate, splitTag, exerciseName);
   }
 );
 
