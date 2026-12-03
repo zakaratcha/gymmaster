@@ -1,9 +1,18 @@
 import { expect } from '@playwright/test';
 import type { Locator, Page as PlaywrightPage, Request, Route } from 'playwright';
 
+import type { WorkoutSessionActiveResponse } from '../../../../src/services/workoutSessions/workoutSessions.models';
 import { Block } from '../../classes/Block';
 
 export type ClientHubSection = 'plans' | 'splitTags';
+
+export type ConflictButton =
+  | 'Открыть текущую'
+  | 'Завершить текущую'
+  | 'Отменить текущую'
+  | 'Закрыть'
+  | 'Назад'
+  | 'Отменить тренировку';
 
 const SECTION_URLS: Record<ClientHubSection, RegExp> = {
   plans: /\/api\/clients\/[^/]+\/plans$/,
@@ -11,6 +20,7 @@ const SECTION_URLS: Record<ClientHubSection, RegExp> = {
 };
 
 const WORKOUT_SESSIONS_URL = /\/api\/clients\/[^/]+\/workout-sessions$/;
+const ACTIVE_WORKOUT_URL = /\/api\/clients\/[^/]+\/workout-sessions\/active$/;
 
 type SectionLoadControl = {
   failing: boolean;
@@ -69,7 +79,12 @@ export class ClientHubBlock extends Block {
     startDialogError: '.ClientHub-StartError',
     planOption: '.ClientHub-PlanOption',
     activeWorkout: '.ClientHub-ActiveWorkoutContent',
-    activeWorkoutTag: '.ClientHub-ActiveWorkoutTag',
+    activeWorkoutTag: '.ClientHub-ActiveWorkoutContent .ClientHub-ActiveWorkoutTag',
+    activeWorkoutTime: '.ClientHub-ActiveWorkoutContent .ClientHub-ActiveWorkoutTime',
+    conflictDialog: 'dialog.ClientHub-ConflictDialog',
+    conflictTag: 'dialog.ClientHub-ConflictDialog .ClientHub-ActiveWorkoutTag',
+    conflictTime: 'dialog.ClientHub-ConflictDialog .ClientHub-ActiveWorkoutTime',
+    conflictError: 'dialog.ClientHub-ConflictDialog .ClientHub-StartError',
     activeWorkoutOpen: '.ClientHub-OpenWorkout',
     latestWorkout: '.ClientHub-LatestWorkoutContent',
     latestWorkoutTag: '.ClientHub-LatestWorkoutTag',
@@ -202,9 +217,22 @@ export class ClientHubBlock extends Block {
   }
 
   async openStartDialog(splitTag: string): Promise<void> {
+    await this.clickStart();
+    await expect(this.findBySelector('startDialog')).toBeVisible();
+    await this.choosePlan(splitTag);
+  }
+
+  async clickStart(): Promise<void> {
     await this.waitForWorkoutDataReady();
     await this.findBySelector('start').click();
-    await expect(this.findBySelector('startDialog')).toBeVisible();
+  }
+
+  async clickEmptyStart(): Promise<void> {
+    await this.waitForWorkoutDataReady();
+    await this.findBySelector('emptyStart').click();
+  }
+
+  private async choosePlan(splitTag: string): Promise<void> {
     const planOption = this.findBySelector('startDialog')
       .locator('.ClientHub-PlanOption')
       .filter({ hasText: splitTag });
@@ -278,7 +306,16 @@ export class ClientHubBlock extends Block {
 
   async startPlan(splitTag: string): Promise<void> {
     await this.openStartDialog(splitTag);
+    await this.submitCreatedStart();
+  }
 
+  async startPlanFromOpenDialog(splitTag: string): Promise<void> {
+    await expect(this.findBySelector('startDialog')).toBeVisible();
+    await this.choosePlan(splitTag);
+    await this.submitCreatedStart();
+  }
+
+  private async submitCreatedStart(): Promise<void> {
     const responsePromise = this.page.waitForResponse(response => {
       const url = new URL(response.url());
       return response.request().method() === 'POST' && /\/api\/clients\/[^/]+\/workout-sessions$/.test(url.pathname);
@@ -541,6 +578,127 @@ export class ClientHubBlock extends Block {
     await expect(this.emptyStartDialog.getByLabel('Тег дня', { exact: true })).toHaveValue(tag);
     await expect(this.emptyStartDialog.locator('.ClientHub-StartError')).toHaveText(message);
     await expect(this.emptyStartDialog.getByRole('button', { name: 'Начать тренировку', exact: true })).toBeEnabled();
+  }
+
+  private get conflictDialog(): Locator {
+    return this.findBySelector('conflictDialog');
+  }
+
+  private conflictButton(name: ConflictButton): Locator {
+    return this.conflictDialog.getByRole('button', { name, exact: true });
+  }
+
+  async expectConflictDialog(open: boolean): Promise<void> {
+    await (open ? expect(this.conflictDialog).toBeVisible() : expect(this.conflictDialog).toHaveCount(0));
+  }
+
+  // Карточка под модальным окном остаётся в DOM: время берётся из её блока «Тренировка в процессе».
+  async expectConflictWorkout(splitTag: string): Promise<void> {
+    await expect(this.findBySelector('conflictTag')).toHaveText(splitTag);
+    const cardTime = this.findBySelector('activeWorkoutTime');
+    await expect(cardTime).toHaveText(/^с \S/);
+    await expect(this.findBySelector('conflictTime')).toHaveText((await cardTime.textContent()) ?? '');
+  }
+
+  async expectConflictButtons(names: readonly ConflictButton[]): Promise<void> {
+    await expect(this.conflictDialog.getByRole('button')).toHaveText([...names]);
+  }
+
+  async expectConflictButtonsDisabled(names: readonly ConflictButton[]): Promise<void> {
+    for (const name of names) {
+      await expect(this.conflictButton(name)).toBeDisabled();
+    }
+  }
+
+  async expectConflictCancelWarning(): Promise<void> {
+    await expect(this.conflictDialog).toContainText(
+      'Тренировка и введённые данные будут удалены без сохранения в историю.'
+    );
+  }
+
+  async expectConflictError(message: string): Promise<void> {
+    await expect(this.conflictDialog).toBeVisible();
+    await expect(this.findBySelector('conflictError')).toHaveText(message);
+  }
+
+  async clickConflictButton(name: ConflictButton): Promise<void> {
+    await this.conflictButton(name).click();
+  }
+
+  // Дожидается исхода проверки перед переходом: экрана назначения или ошибки в окне.
+  async leaveThroughConflict(name: 'Открыть текущую' | 'Завершить текущую', destination: Locator): Promise<void> {
+    await this.clickConflictButton(name);
+    await expect(destination.or(this.findBySelector('conflictError'))).toBeVisible();
+  }
+
+  async expectStartDialog(open: boolean): Promise<void> {
+    const dialog = this.findBySelector('startDialog');
+    await (open ? expect(dialog).toBeVisible() : expect(dialog).toHaveCount(0));
+  }
+
+  async closeStartDialog(): Promise<void> {
+    await this.findBySelector('startDialog').getByRole('button', { name: 'Отмена', exact: true }).click();
+    await this.expectStartDialog(false);
+  }
+
+  async expectEmptyStartDialog(open: boolean): Promise<void> {
+    await (open ? expect(this.emptyStartDialog).toBeVisible() : expect(this.emptyStartDialog).toHaveCount(0));
+  }
+
+  // Запросы идут с cookie браузера: отдельный вход через API отозвал бы его сессию.
+  private async currentWorkoutApiUrl(): Promise<{ readonly sessions: string; readonly sessionId: string }> {
+    await this.waitForActiveWorkout();
+    const url = new URL(this.page.url());
+    const clientId = /^\/clients\/(?<clientId>[^/]+)$/.exec(url.pathname)?.groups?.clientId;
+    if (clientId === undefined) {
+      throw new Error('Страница не является карточкой клиента');
+    }
+
+    const sessions = `${url.origin}/api/clients/${clientId}/workout-sessions`;
+    const response = await this.page.request.get(`${sessions}/active`);
+    expect(response.status()).toBe(200);
+    const body = (await response.json()) as WorkoutSessionActiveResponse;
+    if (body.workoutSession === null) {
+      throw new Error('У клиента нет тренировки в процессе');
+    }
+
+    return { sessions, sessionId: body.workoutSession.id };
+  }
+
+  async cancelCurrentWorkoutViaApi(): Promise<void> {
+    const { sessions, sessionId } = await this.currentWorkoutApiUrl();
+    const response = await this.page.request.delete(`${sessions}/${sessionId}`);
+    expect(response.status()).toBe(204);
+  }
+
+  async completeCurrentWorkoutViaApi(): Promise<void> {
+    const { sessions, sessionId } = await this.currentWorkoutApiUrl();
+    const response = await this.page.request.post(`${sessions}/${sessionId}/complete`);
+    expect(response.status()).toBe(200);
+  }
+
+  // Ставится после готовности карточки, чтобы не перехватить её начальную загрузку.
+  async failNextActiveWorkoutLoad(status: number): Promise<void> {
+    await this.waitForActiveWorkout();
+    let failed = false;
+    await this.page.route(ACTIVE_WORKOUT_URL, async route => {
+      if (route.request().method() !== 'GET' || failed) {
+        await route.continue();
+        return;
+      }
+
+      failed = true;
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Временная ошибка сервера' })
+      });
+    });
+  }
+
+  async expectLatestCompletedTag(splitTag: string): Promise<void> {
+    await this.waitForWorkoutDataReady();
+    await expect(this.findBySelector('latestWorkoutTag')).toHaveText(splitTag);
   }
 
   private async submitWithoutRequest(url: RegExp, submit: () => Promise<void>): Promise<void> {

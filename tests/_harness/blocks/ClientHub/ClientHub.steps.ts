@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 
 import { createClient } from '../../commands/clients/createClient';
 import { findClientByName } from '../../commands/clients/findClientByName';
+import { listPlans } from '../../commands/plans/plans';
 import { createWorkoutSession } from '../../commands/workoutSessions/workoutSessions';
 import { ClientsPage } from '../../pages/Clients/Clients.page';
 import type { CustomWorld } from '../../world';
@@ -331,3 +332,132 @@ Then('открыт экран тренировки с тегом {string}', asyn
   await block.waitForReady();
   await block.expectSplitTag(splitTag);
 });
+
+Given('для клиента {string} начата тренировка с плана {string}', async function (clientName: string, splitTag: string) {
+  const client = await findClientByName(clientName);
+  const plans = await listPlans(client.id);
+  const plan = plans.find(item => item.splitTag === splitTag);
+  if (plan === undefined) {
+    throw new Error(`План "${splitTag}" не найден`);
+  }
+
+  await createWorkoutSession(client.id, { plannedWorkoutId: plan.id });
+});
+
+Given('текущая тренировка клиента отменена через API', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).cancelCurrentWorkoutViaApi();
+});
+
+Given('текущая тренировка клиента завершена через API', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).completeCurrentWorkoutViaApi();
+});
+
+Given(
+  'следующая загрузка активной тренировки клиента завершится ошибкой {int}',
+  async function (this: CustomWorld, status: number) {
+    await new ClientHubBlock(this.page).failNextActiveWorkoutLoad(status);
+  }
+);
+
+When('я нажимаю «Старт с плана»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).clickStart();
+});
+
+When('я нажимаю «Пустая сессия»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).clickEmptyStart();
+});
+
+When('я нажимаю «Открыть текущую»', async function (this: CustomWorld) {
+  const destination = new WorkoutSessionBlock(this.page).form;
+  await new ClientHubBlock(this.page).leaveThroughConflict('Открыть текущую', destination);
+});
+
+When('я нажимаю «Завершить текущую»', async function (this: CustomWorld) {
+  const destination = new WorkoutSessionBlock(this.page).completeDialog;
+  await new ClientHubBlock(this.page).leaveThroughConflict('Завершить текущую', destination);
+});
+
+When('я нажимаю «Отменить текущую»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).clickConflictButton('Отменить текущую');
+});
+
+When('я нажимаю «Назад» в окне', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).clickConflictButton('Назад');
+});
+
+When('я нажимаю «Отменить тренировку» в подтверждении', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).clickConflictButton('Отменить тренировку');
+});
+
+When('я нажимаю «Закрыть» в окне', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).clickConflictButton('Закрыть');
+});
+
+When('я закрываю окно выбора плана', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).closeStartDialog();
+});
+
+When('я запускаю тренировку с плана {string} из окна выбора плана', async function (this: CustomWorld, tag: string) {
+  await new ClientHubBlock(this.page).startPlanFromOpenDialog(tag);
+});
+
+Then(/^окно «У клиента уже идёт тренировка» (открыто|закрыто)$/, async function (this: CustomWorld, state: string) {
+  await new ClientHubBlock(this.page).expectConflictDialog(state === 'открыто');
+});
+
+Then(
+  'окно «У клиента уже идёт тренировка» открыто и показывает {string}',
+  async function (this: CustomWorld, message: string) {
+    await new ClientHubBlock(this.page).expectConflictError(message);
+  }
+);
+
+Then('окно показывает тег {string} и время старта этой тренировки', async function (this: CustomWorld, tag: string) {
+  await new ClientHubBlock(this.page).expectConflictWorkout(tag);
+});
+
+Then(
+  'окно показывает кнопки «Открыть текущую», «Завершить текущую», «Отменить текущую» и «Закрыть»',
+  async function (this: CustomWorld) {
+    await new ClientHubBlock(this.page).expectConflictButtons([
+      'Открыть текущую',
+      'Завершить текущую',
+      'Отменить текущую',
+      'Закрыть'
+    ]);
+  }
+);
+
+Then(
+  'окно показывает текст об удалении тренировки и введённых данных без сохранения в историю',
+  async function (this: CustomWorld) {
+    await new ClientHubBlock(this.page).expectConflictCancelWarning();
+  }
+);
+
+Then('окно показывает кнопки «Назад» и «Отменить тренировку»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectConflictButtons(['Назад', 'Отменить тренировку']);
+});
+
+Then('окно показывает только кнопку «Закрыть»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectConflictButtons(['Закрыть']);
+});
+
+Then('кнопки «Назад» и «Отменить тренировку» в окне неактивны', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectConflictButtonsDisabled(['Назад', 'Отменить тренировку']);
+});
+
+Then('окно выбора плана открыто', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectStartDialog(true);
+});
+
+Then(/^окно «Пустая сессия» (открыто|не открыто)$/, async function (this: CustomWorld, state: string) {
+  await new ClientHubBlock(this.page).expectEmptyStartDialog(state === 'открыто');
+});
+
+Then(
+  'на карточке клиента последний завершённый результат с тегом {string}',
+  async function (this: CustomWorld, tag: string) {
+    await new ClientHubBlock(this.page).expectLatestCompletedTag(tag);
+  }
+);

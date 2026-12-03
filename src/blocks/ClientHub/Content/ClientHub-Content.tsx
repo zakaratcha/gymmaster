@@ -80,8 +80,7 @@ export const ClientHubContent: FC<ClientHubContentProps> = ({
   onToggleNotes
 }) => {
   const notes = client?.notes?.trim() ?? '';
-  const emptyStartDisabled =
-    id === undefined || staticMode || activeSession !== null || sessionsLoading || sessionsError !== undefined;
+  const emptyStartDisabled = id === undefined || staticMode || sessionsLoading || sessionsError !== undefined;
   const startDisabled = emptyStartDisabled || plansLoading || plansError !== undefined || plans.length === 0;
 
   return (
@@ -106,7 +105,6 @@ export const ClientHubContent: FC<ClientHubContentProps> = ({
             onRetry={onPlansRetry}
           />
           <ClientHubActions
-            active={activeSession !== null}
             emptyStartDisabled={emptyStartDisabled}
             startDisabled={startDisabled}
             onEmptyStart={onEmptyStartOpen}

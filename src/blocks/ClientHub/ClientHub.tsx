@@ -11,11 +11,14 @@ import { listPlans } from '../../services/plans/plans.service';
 import { addSplitTag, listSplitTags } from '../../services/splitTags/splitTags.service';
 import type { WorkoutSession } from '../../services/workoutSessions/workoutSessions.models';
 import {
+  cancelWorkoutSession,
   createWorkoutSession,
   getActiveWorkoutSession,
   getLatestCompletedWorkoutSession
 } from '../../services/workoutSessions/workoutSessions.service';
+import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { ClientCreateForm } from '../ClientCreateForm/ClientCreateForm';
+import { ClientHubConflictDialog, type ClientHubConflictStep } from './ConflictDialog/ClientHub-ConflictDialog';
 import { ClientHubContent } from './Content/ClientHub-Content';
 import { ClientHubDeleteDialog } from './DeleteDialog/ClientHub-DeleteDialog';
 import { ClientHubEmptyStartDialog } from './EmptyStartDialog/ClientHub-EmptyStartDialog';
@@ -32,6 +35,9 @@ const cnClientHub = cn('ClientHub');
 type ClientHubProps = {
   readonly initialClient?: Client;
 };
+
+// Действие карточки, с которым открыто окно «У клиента уже идёт тренировка».
+type ConflictIntent = 'plan' | 'empty';
 
 type ClientHubState = {
   client?: Client;
@@ -57,6 +63,11 @@ type ClientHubState = {
   selectedPlanId: string;
   starting: boolean;
   startingError?: string;
+  conflictSession?: WorkoutSession;
+  conflictIntent?: ConflictIntent;
+  conflictStep: ClientHubConflictStep;
+  conflictBusy: boolean;
+  conflictError?: string;
   deleteDialogOpen: boolean;
   loading: boolean;
   error?: string;
@@ -99,6 +110,12 @@ type ClientHubState = {
   setEmptyStartError(value: string | undefined): void;
   openStartDialog(): void;
   closeStartDialog(): void;
+  openConflictDialog(session: WorkoutSession, intent: ConflictIntent): void;
+  closeConflictDialog(): void;
+  setConflictStep(value: ClientHubConflictStep): void;
+  setConflictBusy(value: boolean): void;
+  setConflictError(value: string | undefined): void;
+  replaceConflictWithStart(): void;
   openHistoryDialog(): void;
   closeHistoryDialog(): void;
   openDeleteDialog(): void;
@@ -170,6 +187,8 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
     selectedPlanId: '',
     starting: false,
     startingError: undefined,
+    conflictStep: 'choice',
+    conflictBusy: false,
     deleteDialogOpen: false,
     loading: !staticMode,
     notesExpanded: false,
@@ -297,6 +316,43 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
     closeStartDialog() {
       if (!this.starting) {
         this.startDialogOpen = false;
+      }
+    },
+    openConflictDialog(session, intent) {
+      this.conflictSession = session;
+      this.conflictIntent = intent;
+      this.conflictStep = 'choice';
+      this.conflictError = undefined;
+    },
+    closeConflictDialog() {
+      if (!this.conflictBusy) {
+        this.conflictSession = undefined;
+        this.conflictIntent = undefined;
+      }
+    },
+    setConflictStep(value) {
+      this.conflictStep = value;
+      this.conflictError = undefined;
+    },
+    setConflictBusy(value) {
+      this.conflictBusy = value;
+    },
+    setConflictError(value) {
+      this.conflictError = value;
+    },
+    replaceConflictWithStart() {
+      const intent = this.conflictIntent;
+      this.conflictSession = undefined;
+      this.conflictIntent = undefined;
+      this.conflictStep = 'choice';
+      this.conflictBusy = false;
+      this.conflictError = undefined;
+      this.activeSession = null;
+      if (intent === 'plan') {
+        this.openStartDialog();
+      }
+      if (intent === 'empty') {
+        this.openEmptyStartDialog();
       }
     },
     openHistoryDialog() {
@@ -512,6 +568,11 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
   );
 
   const handleEmptyStartOpen = useCallback(() => {
+    if (state.activeSession !== null) {
+      state.openConflictDialog(state.activeSession, 'empty');
+      return;
+    }
+
     state.openEmptyStartDialog();
   }, [state]);
 
@@ -553,6 +614,11 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
   );
 
   const handleStartOpen = useCallback(() => {
+    if (state.activeSession !== null) {
+      state.openConflictDialog(state.activeSession, 'plan');
+      return;
+    }
+
     state.openStartDialog();
   }, [state]);
 
@@ -595,6 +661,82 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
       state.setStarting(false);
     }
   }, [id, navigate, state, staticMode]);
+
+  const handleConflictClose = useCallback(() => {
+    state.closeConflictDialog();
+  }, [state]);
+
+  const handleConflictCancelRequest = useCallback(() => {
+    state.setConflictStep('confirmCancel');
+  }, [state]);
+
+  const handleConflictCancelBack = useCallback(() => {
+    state.setConflictStep('choice');
+  }, [state]);
+
+  const openCurrentWorkout = useCallback(
+    async (navigationState?: { readonly openCompletion: true }) => {
+      const session = state.conflictSession;
+      if (id === undefined || session === undefined || state.conflictBusy) {
+        return;
+      }
+
+      state.setConflictError(undefined);
+      state.setConflictBusy(true);
+      try {
+        const activeSession = await getActiveWorkoutSession(id);
+        if (activeSession?.id !== session.id) {
+          state.setConflictError('Текущая тренировка уже завершена или отменена');
+          void loadSessions();
+          void workoutTabsStore.load();
+          return;
+        }
+
+        await navigate(`/workouts/${session.clientId}/${session.id}`, { state: navigationState });
+      } catch {
+        state.setConflictError('Не удалось открыть тренировку');
+      } finally {
+        state.setConflictBusy(false);
+      }
+    },
+    [id, loadSessions, navigate, state]
+  );
+
+  const handleConflictOpen = useCallback(() => {
+    void openCurrentWorkout();
+  }, [openCurrentWorkout]);
+
+  const handleConflictComplete = useCallback(() => {
+    void openCurrentWorkout({ openCompletion: true });
+  }, [openCurrentWorkout]);
+
+  const handleConflictCancelConfirm = useCallback(async () => {
+    const session = state.conflictSession;
+    if (id === undefined || session === undefined || state.conflictBusy) {
+      return;
+    }
+
+    state.setConflictError(undefined);
+    state.setConflictBusy(true);
+    try {
+      await cancelWorkoutSession(id, session.id);
+      state.replaceConflictWithStart();
+      void workoutTabsStore.load();
+    } catch (error) {
+      // 409 на отмену — тренировку уже завершили.
+      if (error instanceof ApiError && error.status === 409) {
+        state.setConflictStep('completedElsewhere');
+        state.setConflictError('Текущая тренировка уже завершена');
+        void loadSessions();
+        void workoutTabsStore.load();
+        return;
+      }
+
+      state.setConflictError('Не удалось отменить тренировку');
+    } finally {
+      state.setConflictBusy(false);
+    }
+  }, [id, loadSessions, state]);
 
   const handleAllPlans = useCallback(() => {
     if (id !== undefined) {
@@ -766,6 +908,20 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
           onCancel={handleEmptyStartCancel}
           onChange={state.setEmptyStartTag}
           onSubmit={handleEmptyStart}
+        />
+      )}
+      {state.conflictSession !== undefined && (
+        <ClientHubConflictDialog
+          busy={state.conflictBusy}
+          error={state.conflictError}
+          session={state.conflictSession}
+          step={state.conflictStep}
+          onCancelBack={handleConflictCancelBack}
+          onCancelConfirm={handleConflictCancelConfirm}
+          onCancelRequest={handleConflictCancelRequest}
+          onClose={handleConflictClose}
+          onComplete={handleConflictComplete}
+          onOpen={handleConflictOpen}
         />
       )}
       {state.splitTagDialogOpen && (

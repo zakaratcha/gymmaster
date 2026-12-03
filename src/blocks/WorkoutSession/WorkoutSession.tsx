@@ -1,7 +1,7 @@
-import { type ChangeEvent, type FC, type SyntheticEvent, useCallback, useEffect } from 'react';
+import { type ChangeEvent, type FC, type SyntheticEvent, useCallback, useEffect, useRef } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type { Client } from '../../services/clients/clients.models';
 import { getClientById } from '../../services/clients/clients.service';
@@ -133,8 +133,18 @@ function buildPayload(drafts: readonly DraftExercise[]): ValidationResult {
   return { ok: true, payload: { exercises } };
 }
 
+function isCompletionRequested(locationState: unknown): boolean {
+  return (
+    typeof locationState === 'object' && locationState !== null && Reflect.get(locationState, 'openCompletion') === true
+  );
+}
+
 export const WorkoutSession: FC = observer(() => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { pathname } = location;
+  // Признак из окна «У клиента уже идёт тренировка»: открыть завершение после первой загрузки.
+  const openCompletionRef = useRef(isCompletionRequested(location.state));
   const { clientId, sessionId } = useParams<{ clientId: string; sessionId: string }>();
   const state = useLocalObservable<WorkoutSessionState>(() => ({
     previousSession: null,
@@ -276,6 +286,29 @@ export const WorkoutSession: FC = observer(() => {
     }
   }));
 
+  const openCompletionDialog = useCallback(
+    (currentSession: WorkoutSessionModel) => {
+      const validation = buildPayload(state.drafts);
+      if (!validation.ok) {
+        state.setFormError(validation.error);
+        return;
+      }
+
+      state.setCompletionError(undefined);
+      state.setCompletionSummary(
+        buildCompletionSummary({
+          startedAt: currentSession.startedAt,
+          now: Date.now(),
+          plan: currentSession.plan,
+          exercises: validation.payload.exercises,
+          units: COMPLETION_SUMMARY_UNITS,
+          random: Math.random()
+        })
+      );
+    },
+    [state]
+  );
+
   const loadWorkout = useCallback(async () => {
     if (clientId === undefined || clientId.length === 0 || sessionId === undefined || sessionId.length === 0) {
       state.setError('Тренировка не найдена');
@@ -295,6 +328,12 @@ export const WorkoutSession: FC = observer(() => {
         readPreviousWorkoutSession(clientId, sessionId)
       ]);
       state.setSession(session);
+      // Без await после setSession: форма и окно завершения должны появиться в одном рендере.
+      if (openCompletionRef.current && session.status === 'in_progress') {
+        openCompletionRef.current = false;
+        openCompletionDialog(session);
+        void navigate(pathname, { replace: true, state: null });
+      }
       state.setPreviousSession(previousSession);
       state.setExercises(exercises);
       state.setSelectedExerciseId(exercises[0]?.id ?? '');
@@ -305,7 +344,7 @@ export const WorkoutSession: FC = observer(() => {
     } finally {
       state.setLoading(false);
     }
-  }, [clientId, sessionId, state]);
+  }, [clientId, navigate, openCompletionDialog, pathname, sessionId, state]);
 
   useEffect(() => {
     void loadWorkout();
@@ -442,24 +481,8 @@ export const WorkoutSession: FC = observer(() => {
       return;
     }
 
-    const validation = buildPayload(state.drafts);
-    if (!validation.ok) {
-      state.setFormError(validation.error);
-      return;
-    }
-
-    state.setCompletionError(undefined);
-    state.setCompletionSummary(
-      buildCompletionSummary({
-        startedAt: currentSession.startedAt,
-        now: Date.now(),
-        plan: currentSession.plan,
-        exercises: validation.payload.exercises,
-        units: COMPLETION_SUMMARY_UNITS,
-        random: Math.random()
-      })
-    );
-  }, [state]);
+    openCompletionDialog(currentSession);
+  }, [openCompletionDialog, state]);
 
   const handleCancelComplete = useCallback(() => {
     if (state.completing) {

@@ -34,6 +34,14 @@ export class WorkoutSessionBlock extends Block {
     super(page, null);
   }
 
+  get form(): Locator {
+    return this.findBySelector('form');
+  }
+
+  get completeDialog(): Locator {
+    return this.findBySelector('completeDialog');
+  }
+
   async waitForReady(): Promise<void> {
     await this.waitForVisible();
     await this.page
@@ -227,6 +235,10 @@ export class WorkoutSessionBlock extends Block {
     await expect
       .poll(async () => (await dialog.count()) === 0 || (await dialog.locator(this.getSelector('error')).count()) > 0)
       .toBe(true);
+  }
+
+  async expectCompleteDialogOpen(): Promise<void> {
+    await expect(this.findBySelector('completeDialog')).toBeVisible();
   }
 
   async expectCompleteDialogClosed(): Promise<void> {

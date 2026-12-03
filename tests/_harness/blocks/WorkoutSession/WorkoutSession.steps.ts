@@ -284,6 +284,10 @@ Given('ответ на завершение тренировки задержи�
   await new WorkoutSessionBlock(this.page).delayNextComplete();
 });
 
+Then('окно завершения тренировки открыто', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogOpen();
+});
+
 Then('окно завершения тренировки закрыто', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectCompleteDialogClosed();
 });
