@@ -262,3 +262,47 @@ export async function listCompletedWorkoutSessionsWithRepeatedTag(
     getCompletedWorkoutSessionsUrlWithTags(clientId, splitTags)
   );
 }
+
+// Клиент отмены не возвращает ответ, а контракт требует именно 204: статус читается из ответа fetch.
+async function readCancelStatus(cancel: () => Promise<void>): Promise<number> {
+  const originalFetch = globalThis.fetch;
+  let status: number | undefined;
+  globalThis.fetch = async (input, init) => {
+    const response = await originalFetch(input, init);
+    if (init?.method === 'DELETE') {
+      status = response.status;
+    }
+
+    return response;
+  };
+
+  try {
+    await cancel();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  if (status === undefined) {
+    throw new Error('Запрос отмены тренировки не отправлен');
+  }
+
+  return status;
+}
+
+export async function cancelWorkoutSession(clientId: string, sessionId: string): Promise<number> {
+  return await readCancelStatus(() =>
+    requestAsAdmin<void, [string, string]>(workoutSessionsClient.cancel, clientId, sessionId)
+  );
+}
+
+export async function cancelWorkoutSessionForTrainer(clientId: string, sessionId: string): Promise<number> {
+  return await readCancelStatus(() =>
+    requestAsTrainer<void, [string, string]>(workoutSessionsClient.cancel, clientId, sessionId)
+  );
+}
+
+export async function cancelWorkoutSessionWithoutAuth(clientId: string, sessionId: string): Promise<number> {
+  return await readCancelStatus(() =>
+    requestWithoutAuth<void, [string, string]>(workoutSessionsClient.cancel, clientId, sessionId)
+  );
+}

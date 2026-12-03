@@ -4,6 +4,7 @@ import type { Locator, Page as PlaywrightPage, Route } from 'playwright';
 import { Block } from '../../classes/Block';
 
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
+const SESSION_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+$/;
 const PHRASE_PREFIX = 'Это как ';
 
 export class WorkoutSessionBlock extends Block {
@@ -23,6 +24,8 @@ export class WorkoutSessionBlock extends Block {
     save: '.WorkoutSession-Save',
     complete: '.WorkoutSession-Complete',
     completeDialog: '.WorkoutSession-CompleteDialog',
+    cancel: '.WorkoutSession-Cancel',
+    cancelDialog: '.WorkoutSession-CancelDialog',
     previous: '.WorkoutSession-Previous',
     split: '.WorkoutSession-Split'
   } as const;
@@ -294,6 +297,105 @@ export class WorkoutSessionBlock extends Block {
 
       held.push(route);
     });
+  }
+
+  private cancelDialogButton(name: 'Вернуться к тренировке' | 'Отменить тренировку'): Locator {
+    return this.findBySelector('cancelDialog').getByRole('button', { name, exact: true });
+  }
+
+  async openCancelDialog(): Promise<void> {
+    await this.findBySelector('cancel').click();
+  }
+
+  async returnFromCancelDialog(): Promise<void> {
+    await this.cancelDialogButton('Вернуться к тренировке').click();
+    await this.expectCancelDialogClosed();
+  }
+
+  async clickConfirmCancelDialog(): Promise<void> {
+    await this.cancelDialogButton('Отменить тренировку').click();
+  }
+
+  async confirmCancelDialog(): Promise<void> {
+    const response = this.page.waitForResponse(
+      result => result.request().method() === 'DELETE' && SESSION_PATH.test(new URL(result.url()).pathname)
+    );
+
+    await Promise.all([response, this.clickConfirmCancelDialog()]);
+    await expect(this.page).not.toHaveURL(/\/workouts\/[^/]+\/[^/]+$/);
+  }
+
+  async expectCancelDialogOpen(): Promise<void> {
+    await expect(this.findBySelector('cancelDialog')).toBeVisible();
+  }
+
+  async expectCancelDialogClosed(): Promise<void> {
+    await expect(this.findBySelector('cancelDialog')).toHaveCount(0);
+  }
+
+  async expectCancelDialogError(message: string): Promise<void> {
+    await this.expectCancelDialogOpen();
+    await expect(this.findBySelector('cancelDialog').locator(this.getSelector('error'))).toHaveText(message);
+  }
+
+  async expectCancelDialogButtonsDisabled(): Promise<void> {
+    await expect(this.cancelDialogButton('Вернуться к тренировке')).toBeDisabled();
+    await expect(this.cancelDialogButton('Отменить тренировку')).toBeDisabled();
+  }
+
+  async expectNoCancelButton(): Promise<void> {
+    await this.waitForReady();
+    await expect(this.findBySelector('cancel')).toHaveCount(0);
+  }
+
+  async failNextCancel(status: number): Promise<void> {
+    let failed = false;
+    await this.page.route(SESSION_PATH, async route => {
+      if (route.request().method() !== 'DELETE' || failed) {
+        await route.continue();
+        return;
+      }
+
+      failed = true;
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Временная ошибка сервера' })
+      });
+    });
+  }
+
+  async delayNextCancel(): Promise<void> {
+    const held: Route[] = [];
+    await this.page.route(SESSION_PATH, async route => {
+      if (route.request().method() !== 'DELETE' || held.length > 0) {
+        await route.continue();
+        return;
+      }
+
+      held.push(route);
+    });
+  }
+
+  async expectNoFormError(): Promise<void> {
+    await expect(this.findBySelector('form')).toBeVisible();
+    await expect(this.findBySelector('form').locator(this.getSelector('error'))).toHaveCount(0);
+  }
+
+  // Запрос идёт с cookie браузера: отдельный вход через API отозвал бы его сессию.
+  async cancelCurrentViaApi(): Promise<void> {
+    const url = new URL(this.page.url());
+    const match = /^\/workouts\/(?<clientId>[^/]+)\/(?<sessionId>[^/]+)$/.exec(url.pathname);
+    const clientId = match?.groups?.clientId;
+    const sessionId = match?.groups?.sessionId;
+    if (clientId === undefined || sessionId === undefined) {
+      throw new Error('Страница не является экраном тренировки');
+    }
+
+    const response = await this.page.request.delete(
+      `${url.origin}/api/clients/${clientId}/workout-sessions/${sessionId}`
+    );
+    expect(response.status()).toBe(204);
   }
 
   async expectInProgress(): Promise<void> {

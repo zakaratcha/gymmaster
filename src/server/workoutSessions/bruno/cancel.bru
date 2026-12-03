@@ -1,0 +1,15 @@
+meta {
+  name: cancel
+  type: http
+  seq: 2
+}
+
+delete {
+  url: {{baseUrl}}/api/clients/{{clientId}}/workout-sessions/{{sessionId}}
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId своего клиента и sessionId тренировки в процессе (id из ответа create). Ожидается 204 без тела: тренировка вместе с упражнениями и подходами удалена и не попадает в историю. Для чужой, несуществующей или уже отменённой тренировки — 404 not_found, для завершённой — 409 workout_session_completed, без логина — 403 forbidden.
+}

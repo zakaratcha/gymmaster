@@ -616,3 +616,31 @@ export async function completeWorkoutSession(
 
   return { workoutSession: await loadWorkoutSession(auth, completedRow) };
 }
+
+export async function cancelWorkoutSession(
+  auth: AuthContext,
+  clientId: string,
+  sessionId: string
+): Promise<true | undefined> {
+  // Условие на статус в самом DELETE: тренировка, завершённая параллельным запросом, не удалится.
+  const result = getDb()
+    .delete(workoutSessions)
+    .where(
+      and(
+        eq(workoutSessions.id, sessionId),
+        eq(workoutSessions.clientId, clientId),
+        eq(workoutSessions.trainerId, auth.trainerId),
+        eq(workoutSessions.status, 'in_progress')
+      )
+    )
+    .run();
+  if (result.changes > 0) {
+    return true;
+  }
+
+  if ((await getWorkoutSessionRow(auth, clientId, sessionId)) === undefined) {
+    return undefined;
+  }
+
+  throw new WorkoutSessionCompletedError();
+}

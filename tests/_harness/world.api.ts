@@ -18,6 +18,8 @@ export class ApiWorld extends World {
   adminTrainer?: AdminTrainer;
   adminTrainers?: readonly AdminTrainer[];
   authResult?: AuthResult;
+  /** Статус ответа последней успешной отмены тренировки. */
+  cancelStatus?: number;
   /** Результаты входов сценария, получивших ответ 200, по порядку. */
   authResults?: readonly AuthResult[];
   /** Исходы одновременных входов: ответ 200 или отказ API. */

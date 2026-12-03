@@ -88,6 +88,10 @@ class WorkoutSessionsClient extends ApiClient {
   async complete(clientId: string, sessionId: string): Promise<WorkoutSessionResponse> {
     return await api.post<WorkoutSessionResponse>(`${this.getWorkoutSessionUrl(clientId, sessionId)}/complete`);
   }
+
+  async cancel(clientId: string, sessionId: string): Promise<void> {
+    await api.delete<void>(this.getWorkoutSessionUrl(clientId, sessionId));
+  }
 }
 
 export const workoutSessionsClient = WorkoutSessionsClient.instance;

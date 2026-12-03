@@ -3,6 +3,7 @@ import express, { type Request, type Response, type Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.ts';
 import { validateCreateWorkoutSessionInput, validateUpdateWorkoutSessionInput } from './workoutSessionsMapper.ts';
 import {
+  cancelWorkoutSession,
   completeWorkoutSession,
   createWorkoutSession,
   getActiveWorkoutSession,
@@ -226,6 +227,32 @@ workoutSessionsRouter.post('/:sessionId/complete', async (req, res) => {
     }
 
     res.json(result);
+  } catch (error) {
+    if (handleWorkoutSessionError(error, res)) {
+      return;
+    }
+
+    throw error;
+  }
+});
+
+workoutSessionsRouter.delete('/:sessionId', async (req, res) => {
+  const { clientId: clientIdParam, sessionId: sessionIdParam } = readParams(req);
+  const clientId = readClientId(clientIdParam);
+  const sessionId = readSessionId(sessionIdParam);
+  if (clientId === undefined || sessionId === undefined) {
+    res.status(400).json({ error: 'Некорректный id' });
+    return;
+  }
+
+  try {
+    const result = await cancelWorkoutSession(req.auth!, clientId, sessionId);
+    if (result === undefined) {
+      res.status(404).json({ error: 'not_found' });
+      return;
+    }
+
+    res.status(204).end();
   } catch (error) {
     if (handleWorkoutSessionError(error, res)) {
       return;

@@ -254,6 +254,14 @@ Then(/^действие «Пустая сессия» (доступно|недо
   await new ClientHubBlock(this.page).expectEmptyStartEnabled(state === 'доступно');
 });
 
+Then('на карточке клиента нет тренировки в процессе', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectNoActiveWorkout();
+});
+
+Then('на карточке клиента нет последней завершённой тренировки', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectNoLatestCompleted();
+});
+
 When('я добавляю через «+ тег» тег {string}', async function (this: CustomWorld, tag: string) {
   await new ClientHubBlock(this.page).addSplitTag(tag);
 });

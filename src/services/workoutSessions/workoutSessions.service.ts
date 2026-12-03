@@ -1,3 +1,4 @@
+import { ApiError } from '../api/api.models';
 import { workoutSessionsClient } from './workoutSessions.client';
 import type {
   ActiveWorkoutSession,
@@ -60,4 +61,17 @@ export async function updateWorkoutSession(
 export async function completeWorkoutSession(clientId: string, sessionId: string): Promise<WorkoutSession> {
   const response = await workoutSessionsClient.complete(clientId, sessionId);
   return response.workoutSession;
+}
+
+export async function cancelWorkoutSession(clientId: string, sessionId: string): Promise<void> {
+  try {
+    await workoutSessionsClient.cancel(clientId, sessionId);
+  } catch (error) {
+    // 404 — тренировку уже отменили в другом месте.
+    if (error instanceof ApiError && error.status === 404) {
+      return;
+    }
+
+    throw error;
+  }
 }

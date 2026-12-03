@@ -258,6 +258,18 @@ export class ClientHubBlock extends Block {
     await expect(this.findBySelector('activeWorkoutTag')).toHaveText(splitTag);
   }
 
+  async expectNoActiveWorkout(): Promise<void> {
+    await this.waitForWorkoutDataReady();
+    await expect(this.findBySelector('activeWorkout')).toHaveCount(0);
+  }
+
+  async expectNoLatestCompleted(): Promise<void> {
+    await this.waitForWorkoutDataReady();
+    await expect(this.page.locator('.ClientHub-Section_type_latestWorkout .ClientHub-StubText')).toHaveText(
+      'Завершённых тренировок пока нет'
+    );
+  }
+
   async openActiveWorkout(): Promise<void> {
     await this.waitForActiveWorkout();
     await this.findBySelector('activeWorkoutOpen').click();

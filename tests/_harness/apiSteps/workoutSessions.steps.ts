@@ -9,10 +9,14 @@ import type {
   WorkoutSession
 } from '../../../src/services/workoutSessions/workoutSessions.models';
 import { createClient, createClientForTrainer } from '../commands/clients/createClient';
+import { getExerciseHistory } from '../commands/exerciseHistory/exerciseHistory';
 import { createExercise, createExerciseForTrainer } from '../commands/exercises/createExercise';
 import { updateExercise } from '../commands/exercises/updateExercise';
 import { createPlan, createPlanForTrainer } from '../commands/plans/plans';
 import {
+  cancelWorkoutSession,
+  cancelWorkoutSessionForTrainer,
+  cancelWorkoutSessionWithoutAuth,
   completeWorkoutSession,
   completeWorkoutSessionForTrainer,
   completeWorkoutSessionWithoutAuth,
@@ -874,3 +878,103 @@ Then(
     });
   }
 );
+
+async function requestCancel(this: ApiWorld, cancel: () => Promise<number>): Promise<void> {
+  try {
+    this.cancelStatus = await cancel();
+    this.lastError = undefined;
+  } catch (error) {
+    setApiError.call(this, error);
+  }
+}
+
+Given('тренировка отменена через API', async function (this: ApiWorld) {
+  await cancelWorkoutSession(requireClient.call(this), requireSessionId.call(this));
+});
+
+Given(
+  'в тренировке через API сохранён подход упражнения плана с повторами {int} и весом {float}',
+  async function (this: ApiWorld, reps: number, weightKg: number) {
+    const exerciseId = this.plan?.exercises[0]?.exerciseId;
+    if (exerciseId === undefined) {
+      throw new Error('Нет упражнения плана для сохранения подхода');
+    }
+
+    const response = await updateWorkoutSession(requireClient.call(this), requireSessionId.call(this), {
+      exercises: [{ exerciseId, sets: [{ reps, weightKg }] }]
+    });
+    this.workoutSession = response.workoutSession;
+  }
+);
+
+When('я отменяю тренировку через API', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  const sessionId = requireSessionId.call(this);
+  await requestCancel.call(this, () => cancelWorkoutSession(clientId, sessionId));
+});
+
+When('я отменяю тренировку через API от имени другого тренера', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  const sessionId = requireSessionId.call(this);
+  await requestCancel.call(this, () => cancelWorkoutSessionForTrainer(clientId, sessionId));
+});
+
+When('я отменяю тренировку через API без авторизации', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  const sessionId = requireSessionId.call(this);
+  await requestCancel.call(this, () => cancelWorkoutSessionWithoutAuth(clientId, sessionId));
+});
+
+Then('API возвращает 204', function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.cancelStatus).toBe(204);
+});
+
+Then('тренировка не найдена', async function (this: ApiWorld) {
+  await expect(getWorkoutSession(requireClient.call(this), requireSessionId.call(this))).rejects.toMatchObject({
+    status: 404,
+    body: { error: 'not_found' }
+  });
+});
+
+Then('у клиента нет активной тренировки', async function (this: ApiWorld) {
+  const response = await getActiveWorkoutSession(requireClient.call(this));
+  expect(response.workoutSession).toBeNull();
+});
+
+Then('список активных тренировок через API не содержит отменённую сессию', async function (this: ApiWorld) {
+  const sessionId = requireSessionId.call(this);
+  const response = await listActiveWorkoutSessions();
+  expect(response.workoutSessions.map(session => session.id)).not.toContain(sessionId);
+});
+
+Then('у первого тренера есть активная тренировка', async function (this: ApiWorld) {
+  const sessionId = requireSessionId.call(this);
+  const response = await getActiveWorkoutSession(requireClient.call(this));
+  expect(response.workoutSession?.id).toBe(sessionId);
+});
+
+Then('последняя завершённая тренировка клиента через API — эта тренировка', async function (this: ApiWorld) {
+  const sessionId = requireSessionId.call(this);
+  const response = await getLatestCompletedWorkoutSession(requireClient.call(this));
+  expect(response.workoutSession?.id).toBe(sessionId);
+});
+
+Then('новая тренировка начата с того же плана', function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.workoutSessions).toHaveLength(2);
+  expect(this.workoutSession).toMatchObject({ status: 'in_progress', plannedWorkoutId: this.plan?.id });
+  expect(this.workoutSession?.id).not.toBe(this.workoutSessions?.[0]?.id);
+});
+
+Then('история упражнения плана через API содержит одну запись с подходами плана', async function (this: ApiWorld) {
+  const exercise = this.plan?.exercises[0];
+  if (exercise === undefined) {
+    throw new Error('Нет упражнения плана для проверки истории');
+  }
+
+  const history = await getExerciseHistory(requireClient.call(this), exercise.exerciseId);
+  expect(history.entries).toHaveLength(1);
+  expect(history.entries[0]?.sessionId).toBe(requireSessionId.call(this));
+  expect(history.entries[0]?.sets).toEqual(exercise.sets);
+});

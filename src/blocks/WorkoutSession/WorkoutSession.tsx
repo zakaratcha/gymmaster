@@ -17,6 +17,7 @@ import type {
   WorkoutSession as WorkoutSessionModel
 } from '../../services/workoutSessions/workoutSessions.models';
 import {
+  cancelWorkoutSession,
   completeWorkoutSession,
   getPreviousWorkoutSession,
   getWorkoutSession,
@@ -27,6 +28,7 @@ import { Dialog } from '../Dialog/Dialog';
 import { ExerciseHistory } from '../ExerciseHistory/ExerciseHistory';
 import { WorkoutComparison } from '../WorkoutComparison/WorkoutComparison';
 import { WorkoutSessionActions } from './Actions/WorkoutSession-Actions';
+import { WorkoutSessionCancelDialog } from './CancelDialog/WorkoutSession-CancelDialog';
 import { WorkoutSessionCompleteDialog } from './CompleteDialog/WorkoutSession-CompleteDialog';
 import { WorkoutSessionErrorBlock } from './ErrorBlock/WorkoutSession-ErrorBlock';
 import { WorkoutSessionExerciseList } from './ExerciseList/WorkoutSession-ExerciseList';
@@ -58,6 +60,9 @@ type WorkoutSessionState = {
   completing: boolean;
   completionSummary?: CompletionSummary;
   completionError?: string;
+  cancelDialogOpen: boolean;
+  cancelling: boolean;
+  cancelError?: string;
   setClient(value: Client): void;
   setSession(value: WorkoutSessionModel): void;
   setPreviousSession(value: WorkoutSessionModel | null): void;
@@ -72,6 +77,9 @@ type WorkoutSessionState = {
   setCompleting(value: boolean): void;
   setCompletionSummary(value: CompletionSummary | undefined): void;
   setCompletionError(value: string | undefined): void;
+  setCancelDialogOpen(value: boolean): void;
+  setCancelling(value: boolean): void;
+  setCancelError(value: string | undefined): void;
   addExercise(exerciseId: string, exerciseName: string): void;
   removeExercise(position: number): void;
   moveExercise(from: number, to: number): void;
@@ -137,6 +145,8 @@ export const WorkoutSession: FC = observer(() => {
     saveSuccess: false,
     saving: false,
     completing: false,
+    cancelDialogOpen: false,
+    cancelling: false,
     setClient(value) {
       this.client = value;
     },
@@ -179,6 +189,15 @@ export const WorkoutSession: FC = observer(() => {
     },
     setCompletionError(value) {
       this.completionError = value;
+    },
+    setCancelDialogOpen(value) {
+      this.cancelDialogOpen = value;
+    },
+    setCancelling(value) {
+      this.cancelling = value;
+    },
+    setCancelError(value) {
+      this.cancelError = value;
     },
     addExercise(exerciseId, exerciseName) {
       this.drafts = [
@@ -403,7 +422,7 @@ export const WorkoutSession: FC = observer(() => {
   const handleSave = useCallback(
     async (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
-      if (state.saving || state.completing) {
+      if (state.saving || state.completing || state.cancelling) {
         return;
       }
 
@@ -419,7 +438,7 @@ export const WorkoutSession: FC = observer(() => {
 
   const handleComplete = useCallback(() => {
     const currentSession = state.session;
-    if (state.saving || state.completing || currentSession?.status !== 'in_progress') {
+    if (state.saving || state.completing || state.cancelling || currentSession?.status !== 'in_progress') {
       return;
     }
 
@@ -474,12 +493,47 @@ export const WorkoutSession: FC = observer(() => {
     }
   }, [clientId, navigate, persistFacts, sessionId, state]);
 
+  const handleCancelWorkout = useCallback(() => {
+    if (state.saving || state.completing || state.cancelling) {
+      return;
+    }
+
+    state.setCancelError(undefined);
+    state.setCancelDialogOpen(true);
+  }, [state]);
+
+  const handleCloseCancelDialog = useCallback(() => {
+    if (state.cancelling) {
+      return;
+    }
+
+    state.setCancelDialogOpen(false);
+  }, [state]);
+
+  const handleConfirmCancel = useCallback(async () => {
+    if (clientId === undefined || sessionId === undefined || state.cancelling) {
+      return;
+    }
+
+    state.setCancelling(true);
+    state.setCancelError(undefined);
+    try {
+      const homePath = workoutTabsStore.homePath;
+      await cancelWorkoutSession(clientId, sessionId);
+      await navigate(homePath);
+    } catch {
+      state.setCancelError('Не удалось отменить тренировку');
+    } finally {
+      state.setCancelling(false);
+    }
+  }, [clientId, navigate, sessionId, state]);
+
   const session = state.session;
   const client = state.client;
   const historyExerciseId = state.historyExerciseId;
   const completionSummary = state.completionSummary;
   const inProgress = session?.status === 'in_progress';
-  const mutationDisabled = state.saving || state.completing;
+  const mutationDisabled = state.saving || state.completing || state.cancelling;
   const factList = (
     <WorkoutSessionExerciseList
       drafts={state.drafts}
@@ -515,6 +569,7 @@ export const WorkoutSession: FC = observer(() => {
                     completing={state.completing}
                     disabled={mutationDisabled}
                     saving={state.saving}
+                    onCancel={handleCancelWorkout}
                     onComplete={handleComplete}
                   />
                 }
@@ -543,6 +598,14 @@ export const WorkoutSession: FC = observer(() => {
           summary={completionSummary}
           onCancel={handleCancelComplete}
           onConfirm={handleConfirmComplete}
+        />
+      )}
+      {inProgress && state.cancelDialogOpen && (
+        <WorkoutSessionCancelDialog
+          cancelling={state.cancelling}
+          error={state.cancelError}
+          onCancel={handleCloseCancelDialog}
+          onConfirm={handleConfirmCancel}
         />
       )}
       {inProgress && historyExerciseId !== undefined && clientId !== undefined && clientId.length > 0 && (

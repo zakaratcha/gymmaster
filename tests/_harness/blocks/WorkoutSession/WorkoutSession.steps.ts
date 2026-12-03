@@ -330,3 +330,58 @@ Then('тренировка отображается как тренировка 
 Then('форма тренировки показывает ошибку {string}', async function (this: CustomWorld, message: string) {
   await new WorkoutSessionBlock(this.page).expectFormErrorText(message);
 });
+
+When('я нажимаю «Отменить тренировку»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).openCancelDialog();
+});
+
+When('я возвращаюсь к тренировке из окна отмены', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).returnFromCancelDialog();
+});
+
+When('я подтверждаю отмену тренировки', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).confirmCancelDialog();
+});
+
+When('я нажимаю «Отменить тренировку» в окне подтверждения', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).clickConfirmCancelDialog();
+});
+
+Given('следующая отмена тренировки завершится ошибкой {int}', async function (this: CustomWorld, status: number) {
+  await new WorkoutSessionBlock(this.page).failNextCancel(status);
+});
+
+Given('ответ на отмену тренировки задерживается', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).delayNextCancel();
+});
+
+Given('эта тренировка отменена через API', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).cancelCurrentViaApi();
+});
+
+Then('окно отмены тренировки закрыто', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCancelDialogClosed();
+});
+
+Then('окно отмены тренировки открыто', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCancelDialogOpen();
+});
+
+Then(
+  'окно отмены тренировки открыто и показывает ошибку {string}',
+  async function (this: CustomWorld, message: string) {
+    await new WorkoutSessionBlock(this.page).expectCancelDialogError(message);
+  }
+);
+
+Then('кнопки окна отмены тренировки неактивны', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCancelDialogButtonsDisabled();
+});
+
+Then('кнопки «Отменить тренировку» нет', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoCancelButton();
+});
+
+Then('форма тренировки не показывает ошибку проверки', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoFormError();
+});
