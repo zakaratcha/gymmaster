@@ -1,26 +1,31 @@
-import { type ChangeEvent, type FC, type SyntheticEvent, useCallback, useEffect } from 'react';
+import { type FC, type SyntheticEvent, useCallback, useEffect } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 import { PlusIcon } from '@radix-ui/react-icons';
 
 import type { CreateExerciseRequest, Exercise } from '../../services/exercises/exercises.models';
 import { createExercise, listExercises, updateExercise } from '../../services/exercises/exercises.service';
-import { Button } from '../Button/Button';
-import { DialogActions } from '../Dialog/Actions/Dialog-Actions';
-import { DialogContent } from '../Dialog/Content/Dialog-Content';
-import { Dialog } from '../Dialog/Dialog';
-import { DialogTitle } from '../Dialog/Title/Dialog-Title';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
 import { Fab } from '../Fab/Fab';
-import { Input } from '../Input/Input';
-import { Loading } from '../Loading/Loading';
+import { ExercisesArchive } from './Archive/Exercises-Archive';
+import { ExercisesArchiveDialog } from './ArchiveDialog/Exercises-ArchiveDialog';
+import { ExercisesContent } from './Content/Exercises-Content';
+import { ExercisesErrorBlock } from './ErrorBlock/Exercises-ErrorBlock';
+import { ExercisesHeader } from './Header/Exercises-Header';
+import { ExercisesLoading } from './Loading/Exercises-Loading';
+import { ExercisesMain } from './Main/Exercises-Main';
+import { ExercisesSearch } from './Search/Exercises-Search';
+import { ExercisesTitle } from './Title/Exercises-Title';
+import { type ExercisesView } from './types';
+import { ExercisesViewSwitch } from './ViewSwitch/Exercises-ViewSwitch';
 
 import './Exercises.scss';
 
 const cnExercises = cn('Exercises');
 
 type ExercisesState = {
+  view: ExercisesView;
   searchQuery: string;
   exercises: readonly Exercise[];
   loading: boolean;
@@ -34,8 +39,12 @@ type ExercisesState = {
   archiveTarget?: Exercise;
   archiveSubmitting: boolean;
   archiveError?: string;
+  restoring: boolean;
+  restoreError?: string;
+  setView(value: ExercisesView): void;
   setSearchQuery(value: string): void;
   setExercises(value: readonly Exercise[]): void;
+  replaceExercise(value: Exercise): void;
   setLoading(value: boolean): void;
   setError(value: string | undefined): void;
   openCreateForm(): void;
@@ -51,7 +60,10 @@ type ExercisesState = {
   closeArchiveDialog(): void;
   setArchiveSubmitting(value: boolean): void;
   setArchiveError(value: string | undefined): void;
-  get filteredExercises(): Exercise[];
+  setRestoring(value: boolean): void;
+  setRestoreError(value: string | undefined): void;
+  get activeExercises(): Exercise[];
+  get archivedExercises(): Exercise[];
 };
 
 function matchesSearch(exercise: Exercise, query: string): boolean {
@@ -65,6 +77,11 @@ function filterExercisesBySearch(exercises: readonly Exercise[], query: string):
   }
 
   return exercises.filter(exercise => matchesSearch(exercise, trimmedQuery));
+}
+
+function selectExercises(exercises: readonly Exercise[], archived: boolean, query: string): Exercise[] {
+  const selected = exercises.filter(exercise => (exercise.archivedAt !== undefined) === archived);
+  return filterExercisesBySearch(selected, query);
 }
 
 function buildCreatePayload(name: string, notes: string): CreateExerciseRequest | undefined {
@@ -86,6 +103,7 @@ function buildUpdatePayload(name: string, notes: string): { readonly name: strin
 
 export const Exercises: FC = observer(() => {
   const state = useLocalObservable<ExercisesState>(() => ({
+    view: 'active',
     searchQuery: '',
     exercises: [],
     loading: true,
@@ -94,11 +112,19 @@ export const Exercises: FC = observer(() => {
     formNotes: '',
     submitting: false,
     archiveSubmitting: false,
+    restoring: false,
+    setView(value) {
+      this.view = value;
+      this.restoreError = undefined;
+    },
     setSearchQuery(value) {
       this.searchQuery = value;
     },
     setExercises(value) {
       this.exercises = value;
+    },
+    replaceExercise(value) {
+      this.exercises = this.exercises.map(exercise => (exercise.id === value.id ? value : exercise));
     },
     setLoading(value) {
       this.loading = value;
@@ -155,8 +181,17 @@ export const Exercises: FC = observer(() => {
     setArchiveError(value) {
       this.archiveError = value;
     },
-    get filteredExercises() {
-      return filterExercisesBySearch(this.exercises, this.searchQuery);
+    setRestoring(value) {
+      this.restoring = value;
+    },
+    setRestoreError(value) {
+      this.restoreError = value;
+    },
+    get activeExercises() {
+      return selectExercises(this.exercises, false, this.searchQuery);
+    },
+    get archivedExercises() {
+      return selectExercises(this.exercises, true, this.searchQuery);
     }
   }));
 
@@ -165,7 +200,7 @@ export const Exercises: FC = observer(() => {
     state.setError(undefined);
 
     try {
-      const loadedExercises = await listExercises();
+      const loadedExercises = await listExercises(true);
       state.setExercises(loadedExercises);
     } catch {
       state.setError('Не удалось загрузить упражнения');
@@ -177,13 +212,6 @@ export const Exercises: FC = observer(() => {
   useEffect(() => {
     void loadExercises();
   }, [loadExercises]);
-
-  const handleSearchChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      state.setSearchQuery(event.target.value);
-    },
-    [state]
-  );
 
   const handleCreateCancel = useCallback(() => {
     if (state.submitting) {
@@ -220,11 +248,11 @@ export const Exercises: FC = observer(() => {
                 buildCreatePayload(state.formName, state.formNotes) ?? { name: state.formName.trim() }
               )
             : await updateExercise(state.editExercise.id, payload);
-        state.setExercises(
-          state.editExercise === undefined
-            ? [...state.exercises, savedExercise]
-            : state.exercises.map(exercise => (exercise.id === savedExercise.id ? savedExercise : exercise))
-        );
+        if (state.editExercise === undefined) {
+          state.setExercises([...state.exercises, savedExercise]);
+        } else {
+          state.replaceExercise(savedExercise);
+        }
         state.closeCreateForm();
         state.closeEditForm();
         state.resetForm();
@@ -245,8 +273,7 @@ export const Exercises: FC = observer(() => {
     state.setArchiveError(undefined);
     state.setArchiveSubmitting(true);
     try {
-      await updateExercise(state.archiveTarget.id, { archived: true });
-      state.setExercises(state.exercises.filter(exercise => exercise.id !== state.archiveTarget?.id));
+      state.replaceExercise(await updateExercise(state.archiveTarget.id, { archived: true }));
       state.closeArchiveDialog();
     } catch {
       state.setArchiveError('Не удалось архивировать упражнение');
@@ -254,6 +281,25 @@ export const Exercises: FC = observer(() => {
       state.setArchiveSubmitting(false);
     }
   }, [state]);
+
+  const handleRestore = useCallback(
+    async (target: Exercise) => {
+      if (state.restoring) {
+        return;
+      }
+
+      state.setRestoreError(undefined);
+      state.setRestoring(true);
+      try {
+        state.replaceExercise(await updateExercise(target.id, { archived: false }));
+      } catch {
+        state.setRestoreError('Не удалось вернуть упражнение');
+      } finally {
+        state.setRestoring(false);
+      }
+    },
+    [state]
+  );
 
   const handleRetry = useCallback(() => {
     void loadExercises();
@@ -264,49 +310,48 @@ export const Exercises: FC = observer(() => {
 
   return (
     <div className={cnExercises()}>
-      <main className={cnExercises('Main')}>
-        <header className={cnExercises('Header')}>
-          <h1 className={cnExercises('Title')}>Упражнения</h1>
-        </header>
+      <ExercisesMain>
+        <ExercisesHeader>
+          <ExercisesTitle>Упражнения</ExercisesTitle>
+        </ExercisesHeader>
 
-        <div className={cnExercises('Search')}>
-          <Input
-            className={cnExercises('SearchField')}
-            onChange={handleSearchChange}
-            placeholder='Поиск по названию…'
-            value={state.searchQuery}
-          />
-        </div>
+        <ExercisesSearch value={state.searchQuery} onChange={state.setSearchQuery} />
+        <ExercisesViewSwitch view={state.view} onChange={state.setView} />
 
-        <div className={cnExercises('Content')}>
-          {state.loading && <Loading className={cnExercises('Loading')} visible />}
+        <ExercisesContent>
+          {state.loading && <ExercisesLoading />}
 
-          {state.error !== undefined && (
-            <div className={cnExercises('ErrorBlock')}>
-              <p className={cnExercises('Error')}>{state.error}</p>
-              <Button className={cnExercises('Retry')} color='secondary' onClick={handleRetry} type='button'>
-                Повторить
-              </Button>
-            </div>
-          )}
+          {state.error !== undefined && <ExercisesErrorBlock error={state.error} onRetry={handleRetry} />}
 
-          {showLists && (
+          {showLists && state.view === 'active' && (
             <ExerciseList
-              exercises={state.filteredExercises}
+              exercises={state.activeExercises}
               searchActive={searchActive}
               onArchive={state.openArchiveDialog}
               onEdit={state.openEditForm}
             />
           )}
-        </div>
-      </main>
 
-      <Fab
-        ariaLabel='Добавить упражнение'
-        className={cnExercises('Fab')}
-        icon={<PlusIcon />}
-        onClick={state.openCreateForm}
-      />
+          {showLists && state.view === 'archive' && (
+            <ExercisesArchive
+              error={state.restoreError}
+              exercises={state.archivedExercises}
+              restoring={state.restoring}
+              searchActive={searchActive}
+              onRestore={handleRestore}
+            />
+          )}
+        </ExercisesContent>
+      </ExercisesMain>
+
+      {state.view === 'active' && (
+        <Fab
+          ariaLabel='Добавить упражнение'
+          className={cnExercises('Fab')}
+          icon={<PlusIcon />}
+          onClick={state.openCreateForm}
+        />
+      )}
 
       {state.createFormOpen && (
         <ExerciseFormDialog
@@ -323,36 +368,13 @@ export const Exercises: FC = observer(() => {
       )}
 
       {state.archiveTarget !== undefined && (
-        <Dialog
-          ariaLabel='Архивировать упражнение?'
-          className={cnExercises('ArchiveDialog')}
+        <ExercisesArchiveDialog
+          error={state.archiveError}
+          exercise={state.archiveTarget}
+          submitting={state.archiveSubmitting}
           onCancel={state.closeArchiveDialog}
-        >
-          <DialogTitle>Архивировать упражнение?</DialogTitle>
-          <DialogContent>
-            <p>«{state.archiveTarget.name}» скроется из справочника, но сохранится в истории.</p>
-            {state.archiveError !== undefined && <p role='alert'>{state.archiveError}</p>}
-          </DialogContent>
-          <DialogActions>
-            <Button
-              className={cnExercises('ArchiveCancel')}
-              disabled={state.archiveSubmitting}
-              onClick={state.closeArchiveDialog}
-              type='button'
-            >
-              Отмена
-            </Button>
-            <Button
-              className={cnExercises('ArchiveConfirm')}
-              color='primary'
-              disabled={state.archiveSubmitting}
-              onClick={handleArchiveConfirm}
-              type='button'
-            >
-              {state.archiveSubmitting ? 'Архивирование…' : 'Архивировать'}
-            </Button>
-          </DialogActions>
-        </Dialog>
+          onConfirm={handleArchiveConfirm}
+        />
       )}
     </div>
   );

@@ -16,6 +16,12 @@ export class ShellBlock extends Block {
     super(page, null);
   }
 
+  async openClientsTab(): Promise<void> {
+    const app = new AppBlock(this.page);
+    await app.waitForLoginOverlayHidden();
+    await this.findBySelector('clientsTab').click();
+  }
+
   async openAccountTab(): Promise<void> {
     const app = new AppBlock(this.page);
     await app.waitForLoginOverlayHidden();

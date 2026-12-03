@@ -1,0 +1,12 @@
+.Exercises {
+  &-ViewSwitch {
+    display: flex;
+    gap: var(--space-xs);
+
+    padding: var(--space-xs);
+
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background-color: var(--color-surface);
+  }
+}

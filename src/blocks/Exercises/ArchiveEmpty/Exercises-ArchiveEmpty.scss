@@ -1,0 +1,12 @@
+.Exercises {
+  &-ArchiveEmpty {
+    margin: 0;
+    padding: var(--space-lg) 0;
+
+    text-align: center;
+
+    color: var(--color-text-muted);
+
+    font-size: var(--font-size-md);
+  }
+}

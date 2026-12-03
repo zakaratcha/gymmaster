@@ -9,7 +9,8 @@ export class ExercisesBlock extends Block {
     title: '.Exercises-Title',
     searchInput: '.Exercises-SearchField .Input-Control',
     fab: '.Exercises-Fab',
-    error: '.Exercises-Error'
+    error: '.Exercises-Error',
+    viewSwitch: '.Exercises-ViewSwitch'
   };
 
   constructor(page: PlaywrightPage) {
@@ -24,6 +25,16 @@ export class ExercisesBlock extends Block {
     await this.findBySelector('searchInput').fill(query);
   }
 
+  async openArchive(): Promise<void> {
+    await this.switchView('Архив');
+    await this.findBySelector('root').locator('.Exercises-Archive').waitFor({ state: 'visible' });
+  }
+
+  async openActiveList(): Promise<void> {
+    await this.switchView('Справочник');
+    await this.findBySelector('root').locator('.ExerciseList').waitFor({ state: 'visible' });
+  }
+
   async getTitle(): Promise<string> {
     const title = await this.findBySelector('title').textContent();
     return title ?? '';
@@ -36,10 +47,15 @@ export class ExercisesBlock extends Block {
     if (await loading.isVisible()) {
       await loading.waitFor({ state: 'hidden' });
     }
-    await content.locator('.ExerciseList').waitFor({ state: 'visible' });
+    await content.locator('.ExerciseList, .Exercises-Archive').waitFor({ state: 'visible' });
   }
 
   async expectRoot(): Promise<void> {
     await expect(this.findBySelector('root')).toBeVisible();
+  }
+
+  private async switchView(name: string): Promise<void> {
+    await this.waitForListReady();
+    await this.findBySelector('viewSwitch').getByRole('button', { name, exact: true }).click();
   }
 }

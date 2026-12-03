@@ -2,9 +2,14 @@ import { randomUUID } from 'node:crypto';
 
 import { authClient } from '../../../../src/services/auth/auth.client';
 import { clientsClient } from '../../../../src/services/clients/clients.client';
-import type { Client } from '../../../../src/services/clients/clients.models';
+import type { Client, ClientResponse, CreateClientRequest } from '../../../../src/services/clients/clients.models';
 import { exercisesClient } from '../../../../src/services/exercises/exercises.client';
-import type { Exercise } from '../../../../src/services/exercises/exercises.models';
+import type {
+  CreateExerciseRequest,
+  Exercise,
+  ExerciseResponse,
+  UpdateExerciseRequest
+} from '../../../../src/services/exercises/exercises.models';
 import { adminTrainersClient } from '../../../../src/services/trainers/trainers.client';
 import type {
   AdminTrainer,
@@ -112,7 +117,7 @@ export async function setMissingTrainerStatus(status: TrainerStatus): Promise<Ad
   return response.trainer;
 }
 
-async function ensureScenarioTrainerSession(): Promise<string> {
+export async function ensureScenarioTrainerSession(): Promise<string> {
   const { email, password } = requireScenarioTrainer();
   if (getEmailCookies(email) === undefined) {
     const result = await loginWithCredentials(email, password);
@@ -124,10 +129,41 @@ async function ensureScenarioTrainerSession(): Promise<string> {
   return email;
 }
 
-export async function listScenarioTrainerExercises(): Promise<readonly Exercise[]> {
+export async function listScenarioTrainerExercises(includeArchived = false): Promise<readonly Exercise[]> {
   const email = await ensureScenarioTrainerSession();
-  const response = await requestWithEmailSession(email, exercisesClient.list);
+  const response = await requestWithEmailSession(email, exercisesClient.list, includeArchived);
   return response.exercises;
+}
+
+export async function createScenarioTrainerExercise(payload: CreateExerciseRequest): Promise<Exercise> {
+  const email = await ensureScenarioTrainerSession();
+  const response = await requestWithEmailSession<ExerciseResponse, [CreateExerciseRequest]>(
+    email,
+    exercisesClient.create,
+    payload
+  );
+  return response.exercise;
+}
+
+export async function updateScenarioTrainerExercise(id: string, payload: UpdateExerciseRequest): Promise<Exercise> {
+  const email = await ensureScenarioTrainerSession();
+  const response = await requestWithEmailSession<ExerciseResponse, [string, UpdateExerciseRequest]>(
+    email,
+    exercisesClient.update,
+    id,
+    payload
+  );
+  return response.exercise;
+}
+
+export async function createScenarioTrainerClient(payload: CreateClientRequest): Promise<Client> {
+  const email = await ensureScenarioTrainerSession();
+  const response = await requestWithEmailSession<ClientResponse, [CreateClientRequest]>(
+    email,
+    clientsClient.create,
+    payload
+  );
+  return response.client;
 }
 
 export async function listScenarioTrainerClients(): Promise<readonly Client[]> {

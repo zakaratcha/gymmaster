@@ -1,0 +1,12 @@
+.Exercises {
+  &-Title {
+    margin: 0;
+
+    letter-spacing: -0.02em;
+
+    color: var(--color-text);
+
+    font-size: var(--font-size-2xl);
+    font-weight: 700;
+  }
+}

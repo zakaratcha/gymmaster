@@ -1,0 +1,11 @@
+.Exercises {
+  &-ArchiveError {
+    margin: 0;
+
+    text-align: center;
+
+    color: var(--color-danger);
+
+    font-size: var(--font-size-md);
+  }
+}

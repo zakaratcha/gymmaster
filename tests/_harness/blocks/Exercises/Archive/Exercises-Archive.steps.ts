@@ -1,0 +1,51 @@
+import { Given, Then, When } from '@cucumber/cucumber';
+import { expect } from '@playwright/test';
+
+import type { CustomWorld } from '../../../world';
+import { ShellBlock } from '../../Shell/Shell.block';
+import { ExercisesBlock } from '../Exercises.block';
+import { ExercisesArchiveBlock } from './Exercises-Archive.block';
+
+Given('возврат упражнения из архива завершится ошибкой', async function (this: CustomWorld) {
+  await new ExercisesArchiveBlock(this.page).failNextRestore(500);
+});
+
+When('я открываю архив упражнений', async function (this: CustomWorld) {
+  await new ExercisesBlock(this.page).openArchive();
+});
+
+When('я открываю рабочий список упражнений', async function (this: CustomWorld) {
+  await new ExercisesBlock(this.page).openActiveList();
+});
+
+When('я возвращаю упражнение {string} из архива', async function (this: CustomWorld, name: string) {
+  await new ExercisesArchiveBlock(this.page).restore(name);
+});
+
+When('я нажимаю «Вернуть» у упражнения {string}, ожидая ошибку', async function (this: CustomWorld, name: string) {
+  await new ExercisesArchiveBlock(this.page).restoreExpectingError(name);
+});
+
+When('я перехожу в раздел клиентов', async function (this: CustomWorld) {
+  await new ShellBlock(this.page).openClientsTab();
+});
+
+Then('в архиве упражнений отображается упражнение {string}', async function (this: CustomWorld, name: string) {
+  const archive = new ExercisesArchiveBlock(this.page);
+  await archive.waitForListReady();
+  expect(await archive.getExerciseNames()).toContain(name);
+});
+
+Then('в архиве упражнений не отображается упражнение {string}', async function (this: CustomWorld, name: string) {
+  const archive = new ExercisesArchiveBlock(this.page);
+  await archive.waitForListReady();
+  expect(await archive.getExerciseNames()).not.toContain(name);
+});
+
+Then('в архиве упражнений отображается подсказка {string}', async function (this: CustomWorld, text: string) {
+  await new ExercisesArchiveBlock(this.page).expectEmptyState(text);
+});
+
+Then('архив упражнений показывает ошибку {string}', async function (this: CustomWorld, text: string) {
+  await new ExercisesArchiveBlock(this.page).expectError(text);
+});

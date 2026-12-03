@@ -1,0 +1,13 @@
+.Exercises {
+  &-ArchiveTitle {
+    margin: 0;
+
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+
+    color: var(--color-text-muted);
+
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+  }
+}

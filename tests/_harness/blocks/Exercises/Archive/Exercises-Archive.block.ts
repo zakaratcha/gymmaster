@@ -1,0 +1,64 @@
+import { expect } from '@playwright/test';
+import type { Locator, Page as PlaywrightPage } from 'playwright';
+
+import { Block } from '../../../classes/Block';
+
+export class ExercisesArchiveBlock extends Block {
+  readonly selectors = {
+    root: '.Exercises-Archive',
+    emptyState: '.Exercises-ArchiveEmpty',
+    exerciseName: '.Exercises-ArchiveName',
+    error: '.Exercises-ArchiveError'
+  };
+
+  constructor(page: PlaywrightPage) {
+    super(page, null);
+  }
+
+  async waitForListReady(): Promise<void> {
+    await this.waitForVisible();
+    await this.page.locator('.Exercises-ArchiveEmpty, .Exercises-ArchiveName').first().waitFor({ state: 'visible' });
+  }
+
+  async getExerciseNames(): Promise<string[]> {
+    const texts = await this.findAllBySelector('exerciseName').allTextContents();
+    return texts.map(text => text.trim());
+  }
+
+  async expectEmptyState(text: string): Promise<void> {
+    await expect(this.findBySelector('emptyState')).toHaveText(text);
+  }
+
+  async expectError(text: string): Promise<void> {
+    await expect(this.findBySelector('error')).toHaveText(text);
+  }
+
+  async restore(name: string): Promise<void> {
+    await this.restoreButton(name).click();
+    await expect(this.findBySelector('exerciseName').getByText(name, { exact: true })).toHaveCount(0);
+  }
+
+  async restoreExpectingError(name: string): Promise<void> {
+    await this.restoreButton(name).click();
+    await expect(this.findBySelector('error')).toBeVisible();
+  }
+
+  async failNextRestore(status: number): Promise<void> {
+    await this.page.route(/\/api\/exercises\/[^/]+$/, async route => {
+      if (route.request().method() !== 'PATCH') {
+        await route.continue();
+        return;
+      }
+
+      await route.fulfill({
+        status,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Временная ошибка сервера' })
+      });
+    });
+  }
+
+  private restoreButton(name: string): Locator {
+    return this.page.getByRole('button', { name: `Вернуть ${name}`, exact: true });
+  }
+}

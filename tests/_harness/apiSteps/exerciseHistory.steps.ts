@@ -221,6 +221,11 @@ Given('упражнение {string} перенесено в архив чере
   await updateExercise(exercise.id, { archived: true });
 });
 
+Given('упражнение {string} возвращено из архива через API', async function (this: ApiWorld, exerciseName: string) {
+  const exercise = requireExercise.call(this, exerciseName);
+  await updateExercise(exercise.id, { archived: false });
+});
+
 When('я запрашиваю историю упражнения {string} через API', async function (this: ApiWorld, exerciseName: string) {
   const exercise = requireExercise.call(this, exerciseName);
   await readHistory.call(this, requireClientId.call(this), exercise.id);

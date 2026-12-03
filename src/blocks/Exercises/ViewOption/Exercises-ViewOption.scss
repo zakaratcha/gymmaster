@@ -1,0 +1,31 @@
+.Exercises {
+  &-ViewOption {
+    flex: 1;
+
+    min-height: var(--tap-target);
+    padding: var(--space-sm) var(--space-lg);
+
+    cursor: pointer;
+    transition:
+      background-color var(--transition-fast),
+      color var(--transition-fast);
+
+    color: var(--color-text-muted);
+    border: none;
+    border-radius: var(--radius-md);
+    background: none;
+
+    font-family: inherit;
+    font-size: var(--font-size-md);
+    font-weight: 600;
+
+    &:focus-visible {
+      outline: 2px solid var(--color-accent);
+    }
+
+    &[aria-pressed="true"] {
+      color: var(--color-on-accent);
+      background-color: var(--color-accent);
+    }
+  }
+}
