@@ -41,7 +41,7 @@ trainersAdminRouter.post('/', async (req, res) => {
     return;
   }
 
-  const result = await createTrainerAccount(validation.value);
+  const result = await createTrainerAccount(validation.value, { platformAdmin: false });
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
     return;

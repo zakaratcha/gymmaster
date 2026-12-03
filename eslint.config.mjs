@@ -459,7 +459,12 @@ export default defineConfig([globalIgnores([
     'sonarjs/no-hardcoded-passwords': 'off'
   }
 }, {
-  files: ['src/server/db/backup.ts', 'src/server/db/migrate.ts', 'src/server/dev.ts'],
+  files: [
+    'src/server/db/backup.ts',
+    'src/server/trainers/adminCli.ts',
+    'src/server/db/migrate.ts',
+    'src/server/dev.ts'
+  ],
 
   rules: {
     'no-console': 'off',

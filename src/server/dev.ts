@@ -6,6 +6,7 @@ import express from 'express';
 import { createServer as createViteServer } from 'vite';
 
 import { CHANGE_PASSWORD_PATH } from './auth/authRoutes.ts';
+import { seedDevTrainers } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
 import { acceptInvalidJsonBody } from './middleware/acceptInvalidJsonBody.ts';
 import { apiRouter } from './routes.ts';
@@ -13,6 +14,7 @@ import { apiRouter } from './routes.ts';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 await migrate();
+await seedDevTrainers();
 
 async function main(): Promise<void> {
   const app = express();

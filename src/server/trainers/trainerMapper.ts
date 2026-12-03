@@ -75,7 +75,7 @@ function readRecordField(record: object, key: string): unknown {
   return Reflect.get(record, key);
 }
 
-function validatePassword(password: unknown): ValidationResult<string> {
+export function validatePassword(password: unknown): ValidationResult<string> {
   if (typeof password !== 'string') {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }

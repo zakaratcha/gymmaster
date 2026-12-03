@@ -8,6 +8,7 @@ import { getDb, getSqlite } from '../db/client.ts';
 import { exercises, sessions, type TrainerRow, trainers } from '../db/schema.ts';
 import { buildExerciseSeedRows } from '../exercises/exerciseSeed.ts';
 import {
+  normalizeEmail,
   toAdminTrainer,
   type ValidatedCreateTrainerInput,
   type ValidatedResetTrainerPasswordInput,
@@ -21,6 +22,14 @@ const NOT_FOUND_ERROR = 'not_found';
 export type CreateTrainerAccountResult =
   | { readonly ok: true; readonly trainer: AdminTrainer }
   | { readonly ok: false; readonly status: 409; readonly error: string };
+
+export type CreateTrainerAccountOptions = {
+  readonly platformAdmin: boolean;
+};
+
+export type SetPlatformAdminResult =
+  | { readonly ok: true; readonly changed: boolean }
+  | { readonly ok: false; readonly reason: 'not_found' };
 
 export type UpdateTrainerAccountResult =
   | { readonly ok: true; readonly trainer: AdminTrainer }
@@ -62,7 +71,10 @@ export async function listOtherTrainers(auth: AuthContext): Promise<AdminTrainer
   return { trainers: rows.map(row => toAdminTrainer(row)) };
 }
 
-export async function createTrainerAccount(input: ValidatedCreateTrainerInput): Promise<CreateTrainerAccountResult> {
+export async function createTrainerAccount(
+  input: ValidatedCreateTrainerInput,
+  options: CreateTrainerAccountOptions
+): Promise<CreateTrainerAccountResult> {
   const db = getDb();
   const existing = await db.select({ id: trainers.id }).from(trainers).where(eq(trainers.email, input.email)).limit(1);
   if (existing.length > 0) {
@@ -82,7 +94,7 @@ export async function createTrainerAccount(input: ValidatedCreateTrainerInput): 
           email: input.email,
           password: passwordHash,
           status: 'active',
-          admin: 0,
+          admin: options.platformAdmin ? 1 : 0,
           createdAt: now,
           updatedAt: now
         })
@@ -105,6 +117,29 @@ export async function createTrainerAccount(input: ValidatedCreateTrainerInput): 
   }
 
   return { ok: true, trainer: { id, email: input.email, status: 'active' } };
+}
+
+/** Выдаёт или снимает роль platform_admin по email; сессии не трогает — роль читается на каждый запрос. */
+export async function setPlatformAdmin(email: string, platformAdmin: boolean): Promise<SetPlatformAdminResult> {
+  const db = getDb();
+  const normalized = normalizeEmail(email);
+  const rows = await db
+    .select({ id: trainers.id, admin: trainers.admin })
+    .from(trainers)
+    .where(eq(trainers.email, normalized))
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined) {
+    return { ok: false, reason: 'not_found' };
+  }
+
+  const admin = platformAdmin ? 1 : 0;
+  if (row.admin === admin) {
+    return { ok: true, changed: false };
+  }
+
+  await db.update(trainers).set({ admin, updatedAt: new Date().toISOString() }).where(eq(trainers.id, row.id));
+  return { ok: true, changed: true };
 }
 
 export async function updateTrainerAccountStatus(
