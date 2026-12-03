@@ -238,9 +238,16 @@ Then('блок «Сплит» показывает «Тегов пока нет�
   await new ClientHubBlock(this.page).expectSplitEmpty();
 });
 
-Then('блок «Сплит» не показывает метку «Скоро» и кнопку настроек сплита', async function (this: CustomWorld) {
-  await new ClientHubBlock(this.page).expectNoSplitStubs();
+Then('блок «Сплит» не показывает метку «Скоро»', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectNoSplitSoonLabel();
 });
+
+Then(
+  /^блок «Сплит» (показывает|не показывает) кнопку «Управление тегами»$/,
+  async function (this: CustomWorld, state: string) {
+    await new ClientHubBlock(this.page).expectSplitManageButton(state === 'показывает');
+  }
+);
 
 Then('на карточке клиента отображается ближайший план {string}', async function (this: CustomWorld, text: string) {
   const block = new ClientHubBlock(this.page);

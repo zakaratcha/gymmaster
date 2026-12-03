@@ -496,12 +496,15 @@ export class ClientHubBlock extends Block {
     await expect(this.findBySelector('splitEmpty')).toHaveText('Тегов пока нет');
   }
 
-  async expectNoSplitStubs(): Promise<void> {
+  async expectNoSplitSoonLabel(): Promise<void> {
     await this.waitForSplitReady();
-    const split = this.findBySelector('split');
-    await expect(split).not.toContainText('Скоро');
-    await expect(split.getByRole('button', { name: 'Настройки сплита' })).toHaveCount(0);
-    await expect(split.getByRole('button', { name: '⚙' })).toHaveCount(0);
+    await expect(this.findBySelector('split')).not.toContainText('Скоро');
+  }
+
+  async expectSplitManageButton(visible: boolean): Promise<void> {
+    await this.waitForSplitReady();
+    const manage = this.findBySelector('split').getByRole('button', { name: 'Управление тегами', exact: true });
+    await (visible ? expect(manage).toBeVisible() : expect(manage).toHaveCount(0));
   }
 
   async retrySplitTags(): Promise<void> {

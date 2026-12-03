@@ -18,6 +18,7 @@ import {
 } from '../../services/workoutSessions/workoutSessions.service';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { ClientCreateForm } from '../ClientCreateForm/ClientCreateForm';
+import { SplitTagManager } from '../SplitTagManager/SplitTagManager';
 import { ClientHubConflictDialog, type ClientHubConflictStep } from './ConflictDialog/ClientHub-ConflictDialog';
 import { ClientHubContent } from './Content/ClientHub-Content';
 import { ClientHubDeleteDialog } from './DeleteDialog/ClientHub-DeleteDialog';
@@ -55,6 +56,7 @@ type ClientHubState = {
   splitTagDraft: string;
   splitTagError?: string;
   addingSplitTag: boolean;
+  splitManagerOpen: boolean;
   emptyStartDialogOpen: boolean;
   emptyStartTag: string;
   emptyStartError?: string;
@@ -104,6 +106,9 @@ type ClientHubState = {
   setSplitTagError(value: string | undefined): void;
   setAddingSplitTag(value: boolean): void;
   applyAddedSplitTags(value: readonly string[]): void;
+  applySplitTags(value: readonly string[]): void;
+  openSplitManager(): void;
+  closeSplitManager(): void;
   openEmptyStartDialog(): void;
   closeEmptyStartDialog(): void;
   setEmptyStartTag(value: string): void;
@@ -180,6 +185,7 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
     splitTagDialogOpen: false,
     splitTagDraft: '',
     addingSplitTag: false,
+    splitManagerOpen: false,
     emptyStartDialogOpen: false,
     emptyStartTag: '',
     historyDialogOpen: false,
@@ -291,6 +297,16 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
       this.splitTags = value;
       this.splitTagsError = undefined;
       this.splitTagDialogOpen = false;
+    },
+    applySplitTags(value) {
+      this.splitTags = value;
+      this.splitTagsError = undefined;
+    },
+    openSplitManager() {
+      this.splitManagerOpen = true;
+    },
+    closeSplitManager() {
+      this.splitManagerOpen = false;
     },
     openEmptyStartDialog() {
       this.emptyStartTag = '';
@@ -566,6 +582,19 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
     },
     [id, state, staticMode]
   );
+
+  const handleSplitManagerOpen = useCallback(() => {
+    state.openSplitManager();
+  }, [state]);
+
+  const handleSplitManagerClose = useCallback(() => {
+    state.closeSplitManager();
+  }, [state]);
+
+  const handleSplitTagRenamed = useCallback(() => {
+    void loadPlans();
+    void loadSessions();
+  }, [loadPlans, loadSessions]);
 
   const handleEmptyStartOpen = useCallback(() => {
     if (state.activeSession !== null) {
@@ -865,6 +894,7 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
           onRetry={handleRetry}
           onSessionsRetry={handleSessionsRetry}
           onSplitTagAdd={handleSplitTagOpen}
+          onSplitTagsManage={handleSplitManagerOpen}
           onSplitTagsRetry={handleSplitTagsRetry}
           onStartOpen={handleStartOpen}
           onToggleNotes={handleNotesToggle}
@@ -932,6 +962,15 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
           onCancel={handleSplitTagCancel}
           onChange={state.setSplitTagDraft}
           onSubmit={handleSplitTagSubmit}
+        />
+      )}
+      {state.splitManagerOpen && id !== undefined && (
+        <SplitTagManager
+          clientId={id}
+          tags={state.splitTags}
+          onClose={handleSplitManagerClose}
+          onRenamed={handleSplitTagRenamed}
+          onTagsChange={state.applySplitTags}
         />
       )}
       {state.deleteDialogOpen && (

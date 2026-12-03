@@ -18,10 +18,19 @@ type ClientHubSplitProps = {
   readonly loading: boolean;
   readonly tags: readonly string[];
   onAdd(): void;
+  onManage(): void;
   onRetry(): void;
 };
 
-export const ClientHubSplit: FC<ClientHubSplitProps> = ({ addDisabled, error, loading, tags, onAdd, onRetry }) => {
+export const ClientHubSplit: FC<ClientHubSplitProps> = ({
+  addDisabled,
+  error,
+  loading,
+  tags,
+  onAdd,
+  onManage,
+  onRetry
+}) => {
   const ready = !loading && error === undefined;
 
   return (
@@ -35,6 +44,11 @@ export const ClientHubSplit: FC<ClientHubSplitProps> = ({ addDisabled, error, lo
           <ClientHubSplitButton disabled={addDisabled} onClick={onAdd}>
             + тег
           </ClientHubSplitButton>
+          {ready && tags.length > 0 && (
+            <ClientHubSplitButton ariaLabel='Управление тегами' disabled={addDisabled} onClick={onManage}>
+              ⚙
+            </ClientHubSplitButton>
+          )}
         </ClientHubSplitActions>
       </ClientHubSplitRow>
     </ClientHubSection>

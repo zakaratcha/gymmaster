@@ -45,6 +45,7 @@ type ClientHubContentProps = {
   onRetry(): void;
   onSessionsRetry(): void;
   onSplitTagAdd(): void;
+  onSplitTagsManage(): void;
   onSplitTagsRetry(): void;
   onStartOpen(): void;
   onToggleNotes(): void;
@@ -75,6 +76,7 @@ export const ClientHubContent: FC<ClientHubContentProps> = ({
   onRetry,
   onSessionsRetry,
   onSplitTagAdd,
+  onSplitTagsManage,
   onSplitTagsRetry,
   onStartOpen,
   onToggleNotes
@@ -123,6 +125,7 @@ export const ClientHubContent: FC<ClientHubContentProps> = ({
             loading={splitTagsLoading}
             tags={splitTags}
             onAdd={onSplitTagAdd}
+            onManage={onSplitTagsManage}
             onRetry={onSplitTagsRetry}
           />
         </>

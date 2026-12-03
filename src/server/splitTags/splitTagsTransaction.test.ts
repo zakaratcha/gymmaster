@@ -5,6 +5,7 @@ import path from 'node:path';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { WorkoutSessionStatus } from '../../services/workoutSessions/workoutSessions.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-split-tags-'));
@@ -20,20 +21,24 @@ type DbApi = {
   updatePlan: PlansService['updatePlan'];
   createWorkoutSession: WorkoutSessionsService['createWorkoutSession'];
   ensureSplitTag: SplitTagsService['ensureSplitTag'];
+  renameSplitTag: SplitTagsService['renameSplitTag'];
   insertTrainer(id: string): void;
   insertClient(id: string, trainerId: string): void;
   insertPlan(id: string, trainerId: string, clientId: string, splitTag: string): void;
+  insertSession(id: string, trainerId: string, clientId: string, splitTag: string, status: WorkoutSessionStatus): void;
   poolTags(clientId: string): readonly string[];
+  planTag(id: string): string | undefined;
+  sessionTag(id: string): string | undefined;
   exec(statement: string): void;
 };
 
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
   const { getDb, getSqlite } = await import('../db/client.ts');
-  const { clients, clientSplitTags, plannedWorkouts, trainers } = await import('../db/schema.ts');
+  const { clients, clientSplitTags, plannedWorkouts, trainers, workoutSessions } = await import('../db/schema.ts');
   const { createPlan, updatePlan } = await import('../plans/plansService.ts');
   const { createWorkoutSession } = await import('../workoutSessions/workoutSessionsService.ts');
-  const { ensureSplitTag } = await import('./splitTagsService.ts');
+  const { ensureSplitTag, renameSplitTag } = await import('./splitTagsService.ts');
 
   return {
     migrate,
@@ -41,6 +46,7 @@ async function loadDbApi(): Promise<DbApi> {
     updatePlan,
     createWorkoutSession,
     ensureSplitTag,
+    renameSplitTag,
     insertTrainer(id) {
       const now = new Date().toISOString();
       getDb()
@@ -67,6 +73,23 @@ async function loadDbApi(): Promise<DbApi> {
         .values({ id, trainerId, clientId, plannedDate: '2099-12-31', splitTag, createdAt: now, updatedAt: now })
         .run();
     },
+    insertSession(id, trainerId, clientId, splitTag, status) {
+      const now = new Date().toISOString();
+      getDb()
+        .insert(workoutSessions)
+        .values({
+          id,
+          trainerId,
+          clientId,
+          splitTag,
+          status,
+          startedAt: now,
+          completedAt: status === 'completed' ? now : null,
+          createdAt: now,
+          updatedAt: now
+        })
+        .run();
+    },
     poolTags(clientId) {
       return getDb()
         .select({ tag: clientSplitTags.tag })
@@ -76,6 +99,20 @@ async function loadDbApi(): Promise<DbApi> {
         .all()
         .map(row => row.tag);
     },
+    planTag(id) {
+      return getDb()
+        .select({ splitTag: plannedWorkouts.splitTag })
+        .from(plannedWorkouts)
+        .where(eq(plannedWorkouts.id, id))
+        .get()?.splitTag;
+    },
+    sessionTag(id) {
+      return getDb()
+        .select({ splitTag: workoutSessions.splitTag })
+        .from(workoutSessions)
+        .where(eq(workoutSessions.id, id))
+        .get()?.splitTag;
+    },
     exec(statement) {
       getSqlite().exec(statement);
     }
@@ -83,6 +120,16 @@ async function loadDbApi(): Promise<DbApi> {
 }
 
 const REJECT_TRIGGER = 'test_reject_split_tag_write';
+
+function rejectWrites(api: DbApi, event: 'INSERT' | 'UPDATE', table: 'planned_workouts' | 'workout_sessions'): void {
+  api.exec(
+    `CREATE TRIGGER ${REJECT_TRIGGER} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT, 'rejected by test'); END`
+  );
+}
+
+afterAll(() => {
+  rmSync(dbDir, { recursive: true, force: true });
+});
 
 describe('сведение тега к пулу внутри транзакций', () => {
   let api: DbApi;
@@ -106,25 +153,15 @@ describe('сведение тега к пулу внутри транзакци�
     api.exec(`DROP TRIGGER IF EXISTS ${REJECT_TRIGGER}`);
   });
 
-  afterAll(() => {
-    rmSync(dbDir, { recursive: true, force: true });
-  });
-
-  function rejectWrites(event: 'INSERT' | 'UPDATE', table: 'planned_workouts' | 'workout_sessions'): void {
-    api.exec(
-      `CREATE TRIGGER ${REJECT_TRIGGER} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT, 'rejected by test'); END`
-    );
-  }
-
   it('отказ записи тренировки откатывает добавление тега в пул', async () => {
-    rejectWrites('INSERT', 'workout_sessions');
+    rejectWrites(api, 'INSERT', 'workout_sessions');
 
     await expect(api.createWorkoutSession(auth, clientId, { splitTag: 'кардио' })).rejects.toThrow('rejected by test');
     expect(api.poolTags(clientId)).toEqual([]);
   });
 
   it('отказ записи нового плана откатывает добавление тега в пул', async () => {
-    rejectWrites('INSERT', 'planned_workouts');
+    rejectWrites(api, 'INSERT', 'planned_workouts');
 
     await expect(
       api.createPlan(auth, clientId, { plannedDate: '2099-12-31', splitTag: 'спина', exercises: [] })
@@ -141,7 +178,7 @@ describe('сведение тега к пулу внутри транзакци�
     if (created === undefined) {
       throw new Error('План не создан');
     }
-    rejectWrites('UPDATE', 'planned_workouts');
+    rejectWrites(api, 'UPDATE', 'planned_workouts');
 
     await expect(api.updatePlan(auth, clientId, created.plan.id, { splitTag: 'плечи' })).rejects.toThrow(
       'rejected by test'
@@ -158,5 +195,145 @@ describe('сведение тега к пулу внутри транзакци�
 
     expect(started?.workoutSession.splitTag).toBe('ноги');
     expect(api.poolTags(clientId)).toEqual(['ноги']);
+  });
+});
+
+describe('renameSplitTag', () => {
+  let api: DbApi;
+  let auth: AuthContext;
+  let clientId = '';
+
+  beforeAll(async () => {
+    api = await loadDbApi();
+    await api.migrate();
+    const trainerId = randomUUID();
+    api.insertTrainer(trainerId);
+    auth = { trainerId, email: `split-tags-${trainerId}@local`, status: 'active', roles: [] };
+  });
+
+  beforeEach(() => {
+    clientId = randomUUID();
+    api.insertClient(clientId, auth.trainerId);
+  });
+
+  afterEach(() => {
+    api.exec(`DROP TRIGGER IF EXISTS ${REJECT_TRIGGER}`);
+  });
+
+  function seedPool(targetClientId: string, tags: readonly string[]): void {
+    tags.forEach((tag, index) => {
+      api.ensureSplitTag(
+        auth.trainerId,
+        targetClientId,
+        tag,
+        new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString()
+      );
+    });
+  }
+
+  function seedPlan(targetClientId: string, splitTag: string): string {
+    const id = randomUUID();
+    api.insertPlan(id, auth.trainerId, targetClientId, splitTag);
+    return id;
+  }
+
+  function seedSession(splitTag: string, status: WorkoutSessionStatus): string {
+    const id = randomUUID();
+    api.insertSession(id, auth.trainerId, clientId, splitTag, status);
+    return id;
+  }
+
+  it('тега нет в пуле — не найдено, ничего не меняется', async () => {
+    seedPool(clientId, ['ногм']);
+    const planId = seedPlan(clientId, 'спина');
+
+    await expect(api.renameSplitTag(auth, clientId, 'спина', { tag: 'плечи' })).resolves.toBeUndefined();
+    expect(api.poolTags(clientId)).toEqual(['ногм']);
+    expect(api.planTag(planId)).toBe('спина');
+  });
+
+  it('клиент другого тренера — не найдено, пул не меняется', async () => {
+    seedPool(clientId, ['ногм']);
+    const otherTrainerId = randomUUID();
+    api.insertTrainer(otherTrainerId);
+    const otherAuth: AuthContext = { trainerId: otherTrainerId, email: 'other@local', status: 'active', roles: [] };
+
+    await expect(api.renameSplitTag(otherAuth, clientId, 'ногм', { tag: 'ноги' })).resolves.toBeUndefined();
+    expect(api.poolTags(clientId)).toEqual(['ногм']);
+  });
+
+  it('переименованный тег, найденный без учёта регистра, остаётся на своём месте', async () => {
+    seedPool(clientId, ['ногм', 'верх']);
+
+    const result = await api.renameSplitTag(auth, clientId, 'НОГМ', { tag: 'ноги' });
+
+    expect(result).toEqual({ splitTags: ['ноги', 'верх'] });
+    expect(api.poolTags(clientId)).toEqual(['ноги', 'верх']);
+  });
+
+  it('смена регистра меняет написание тега в пуле и в планах', async () => {
+    seedPool(clientId, ['ноги', 'верх']);
+    const planId = seedPlan(clientId, 'ноги');
+
+    const result = await api.renameSplitTag(auth, clientId, 'ноги', { tag: 'Ноги' });
+
+    expect(result).toEqual({ splitTags: ['Ноги', 'верх'] });
+    expect(api.planTag(planId)).toBe('Ноги');
+  });
+
+  it('переименование в существующий тег объединяет теги с написанием и местом цели', async () => {
+    seedPool(clientId, ['ноги', 'верх', 'ногм']);
+    const planId = seedPlan(clientId, 'ногм');
+    const sessionId = seedSession('ногм', 'completed');
+
+    const result = await api.renameSplitTag(auth, clientId, 'ногм', { tag: 'Ноги' });
+
+    expect(result).toEqual({ splitTags: ['ноги', 'верх'] });
+    expect(api.planTag(planId)).toBe('ноги');
+    expect(api.sessionTag(sessionId)).toBe('ноги');
+  });
+
+  it('меняет тег планов и тренировок обоих статусов, включая строки в другом регистре', async () => {
+    seedPool(clientId, ['ногм']);
+    const planId = seedPlan(clientId, 'ногм');
+    const legacyPlanId = seedPlan(clientId, 'НОГМ');
+    const otherPlanId = seedPlan(clientId, 'верх');
+    const activeId = seedSession('Ногм', 'in_progress');
+    const completedId = seedSession('ногм', 'completed');
+    const otherSessionId = seedSession('верх', 'completed');
+
+    await api.renameSplitTag(auth, clientId, 'ногм', { tag: 'ноги' });
+
+    expect(api.planTag(planId)).toBe('ноги');
+    expect(api.planTag(legacyPlanId)).toBe('ноги');
+    expect(api.planTag(otherPlanId)).toBe('верх');
+    expect(api.sessionTag(activeId)).toBe('ноги');
+    expect(api.sessionTag(completedId)).toBe('ноги');
+    expect(api.sessionTag(otherSessionId)).toBe('верх');
+  });
+
+  it('не меняет пул и планы другого клиента', async () => {
+    const otherClientId = randomUUID();
+    api.insertClient(otherClientId, auth.trainerId);
+    seedPool(clientId, ['ногм']);
+    seedPool(otherClientId, ['ногм']);
+    const otherPlanId = seedPlan(otherClientId, 'ногм');
+
+    await api.renameSplitTag(auth, clientId, 'ногм', { tag: 'ноги' });
+
+    expect(api.poolTags(otherClientId)).toEqual(['ногм']);
+    expect(api.planTag(otherPlanId)).toBe('ногм');
+  });
+
+  it('отказ записи тренировок откатывает пул и планы', async () => {
+    seedPool(clientId, ['ногм', 'ноги']);
+    const planId = seedPlan(clientId, 'ногм');
+    const sessionId = seedSession('ногм', 'completed');
+    rejectWrites(api, 'UPDATE', 'workout_sessions');
+
+    await expect(api.renameSplitTag(auth, clientId, 'ногм', { tag: 'ноги' })).rejects.toThrow('rejected by test');
+    expect(api.poolTags(clientId)).toEqual(['ногм', 'ноги']);
+    expect(api.planTag(planId)).toBe('ногм');
+    expect(api.sessionTag(sessionId)).toBe('ногм');
   });
 });

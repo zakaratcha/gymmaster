@@ -8,14 +8,16 @@ import './ClientHub-SplitButton.scss';
 const cnClientHubSplitButton = cn('ClientHub', 'SplitButton');
 
 type ClientHubSplitButtonProps = {
+  readonly ariaLabel?: string;
   readonly children: ReactNode;
   readonly disabled: boolean;
   onClick(): void;
 };
 
-export const ClientHubSplitButton: FC<ClientHubSplitButtonProps> = ({ children, disabled, onClick }) => {
+export const ClientHubSplitButton: FC<ClientHubSplitButtonProps> = ({ ariaLabel, children, disabled, onClick }) => {
   return (
     <Button
+      aria-label={ariaLabel}
       className={cnClientHubSplitButton()}
       color='secondary'
       disabled={disabled}

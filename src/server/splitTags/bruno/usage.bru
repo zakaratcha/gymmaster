@@ -1,0 +1,19 @@
+meta {
+  name: usage
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/split-tags/usage?tag=ноги
+  body: none
+  auth: none
+}
+
+params:query {
+  tag: ноги
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId своего клиента (id из ответа create клиентской коллекции). Параметр tag — тег пула без учёта регистра. Ожидается 200 и { planCount, workoutSessionCount } — число планов и тренировок (в процессе и завершённых) клиента с этим тегом без учёта регистра. Без параметра tag — 400 «Параметр tag обязателен», тега нет в пуле или клиент чужой — 404 not_found.
+}
