@@ -25,16 +25,17 @@
 
 ## Структура `tests/`
 
-| Каталог                 | Роль                                                                                                                                                  |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `e2e/`                  | Gherkin-файлы `*.feature` (сценарии), по фичам в подпапках.                                                                                           |
-| `_harness/config/`      | [cucumber.yml](../../tests/_harness/config/cucumber.yml), [env.ts](../../tests/_harness/config/env.ts) — конфиг раннера и базовый URL/режим браузера. |
-| `_harness/` (корень)    | [world.ts](../../tests/_harness/world.ts), [hooks.ts](../../tests/_harness/hooks.ts) — `CustomWorld`, запуск и закрытие Chromium.                     |
-| `_harness/classes/`     | Базовые [Block](../../tests/_harness/classes/Block.ts) и [Page](../../tests/_harness/classes/Page.ts) (объекты страниц и блоков UI на Playwright).    |
-| `_harness/pages/`       | Page object на экран/маршрут; в каждой подпапке `*.page.ts` и при необходимости `*.steps.ts`.                                                         |
-| `_harness/blocks/`      | Объекты виджетов (как на фронте); `*.block.ts` + при необходимости `*.steps.ts`.                                                                      |
-| `_harness/commonSteps/` | Общие step definitions, не привязанные к конкретной странице или блоку (`*.steps.ts`).                                                                |
-| `_harness/commands/`    | Зарезервировано под вспомогательные команды (данные, API и т.п.).                                                                                     |
+| Каталог                               | Роль                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `e2e/`                                | Gherkin-файлы `*.feature` (сценарии), по фичам в подпапках.                                                                                                                                                                                                                                                                                                                |
+| `_harness/config/`                    | [cucumber.yml](../../tests/_harness/config/cucumber.yml), [env.ts](../../tests/_harness/config/env.ts) — конфиг раннера и базовый URL/режим браузера.                                                                                                                                                                                                                      |
+| `_harness/` (корень)                  | [world.ts](../../tests/_harness/world.ts), [hooks.ts](../../tests/_harness/hooks.ts) — `CustomWorld`, запуск и закрытие Chromium.                                                                                                                                                                                                                                          |
+| `_harness/classes/`                   | Базовые [Block](../../tests/_harness/classes/Block.ts) и [Page](../../tests/_harness/classes/Page.ts) (объекты страниц и блоков UI на Playwright).                                                                                                                                                                                                                         |
+| `_harness/pages/`                     | Page object на экран/маршрут; в каждой подпапке `*.page.ts` и при необходимости `*.steps.ts`.                                                                                                                                                                                                                                                                              |
+| `_harness/blocks/`                    | Объекты виджетов (как на фронте); `*.block.ts` + при необходимости `*.steps.ts`.                                                                                                                                                                                                                                                                                           |
+| `_harness/commonSteps/`               | Общие step definitions, не привязанные к конкретной странице или блоку (`*.steps.ts`).                                                                                                                                                                                                                                                                                     |
+| `_harness/commands/`                  | Вспомогательные команды (данные, API и т.п.).                                                                                                                                                                                                                                                                                                                              |
+| `_harness/commands/productionServer/` | Прод-точка входа в API-тестах: `node --import tsx src/server/index.ts` со своей временной БД, свободным портом и окружением сценария (без `NODE_ENV`, `PORT`, `GYMMASTER_*` родителя); учётка — через `adminCli.ts create` до старта; вывод процесса, журнал входов из него, сырой `fetch` для `Set-Cookie`. `After` в `hooks.api.ts` завершает процесс и удаляет каталог. |
 
 Подключение шагов в Cucumber: сначала явно `world.ts` и `hooks.ts`, далее glob’ы `commonSteps/**/*.steps.ts`, `pages/**/*.steps.ts`, `blocks/**/*.steps.ts` (см. конфиг).
 
@@ -43,7 +44,7 @@
 - Общая строгость задаётся [tsconfig.base.json](../../tsconfig.base.json): от него наследуются [tsconfig.json](../../tsconfig.json) (клиент + корневой `vite.config.ts`) и сборка прод-сервера [`tsconfig.server.json`](../../tsconfig.server.json). Для IDE при работе только в `src/server/` используется [src/server/tsconfig.json](../../src/server/tsconfig.json).
 
 - Корневой `tsconfig` задаёт режим **`strict`** и проверку SPA (фронт без серверных файлов в `include`; папка `src/server/` в `exclude`).
-- Выход прод-сервера: **`dist/server/index.js`** (`npm run build` → `vite build && tsc -p tsconfig.server.json`).
+- Выход прод-сервера: **`dist/server/index.js`** (`npm run build` → `vite build && tsc -p tsconfig.server.json && node scripts/copy-server-assets.mjs`).
 
 - Тесты: отдельно [tests/tsconfig.json](../../tests/tsconfig.json) и команды **`typecheck:e2e`** / общий **`typecheck`** (см. подраздел E2E ниже).
 
@@ -55,8 +56,9 @@
 ## Запуск и порты
 
 - **`npm run dev`** — один процесс Express + Vite (HMR фронта, перезапуск процесса при правках через `tsx watch`). Порт по умолчанию **5173**, переопределение переменной **`PORT`**.
-- **`npm run build`** — статика клиента в `dist/client`, прод-сборка сервера в `dist/server` (из `src/server/` без файла разработческого входа dev).
-- **`npm start`** — прод: API + статика с `dist/client`; порт по умолчанию **3000** (или **`PORT`**).
+- **`npm run build`** — статика клиента в `dist/client`, прод-сборка сервера в `dist/server` (из `src/server/`), затем [scripts/copy-server-assets.mjs](../../scripts/copy-server-assets.mjs) копирует SQL-миграции в `dist/server/db/migrations`: `migrate.ts` читает их из каталога `migrations` рядом со своим модулем, поэтому сборка не обращается к `src/`.
+- **`npm start`** — прод: API + статика с `dist/client`; порт по умолчанию **3000** (или **`PORT`**), адрес прослушивания по умолчанию **`127.0.0.1`** (или **`GYMMASTER_HOST`**). Окружение разбирает `parseServerConfig` ([serverConfig.utils.ts](../../src/server/serverConfig.utils.ts)); переменные — в README, «Переменные окружения».
+- Служебные команды: **`db:migrate`**, **`db:backup`**, **`admin:create|admin:grant|admin:revoke`** — по исходникам через `tsx` (dev и тесты); **`prod:db:migrate`**, **`prod:db:backup`**, **`prod:admin:create|prod:admin:grant|prod:admin:revoke`** — те же модули из `dist/server` через `node`, для установки без dev-зависимостей.
 
 ### E2E
 

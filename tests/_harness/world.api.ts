@@ -12,6 +12,7 @@ import type {
   CompletedWorkoutSessionSummary,
   WorkoutSession
 } from '../../src/services/workoutSessions/workoutSessions.models';
+import type { AddressProbe, ProductionServer } from './commands/productionServer/productionServer';
 
 export class ApiWorld extends World {
   adminTrainer?: AdminTrainer;
@@ -26,6 +27,14 @@ export class ApiWorld extends World {
   /** Исходная строка записи журнала, найденной последней проверкой. */
   authJournalLine?: string;
   lastError?: ApiError;
+  /** Прод-точка входа сценария; `After` завершает процесс и удаляет каталог. */
+  productionServer?: ProductionServer;
+  /** `Set-Cookie` cookie сессии из последнего входа сырым запросом — для выхода. */
+  loginSetCookie?: string;
+  /** `Set-Cookie` cookie сессии из последнего входа или выхода сырым запросом. */
+  sessionSetCookie?: string;
+  /** Обращения к порту прод-сервера по адресу сетевого интерфейса и по loopback. */
+  addressProbes?: { external?: AddressProbe; loopback?: AddressProbe };
   passwordChangeError?: ApiError;
   activeWorkoutSessions?: readonly ActiveWorkoutSession[];
   activeWorkoutSession?: WorkoutSession | null;

@@ -8,7 +8,7 @@ import { applyPasswordInput, parseAdminCliArgs, readFirstLine } from './adminCli
 import { isValidEmail, normalizeEmail, validatePassword } from './trainerMapper.ts';
 import { createTrainerAccount, setPlatformAdmin, TRAINER_EMAIL_CONFLICT_ERROR } from './trainersAdminService.ts';
 
-const USAGE = 'Использование: npm run admin:create|admin:grant|admin:revoke -- <email>';
+const USAGE = 'Использование: npm run [prod:]admin:create|admin:grant|admin:revoke -- <email>';
 const CANCEL_EXIT_CODE = 130;
 
 class AdminCliError extends Error {

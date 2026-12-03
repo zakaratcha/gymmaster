@@ -5,9 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { seedExercises } from '../exercises/exerciseSeed.ts';
 import { getSqlite } from './client.ts';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-
-const migrationsDir = path.join(root, 'src/server/db/migrations');
+/** SQL лежит рядом с модулем: `src/server/db/migrations` в dev, `dist/server/db/migrations` в сборке. */
+const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
 function runSqlMigration(filename: string): void {
   const sql = fs.readFileSync(path.join(migrationsDir, filename), 'utf8');

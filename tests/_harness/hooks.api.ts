@@ -6,6 +6,7 @@ import { resetScenarioTrainer } from './commands/admin/scenarioTrainer';
 import { resetApiSession } from './commands/auth/apiSession';
 import { resetGhostAccount } from './commands/auth/ghostAccounts';
 import { resetScenarioAddresses } from './commands/auth/scenarioAddresses';
+import { stopProductionServer } from './commands/productionServer/productionServer';
 import { getBaseUrl } from './config/env';
 import { ApiWorld } from './world.api';
 
@@ -38,8 +39,14 @@ Before(function () {
   resetGhostAccount();
 });
 
-After(function () {
+After(async function (this: ApiWorld) {
   resetApiSession();
+
+  const server = this.productionServer;
+  this.productionServer = undefined;
+  if (server !== undefined) {
+    await stopProductionServer(server);
+  }
 
   const leaked = restoreLeakedApiMethods();
   if (leaked.length > 0) {

@@ -4,7 +4,15 @@ import type { Response } from 'express';
 
 import { getDb, getSqlite } from '../db/client.ts';
 import { sessions, type TrainerRow, trainers } from '../db/schema.ts';
-import { isProduction, SESSION_COOKIE, sessionMaxAgeMs } from './constants.ts';
+import { SESSION_COOKIE, sessionMaxAgeMs } from './constants.ts';
+import type { SessionCookieConfig } from './sessionCookie.models.ts';
+
+let sessionCookieSecure = true;
+
+/** Задаёт флаг `Secure` cookie сессии; без вызова флаг включён. */
+export function configureSessionCookie({ secure }: SessionCookieConfig): void {
+  sessionCookieSecure = secure;
+}
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -22,7 +30,7 @@ export function setSessionCookie(res: Response, token: string): void {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction(),
+    secure: sessionCookieSecure,
     maxAge: sessionMaxAgeMs(),
     path: '/'
   });
@@ -32,7 +40,7 @@ export function clearSessionCookie(res: Response): void {
   res.clearCookie(SESSION_COOKIE, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction(),
+    secure: sessionCookieSecure,
     path: '/'
   });
 }

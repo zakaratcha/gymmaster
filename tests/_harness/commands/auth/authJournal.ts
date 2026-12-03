@@ -12,7 +12,8 @@ export type AuthJournalRecord = {
   readonly entry: Readonly<Record<string, unknown>>;
 };
 
-function parseRecord(line: string): AuthJournalRecord | undefined {
+/** Запись журнала из строки лога; строка без префикса журнала — `undefined`. */
+export function parseAuthJournalLine(line: string): AuthJournalRecord | undefined {
   if (!line.startsWith(PREFIX)) {
     return undefined;
   }
@@ -33,20 +34,21 @@ export function readAuthJournal(): AuthJournalRecord[] {
 
   return readFileSync(JOURNAL_PATH, 'utf8')
     .split('\n')
-    .map(line => parseRecord(line))
+    .map(line => parseAuthJournalLine(line))
     .filter(record => record !== undefined);
 }
 
-/**
- * Последняя запись с полями `fields`; `email: undefined` — запись без email.
- * Адрес сценария уникален, поэтому записи других сценариев и прогонов не совпадают.
- */
-export function findAuthJournalRecord(fields: Readonly<Record<string, string | undefined>>): AuthJournalRecord {
+export type AuthJournalFields = Readonly<Record<string, string | undefined>>;
+
+/** Последняя из `records` запись с полями `fields`; `email: undefined` — запись без email. */
+export function findLastAuthJournalRecord(
+  records: readonly AuthJournalRecord[],
+  fields: AuthJournalFields
+): AuthJournalRecord | undefined {
   const matches = (entry: AuthJournalRecord['entry']): boolean =>
     Object.entries(fields).every(([name, value]) =>
       value === undefined ? !Object.hasOwn(entry, name) : entry[name] === value
     );
-  const records = readAuthJournal();
   let record: AuthJournalRecord | undefined;
   for (let index = records.length - 1; index >= 0 && record === undefined; index -= 1) {
     const candidate = records[index];
@@ -55,6 +57,15 @@ export function findAuthJournalRecord(fields: Readonly<Record<string, string | u
     }
   }
 
+  return record;
+}
+
+/**
+ * Последняя запись журнала dev-сервера с полями `fields`.
+ * Адрес сценария уникален, поэтому записи других сценариев и прогонов не совпадают.
+ */
+export function findAuthJournalRecord(fields: AuthJournalFields): AuthJournalRecord {
+  const record = findLastAuthJournalRecord(readAuthJournal(), fields);
   if (record === undefined) {
     throw new Error(`В журнале ${JOURNAL_PATH} нет записи ${JSON.stringify(fields)}`);
   }

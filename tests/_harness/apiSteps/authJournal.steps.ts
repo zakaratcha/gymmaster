@@ -92,3 +92,8 @@ Then('запись не содержит {string}', function (this: ApiWorld, te
   expect(this.authJournalLine).toBeDefined();
   expect(this.authJournalLine).not.toContain(text);
 });
+
+Then('запись не содержит адрес {word}', function (this: ApiWorld, alias: string) {
+  expect(this.authJournalLine).toBeDefined();
+  expect(this.authJournalLine).not.toContain(scenarioAddress(alias));
+});

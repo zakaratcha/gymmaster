@@ -9,6 +9,7 @@ import { configureAuthJournal } from './auth/authJournal.ts';
 import { CHANGE_PASSWORD_PATH } from './auth/authRoutes.ts';
 import { DEV_RATE_LIMIT_CONFIG } from './auth/rateLimit.models.ts';
 import { configureRateLimits } from './auth/rateLimits.ts';
+import { configureSessionCookie } from './auth/sessionStore.ts';
 import { seedDevTrainers } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
 import { acceptInvalidJsonBody } from './middleware/acceptInvalidJsonBody.ts';
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');
   configureRateLimits(DEV_RATE_LIMIT_CONFIG);
+  configureSessionCookie({ secure: false });
   configureAuthJournal({ filePath: path.join(root, 'data', 'dev-auth-journal.log') });
   app.use(express.json({ type: ['application/json', 'application/merge-patch+json'] }));
   app.use(`/api${CHANGE_PASSWORD_PATH}`, acceptInvalidJsonBody);

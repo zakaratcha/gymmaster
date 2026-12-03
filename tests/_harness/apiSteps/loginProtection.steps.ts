@@ -12,6 +12,7 @@ import {
   loginFromAddress,
   loginScenarioTrainerConcurrently,
   loginScenarioTrainerFromAddress,
+  loginScenarioTrainerWithSpoofedAddress,
   loginWithJsonFromAddress
 } from '../commands/auth/loginFromAddress';
 import { assignSameNetwork, DEFAULT_ADDRESS_ALIAS } from '../commands/auth/scenarioAddresses';
@@ -101,6 +102,13 @@ When(
   'с адреса {word} выполняется вход в созданную учётку с паролем {string}',
   async function (this: ApiWorld, alias: string, password: string) {
     await recordLogin.call(this, () => loginScenarioTrainerFromAddress(alias, password));
+  }
+);
+
+When(
+  'с адреса {word} через прокси с подменённым адресом {word} выполняется вход в созданную учётку с паролем {string}',
+  async function (this: ApiWorld, alias: string, spoofedAlias: string, password: string) {
+    await recordLogin.call(this, () => loginScenarioTrainerWithSpoofedAddress(alias, spoofedAlias, password));
   }
 );
 

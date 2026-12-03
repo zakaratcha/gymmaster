@@ -3,14 +3,30 @@ import { authClient } from '../../../../src/services/auth/auth.client';
 import type { AuthResult } from '../../../../src/services/auth/auth.models';
 import { toApiError } from '../../utils/apiError';
 import { requireScenarioTrainer } from '../admin/scenarioTrainer';
+import { withApiHeaders } from '../withApiHeaders';
 import { loginWithCredentials } from './apiSession';
 import { createGhostEmail } from './ghostAccounts';
-import { fromScenarioAddress } from './scenarioAddresses';
+import { fromScenarioAddress, scenarioAddress } from './scenarioAddresses';
 
 const LOGIN_FAILED_ERROR = 'Неверный логин или пароль';
 
 export async function loginFromAddress(alias: string, email: string, password: string): Promise<AuthResult> {
   return await fromScenarioAddress(alias, () => loginWithCredentials(email, password));
+}
+
+/**
+ * Вход от адреса `alias` через доверенный прокси, который пропустил подменённый клиентом адрес `spoofedAlias`:
+ * `X-Forwarded-For: <spoofed>, <alias>`.
+ */
+export async function loginScenarioTrainerWithSpoofedAddress(
+  alias: string,
+  spoofedAlias: string,
+  password: string
+): Promise<AuthResult> {
+  const forwardedFor = `${scenarioAddress(spoofedAlias)}, ${scenarioAddress(alias)}`;
+  return await withApiHeaders({ 'X-Forwarded-For': forwardedFor }, () =>
+    loginWithCredentials(requireScenarioTrainer().email, password)
+  );
 }
 
 export async function loginWithJsonFromAddress(alias: string, json: string): Promise<AuthResult> {

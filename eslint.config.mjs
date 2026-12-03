@@ -463,7 +463,8 @@ export default defineConfig([globalIgnores([
     'src/server/db/backup.ts',
     'src/server/trainers/adminCli.ts',
     'src/server/db/migrate.ts',
-    'src/server/dev.ts'
+    'src/server/dev.ts',
+    'src/server/index.ts'
   ],
 
   rules: {

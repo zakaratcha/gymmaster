@@ -8,7 +8,3 @@ export function sessionMaxAgeMs(): number {
   }
   return SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
 }
-
-export function isProduction(): boolean {
-  return process.env.NODE_ENV === 'production';
-}
