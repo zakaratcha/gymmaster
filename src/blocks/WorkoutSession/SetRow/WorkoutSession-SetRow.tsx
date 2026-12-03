@@ -12,53 +12,52 @@ import './WorkoutSession-SetRow.scss';
 
 const cnWorkoutSessionSetRow = cn('WorkoutSession', 'SetRow');
 
+// Только для чтения подход показывается на экране завершённой тренировки.
 type WorkoutSessionSetRowProps = {
-  readonly disabled: boolean;
   readonly exercisePosition: number;
-  readonly inProgress: boolean;
   readonly set: DraftSet;
   readonly setPosition: number;
-  onAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
-  onChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
-};
+} & (
+  | {
+      readonly editable: true;
+      readonly disabled: boolean;
+      onAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
+      onChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
+    }
+  | { readonly editable?: false }
+);
 
-export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = ({
-  disabled,
-  exercisePosition,
-  inProgress,
-  set,
-  setPosition,
-  onAction,
-  onChange
-}) => {
+export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
+  const { exercisePosition, set, setPosition } = props;
+
   return (
     <div className={cnWorkoutSessionSetRow()}>
       <WorkoutSessionSetLabel>{setPosition + 1}</WorkoutSessionSetLabel>
-      {inProgress ? (
+      {props.editable === true ? (
         <>
           <WorkoutSessionSetInput
-            disabled={disabled}
+            disabled={props.disabled}
             exercisePosition={exercisePosition}
             field='reps'
-            onChange={onChange}
+            onChange={props.onChange}
             setPosition={setPosition}
             value={set.reps}
           />
           <WorkoutSessionSetUnit>повт.</WorkoutSessionSetUnit>
           <WorkoutSessionSetInput
-            disabled={disabled}
+            disabled={props.disabled}
             exercisePosition={exercisePosition}
             field='weightKg'
-            onChange={onChange}
+            onChange={props.onChange}
             setPosition={setPosition}
             value={set.weightKg}
           />
           <WorkoutSessionSetUnit>кг</WorkoutSessionSetUnit>
           <WorkoutSessionRemoveSet
-            disabled={disabled}
+            disabled={props.disabled}
             exercisePosition={exercisePosition}
             setPosition={setPosition}
-            onAction={onAction}
+            onAction={props.onAction}
           />
         </>
       ) : (

@@ -10,5 +10,5 @@ type WorkoutSessionEmptyProps = {
 };
 
 export const WorkoutSessionEmpty: FC<WorkoutSessionEmptyProps> = ({ children }) => {
-  return <p className={cnWorkoutSessionEmpty()}>{children}</p>;
+  return <div className={cnWorkoutSessionEmpty()}>{children}</div>;
 };

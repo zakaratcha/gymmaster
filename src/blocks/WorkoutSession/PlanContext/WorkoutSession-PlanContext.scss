@@ -1,0 +1,24 @@
+.WorkoutSession-PlanContext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+
+  min-width: 0;
+  margin: 0;
+
+  color: var(--color-text-muted);
+
+  font-size: var(--font-size-sm);
+
+  strong {
+    color: var(--color-accent);
+
+    font-weight: 600;
+  }
+
+  span {
+    min-width: 0;
+
+    overflow-wrap: anywhere;
+  }
+}

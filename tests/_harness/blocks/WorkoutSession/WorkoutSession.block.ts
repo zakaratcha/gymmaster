@@ -6,6 +6,7 @@ import { Block } from '../../classes/Block';
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
 const SESSION_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+$/;
 const PHRASE_PREFIX = 'Это как ';
+const DAY_ITEM_PREFIX = /^\d+\.\s*/;
 
 export class WorkoutSessionBlock extends Block {
   readonly selectors = {
@@ -16,9 +17,21 @@ export class WorkoutSessionBlock extends Block {
     status: '.WorkoutSession-Status',
     success: '.WorkoutSession-Success',
     exerciseCard: '.WorkoutSession-ExerciseCard',
-    exerciseTitle: '.WorkoutSession-ExerciseHeader strong',
-    exerciseSelect: '.WorkoutSession-ExerciseSelect',
-    addExercise: '.WorkoutSession-AddExercise button',
+    exerciseTitle: '.WorkoutSession-ExerciseCard .WorkoutSession-ExerciseHeader strong',
+    currentExercise: '.WorkoutSession-CurrentExercise',
+    currentName: '.WorkoutSession-CurrentExercise h2',
+    position: '.WorkoutSession-Position',
+    planContext: '.WorkoutSession-PlanContext',
+    exerciseNav: '.WorkoutSession-ExerciseNav',
+    lastHint: '.WorkoutSession-LastHint',
+    dayList: '.WorkoutSession-DayList',
+    dayItem: '.WorkoutSession-DayItem',
+    daySelect: '.WorkoutSession-DaySelect',
+    exercisePicker: '.WorkoutSession-ExercisePicker',
+    menu: '.WorkoutSession-Menu',
+    headerInfo: '.WorkoutSession-HeaderInfo',
+    empty: '.WorkoutSession-Empty',
+    scrollContainer: '.AppLayout-Content',
     setRow: '.WorkoutSession-SetRow',
     setValue: '.WorkoutSession-SetValue',
     save: '.WorkoutSession-Save',
@@ -27,6 +40,7 @@ export class WorkoutSessionBlock extends Block {
     cancel: '.WorkoutSession-Cancel',
     cancelDialog: '.WorkoutSession-CancelDialog',
     previous: '.WorkoutSession-Previous',
+    client: '.WorkoutSession-Client',
     split: '.WorkoutSession-Split'
   } as const;
 
@@ -54,21 +68,84 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.findBySelector('split')).toHaveText(splitTag);
   }
 
+  private get currentExercise(): Locator {
+    return this.findBySelector('currentExercise');
+  }
+
+  private get picker(): Locator {
+    return this.findBySelector('exercisePicker');
+  }
+
+  private async inProgress(): Promise<boolean> {
+    await this.waitForReady();
+    return (await this.findBySelector('form').count()) > 0;
+  }
+
+  private async dayItemNames(): Promise<string[]> {
+    const contents = await this.findBySelector('daySelect').allTextContents();
+    return contents.map(title => title.replace(DAY_ITEM_PREFIX, '').trim());
+  }
+
+  private async dayItemPosition(exerciseName: string): Promise<number> {
+    const names = await this.dayItemNames();
+    const position = names.indexOf(exerciseName);
+    if (position === -1) {
+      throw new Error(`Нет упражнения "${exerciseName}" в списке упражнений дня`);
+    }
+
+    return position;
+  }
+
+  private async dayItemName(exercisePosition: number): Promise<string> {
+    const names = await this.dayItemNames();
+    const exerciseName = names[exercisePosition];
+    if (exerciseName === undefined) {
+      throw new Error(`Нет упражнения в позиции ${exercisePosition + 1}`);
+    }
+
+    return exerciseName;
+  }
+
+  async expandDayList(): Promise<void> {
+    const dayList = this.findBySelector('dayList');
+    await expect(dayList).toBeVisible();
+    if (!(await dayList.evaluate(element => element instanceof HTMLDetailsElement && element.open))) {
+      await dayList.locator('summary').click();
+    }
+    await expect(this.findBySelector('dayItem').first()).toBeVisible();
+  }
+
+  // Подходы видны только у текущего упражнения: сначала делаем нужное текущим и проверяем, что это оно.
+  async focusExercise(exercisePosition: number): Promise<void> {
+    await expect(this.currentExercise).toBeVisible();
+    const names = await this.dayItemNames();
+    const exerciseName = await this.dayItemName(exercisePosition);
+    const expectedPosition = `${exercisePosition + 1} из ${names.length}`;
+    if ((await this.findBySelector('position').textContent()) !== expectedPosition) {
+      await this.expandDayList();
+      await this.findBySelector('dayItem').nth(exercisePosition).locator(this.getSelector('daySelect')).click();
+    }
+
+    await this.expectCurrentExercise(exerciseName, expectedPosition);
+  }
+
   async fillSet(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
-    const card = this.findBySelector('exerciseCard').nth(exercisePosition);
-    const inputs = card.locator('.WorkoutSession-SetRow input[type="number"]');
+    await this.focusExercise(exercisePosition);
+    const inputs = this.currentExercise.locator('.WorkoutSession-SetRow input[type="number"]');
     await inputs.nth(setPosition * 2).fill(reps);
     await inputs.nth(setPosition * 2 + 1).fill(weightKg);
   }
 
   async addSet(exercisePosition: number): Promise<void> {
-    await this.page
+    await this.focusExercise(exercisePosition);
+    await this.currentExercise
       .getByRole('button', { name: `Добавить подход в упражнение ${exercisePosition + 1}`, exact: true })
       .click();
   }
 
   async removeSet(exercisePosition: number, setPosition: number): Promise<void> {
-    await this.page
+    await this.focusExercise(exercisePosition);
+    await this.currentExercise
       .getByRole('button', {
         name: `Удалить подход ${setPosition + 1} у упражнения ${exercisePosition + 1}`,
         exact: true
@@ -77,52 +154,256 @@ export class WorkoutSessionBlock extends Block {
   }
 
   async addExercise(exerciseName: string): Promise<void> {
-    const before = await this.exerciseCount();
-    await this.findBySelector('exerciseSelect').selectOption({ label: exerciseName });
-    await this.findBySelector('addExercise').click();
-    await expect(this.findBySelector('exerciseCard')).toHaveCount(before + 1);
+    await expect(this.form).toBeVisible();
+    const before = await this.findBySelector('dayItem').count();
+    await ((await this.form.locator(this.getSelector('empty')).count()) > 0
+      ? this.openFirstExercisePicker()
+      : this.openPicker());
+
+    await this.pickCatalogExercise(exerciseName);
+    await expect(this.findBySelector('dayItem')).toHaveCount(before + 1);
   }
 
   async removeExercise(exercisePosition: number): Promise<void> {
-    const before = await this.exerciseCount();
-    const card = this.findBySelector('exerciseCard').nth(exercisePosition);
-    const names = await this.exerciseNames();
-    const exerciseName = names[exercisePosition];
-    if (exerciseName === undefined) {
-      throw new Error(`Нет упражнения в позиции ${exercisePosition + 1}`);
-    }
-
-    await card.getByRole('button', { name: `Удалить упражнение ${exerciseName}`, exact: true }).click();
-    await expect(this.findBySelector('exerciseCard')).toHaveCount(before - 1);
+    const before = await this.findBySelector('dayItem').count();
+    const exerciseName = await this.dayItemName(exercisePosition);
+    await this.expandDayList();
+    await this.findBySelector('dayItem')
+      .nth(exercisePosition)
+      .getByRole('button', { name: `Удалить упражнение ${exerciseName}`, exact: true })
+      .click();
+    await expect(this.findBySelector('dayItem')).toHaveCount(before - 1);
   }
 
   async moveExercise(exercisePosition: number, direction: 'up' | 'down'): Promise<void> {
-    const card = this.findBySelector('exerciseCard').nth(exercisePosition);
-    const names = await this.exerciseNames();
-    const exerciseName = names[exercisePosition];
-    if (exerciseName === undefined) {
-      throw new Error(`Нет упражнения в позиции ${exercisePosition + 1}`);
-    }
-
+    const exerciseName = await this.dayItemName(exercisePosition);
     const directionLabel = direction === 'up' ? 'вверх' : 'вниз';
-    await card
+    await this.expandDayList();
+    await this.findBySelector('dayItem')
+      .nth(exercisePosition)
       .getByRole('button', { name: `Переместить упражнение ${exerciseName} ${directionLabel}`, exact: true })
       .click();
   }
 
-  async exerciseNames(): Promise<string[]> {
-    const titles = this.findBySelector('exerciseTitle');
-    const contents = await titles.allTextContents();
-    return contents.map(title => title.replace(/^\d+\.\s*/, '').trim());
+  async selectInDayList(exerciseName: string): Promise<void> {
+    const position = await this.dayItemPosition(exerciseName);
+    await this.expandDayList();
+    await this.findBySelector('dayItem').nth(position).locator(this.getSelector('daySelect')).click();
+    await this.expectCurrentExercise(exerciseName);
   }
 
-  private async exerciseCount(): Promise<number> {
-    return await this.findBySelector('exerciseCard').count();
+  async moveInDayList(exerciseName: string, direction: 'up' | 'down'): Promise<void> {
+    await this.moveExercise(await this.dayItemPosition(exerciseName), direction);
+  }
+
+  async removeInDayList(exerciseName: string): Promise<void> {
+    await this.removeExercise(await this.dayItemPosition(exerciseName));
+  }
+
+  async exerciseNames(): Promise<string[]> {
+    if (await this.inProgress()) {
+      return await this.dayItemNames();
+    }
+
+    const contents = await this.findBySelector('exerciseTitle').allTextContents();
+    return contents.map(title => title.replace(DAY_ITEM_PREFIX, '').trim());
   }
 
   async expectExerciseOrder(names: readonly string[]): Promise<void> {
-    await expect(this.findBySelector('exerciseCard')).toHaveCount(names.length);
+    const items = (await this.inProgress()) ? this.findBySelector('dayItem') : this.findBySelector('exerciseCard');
+    await expect(items).toHaveCount(names.length);
     await expect.poll(() => this.exerciseNames()).toEqual([...names]);
+  }
+
+  async expectCurrentExercise(exerciseName: string, position?: string): Promise<void> {
+    await expect(this.findBySelector('currentName')).toHaveText(exerciseName);
+    if (position !== undefined) {
+      await expect(this.findBySelector('position')).toHaveText(position);
+    }
+  }
+
+  async expectOnlyCurrentSets(exerciseName: string): Promise<void> {
+    await this.expectCurrentExercise(exerciseName);
+    const rowsInMain = this.currentExercise.locator(this.getSelector('setRow'));
+    await expect(rowsInMain.first()).toBeVisible();
+    await expect(this.findBySelector('setRow')).toHaveCount(await rowsInMain.count());
+
+    const positionText = (await this.findBySelector('position').textContent()) ?? '';
+    const exerciseNumber = /^(?<number>\d+) из \d+$/.exec(positionText)?.groups?.number;
+    if (exerciseNumber === undefined) {
+      throw new Error(`Некорректный номер текущего упражнения "${positionText}"`);
+    }
+
+    const removeLabels = await this.currentExercise
+      .getByRole('button', { name: /^Удалить подход \d+ у упражнения \d+$/ })
+      .evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? ''));
+    expect(removeLabels.length).toBeGreaterThan(0);
+    for (const label of removeLabels) {
+      expect(label).toMatch(new RegExp(`у упражнения ${exerciseNumber}$`));
+    }
+  }
+
+  async expectPlanLabel(label: string): Promise<void> {
+    await expect(this.findBySelector('planContext').locator('strong')).toHaveText(label);
+  }
+
+  async expectPlanText(text: string): Promise<void> {
+    await expect(this.findBySelector('planContext').locator('span')).toHaveText(text);
+  }
+
+  async expectNoPlanText(): Promise<void> {
+    await expect(this.findBySelector('planContext')).toBeVisible();
+    await expect(this.findBySelector('planContext').locator('span')).toHaveCount(0);
+  }
+
+  private get nextButton(): Locator {
+    return this.page.getByRole('button', { name: 'Следующее упражнение', exact: true });
+  }
+
+  async clickNext(): Promise<void> {
+    const before = await this.findBySelector('position').textContent();
+    await this.nextButton.click();
+    await expect(this.findBySelector('position')).not.toHaveText(before ?? '');
+  }
+
+  async expectNextDisabled(): Promise<void> {
+    await expect(this.nextButton).toBeDisabled();
+  }
+
+  async expectLastHint(): Promise<void> {
+    await expect(this.findBySelector('lastHint')).toHaveText('Это последнее упражнение');
+  }
+
+  async expectNoNextButton(): Promise<void> {
+    await expect(this.form).toBeVisible();
+    await expect(this.nextButton).toHaveCount(0);
+  }
+
+  async openPicker(): Promise<void> {
+    await this.findBySelector('exerciseNav').getByRole('button', { name: 'Другое упражнение ▼', exact: true }).click();
+    await expect(this.picker).toBeVisible();
+  }
+
+  async openFirstExercisePicker(): Promise<void> {
+    await this.form
+      .locator(this.getSelector('empty'))
+      .getByRole('button', { name: 'Добавить упражнение', exact: true })
+      .click();
+    await expect(this.picker).toBeVisible();
+  }
+
+  private pickerSection(name: 'В этой тренировке' | 'Из справочника'): Locator {
+    return this.picker.getByRole('region', { name, exact: true });
+  }
+
+  async pickSessionExercise(exerciseName: string): Promise<void> {
+    const position = await this.dayItemPosition(exerciseName);
+    await this.pickerSection('В этой тренировке')
+      .getByRole('button', { name: `${position + 1}. ${exerciseName}`, exact: true })
+      .click();
+    await expect(this.picker).toHaveCount(0);
+    await this.expectCurrentExercise(exerciseName);
+  }
+
+  async pickCatalogExercise(exerciseName: string): Promise<void> {
+    await this.pickerSection('Из справочника').getByRole('button', { name: exerciseName, exact: true }).click();
+    await expect(this.picker).toHaveCount(0);
+    await this.expectCurrentExercise(exerciseName);
+  }
+
+  async expectCatalogContains(exerciseName: string): Promise<void> {
+    await expect(
+      this.pickerSection('Из справочника').getByRole('button', { name: exerciseName, exact: true })
+    ).toBeVisible();
+  }
+
+  async expectCatalogNotContains(exerciseName: string): Promise<void> {
+    await expect(this.pickerSection('Из справочника').getByRole('button').first()).toBeVisible();
+    await expect(
+      this.pickerSection('Из справочника').getByRole('button', { name: exerciseName, exact: true })
+    ).toHaveCount(0);
+  }
+
+  async expectSingleEmptySet(): Promise<void> {
+    const rows = this.currentExercise.locator(this.getSelector('setRow'));
+    await expect(rows).toHaveCount(1);
+    const inputs = rows.locator('input[type="number"]');
+    await expect(inputs).toHaveCount(2);
+    await expect(inputs.nth(0)).toHaveValue('');
+    await expect(inputs.nth(1)).toHaveValue('');
+  }
+
+  async expectEmptyWorkout(): Promise<void> {
+    const empty = this.form.locator(this.getSelector('empty'));
+    await expect(empty).toContainText('В тренировке пока нет упражнений');
+    await expect(empty.getByRole('button', { name: 'Добавить упражнение', exact: true })).toBeVisible();
+    await expect(this.currentExercise).toHaveCount(0);
+  }
+
+  async expectNoDayList(): Promise<void> {
+    await expect(this.findBySelector('dayList')).toHaveCount(0);
+  }
+
+  async expectHeader(clientName: string, splitTag: string): Promise<void> {
+    const header = this.findBySelector('headerInfo');
+    await expect(header.locator(this.getSelector('client'))).toHaveText(clientName);
+    await expect(header.locator(this.getSelector('split'))).toHaveText(splitTag);
+  }
+
+  private get menuButton(): Locator {
+    return this.findBySelector('menu').getByRole('button', { name: 'Действия тренировки', exact: true });
+  }
+
+  async expectHeaderMenu(): Promise<void> {
+    await expect(this.page.locator('.WorkoutSession-Header').locator(this.getSelector('menu'))).toBeVisible();
+    await expect(this.menuButton).toHaveText('···');
+    await expect(this.menuButton).toHaveAttribute('aria-haspopup', 'menu');
+  }
+
+  async addSetsToCurrent(count: number): Promise<void> {
+    const rows = this.currentExercise.locator(this.getSelector('setRow'));
+    const before = await rows.count();
+    const addButton = this.currentExercise.getByRole('button', { name: /^Добавить подход в упражнение \d+$/ });
+    for (let added = 1; added <= count; added += 1) {
+      await addButton.click();
+      await expect(rows).toHaveCount(before + added);
+    }
+  }
+
+  async scrollToDayListEnd(): Promise<void> {
+    const lastItem = this.findBySelector('dayItem').last();
+    await expect(lastItem).toBeVisible();
+    await lastItem.evaluate(element => {
+      element.scrollIntoView({ block: 'end' });
+    });
+  }
+
+  private async scrollMetrics(): Promise<{
+    scrollHeight: number;
+    clientHeight: number;
+    scrollWidth: number;
+    clientWidth: number;
+  }> {
+    return await this.findBySelector('scrollContainer').evaluate(element => ({
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth
+    }));
+  }
+
+  async expectTallerThanScreen(): Promise<void> {
+    const metrics = await this.scrollMetrics();
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight);
+  }
+
+  async expectNoHorizontalScroll(): Promise<void> {
+    const metrics = await this.scrollMetrics();
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
+  }
+
+  async expectCompleteInViewport(): Promise<void> {
+    await expect(this.findBySelector('complete')).toBeInViewport();
   }
 
   async failNextSave(status: number): Promise<void> {
@@ -168,8 +449,8 @@ export class WorkoutSessionBlock extends Block {
   }
 
   async expectSetInputs(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
-    const inputs = this.findBySelector('exerciseCard')
-      .nth(exercisePosition)
+    await this.focusExercise(exercisePosition);
+    const inputs = this.currentExercise
       .locator('.WorkoutSession-SetRow')
       .nth(setPosition)
       .locator('input[type="number"]');
@@ -316,7 +597,9 @@ export class WorkoutSessionBlock extends Block {
   }
 
   async openCancelDialog(): Promise<void> {
-    await this.findBySelector('cancel').click();
+    await this.menuButton.click();
+    await expect(this.menuButton).toHaveAttribute('aria-expanded', 'true');
+    await this.findBySelector('menu').getByRole('menuitem', { name: 'Отменить тренировку', exact: true }).click();
   }
 
   async returnFromCancelDialog(): Promise<void> {
@@ -357,6 +640,7 @@ export class WorkoutSessionBlock extends Block {
 
   async expectNoCancelButton(): Promise<void> {
     await this.waitForReady();
+    await expect(this.findBySelector('menu')).toHaveCount(0);
     await expect(this.findBySelector('cancel')).toHaveCount(0);
   }
 
@@ -412,8 +696,12 @@ export class WorkoutSessionBlock extends Block {
 
   async expectInProgress(): Promise<void> {
     await this.waitForReady();
-    await expect(this.findBySelector('status')).toHaveText('В процессе');
     await expect(this.findBySelector('form')).toBeVisible();
+    await expect(
+      this.form.locator(`${this.getSelector('currentExercise')}, ${this.getSelector('empty')}`).first()
+    ).toBeVisible();
+    await expect(this.findBySelector('complete')).toHaveText('Завершить тренировку');
+    await expect(this.findBySelector('status').filter({ hasText: 'Завершена' })).toHaveCount(0);
   }
 
   async expectFormErrorText(message: string): Promise<void> {
@@ -446,7 +734,12 @@ export class WorkoutSessionBlock extends Block {
     await expect(previous.getByRole('link', { name: 'Подробнее', exact: true })).toBeVisible();
   }
 
-  async openExerciseHistory(exerciseName: string): Promise<void> {
+  async openCurrentExerciseHistory(exerciseName: string): Promise<void> {
+    await this.expectCurrentExercise(exerciseName);
+    await this.currentExercise.getByRole('button', { name: `История упражнения ${exerciseName}`, exact: true }).click();
+  }
+
+  async openExerciseCardHistory(exerciseName: string): Promise<void> {
     const card = this.findBySelector('exerciseCard').filter({ hasText: exerciseName });
     await card.getByRole('button', { name: `История упражнения ${exerciseName}`, exact: true }).click();
   }

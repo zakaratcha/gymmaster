@@ -5,8 +5,41 @@ import type {
   CompletedWorkoutSessionSummary,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
+  WorkoutFocus,
   WorkoutSession
 } from './workoutSessions.models';
+import { isWorkoutFocus } from './workoutSessions.typeguards';
+
+const WORKOUT_FOCUS_STORAGE_KEY_PREFIX = 'gymmaster:workoutFocus:';
+
+function workoutFocusStorageKey(sessionId: string): string {
+  return `${WORKOUT_FOCUS_STORAGE_KEY_PREFIX}${sessionId}`;
+}
+
+export function readWorkoutFocus(sessionId: string): WorkoutFocus | null {
+  try {
+    const raw = sessionStorage.getItem(workoutFocusStorageKey(sessionId));
+    if (raw === null) {
+      return null;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    return isWorkoutFocus(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorkoutFocus(sessionId: string, focus: WorkoutFocus): void {
+  try {
+    sessionStorage.setItem(
+      workoutFocusStorageKey(sessionId),
+      JSON.stringify({ position: focus.position, exerciseId: focus.exerciseId })
+    );
+  } catch {
+    // Хранилище недоступно: текущим после перезагрузки станет первое упражнение.
+  }
+}
 
 export async function listActiveWorkoutSessions(): Promise<readonly ActiveWorkoutSession[]> {
   const response = await workoutSessionsClient.getTrainerActive();

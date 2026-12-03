@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   formatBodyWeightKg,
   formatPlannedDate,
+  formatPlanSetGroupsText,
   formatSessionDate,
+  formatSessionTime,
   formatSetGroupsText,
   formatSetsText,
   formatVolumeDeltaKg,
@@ -100,6 +102,41 @@ describe('formatSetGroupsText', () => {
   });
 });
 
+describe('formatPlanSetGroupsText', () => {
+  it('сворачивает подряд идущие одинаковые подходы', () => {
+    expect(
+      formatPlanSetGroupsText([
+        { reps: 8, weightKg: 80 },
+        { reps: 8, weightKg: 80 },
+        { reps: 8, weightKg: 80 }
+      ])
+    ).toBe('3×8×80 кг');
+  });
+
+  it('группирует только соседние равные подходы', () => {
+    expect(
+      formatPlanSetGroupsText([
+        { reps: 8, weightKg: 80 },
+        { reps: 6, weightKg: 85 },
+        { reps: 8, weightKg: 80 }
+      ])
+    ).toBe('1×8×80 · 1×6×85 · 1×8×80 кг');
+  });
+
+  it('сохраняет дробный вес', () => {
+    expect(
+      formatPlanSetGroupsText([
+        { reps: 8, weightKg: 80.5 },
+        { reps: 10, weightKg: 82.5 }
+      ])
+    ).toBe('1×8×80.5 · 1×10×82.5 кг');
+  });
+
+  it('возвращает прочерк для пустого списка', () => {
+    expect(formatPlanSetGroupsText([])).toBe('—');
+  });
+});
+
 describe('formatVolumeDeltaKg', () => {
   it('показывает знак плюс для роста объёма', () => {
     expect(formatVolumeDeltaKg(181)).toBe('+181 кг');
@@ -168,6 +205,20 @@ describe('formatSessionDate', () => {
 
   it('оставляет как есть некорректную строку', () => {
     expect(formatSessionDate('не дата')).toBe('не дата');
+  });
+});
+
+describe('formatSessionTime', () => {
+  it('переводит момент в локальное время ЧЧ:ММ', () => {
+    const value = '2026-05-07T11:05:00.000Z';
+    const date = new Date(value);
+    const expected = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+
+    expect(formatSessionTime(value)).toBe(expected);
+  });
+
+  it('оставляет как есть некорректную строку', () => {
+    expect(formatSessionTime('не дата')).toBe('не дата');
   });
 });
 

@@ -1,0 +1,14 @@
+.WorkoutSession-DaySelect {
+  flex: 1;
+  justify-content: flex-start;
+
+  min-width: 0;
+
+  text-align: left;
+
+  overflow-wrap: anywhere;
+
+  &_current {
+    color: var(--color-accent);
+  }
+}

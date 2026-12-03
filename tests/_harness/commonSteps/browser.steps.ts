@@ -16,3 +16,7 @@ Given('ширина экрана {int} px', async function (this: CustomWorld, w
 
   await this.page.setViewportSize({ width, height });
 });
+
+Given('размер экрана {int}×{int} px', async function (this: CustomWorld, width: number, height: number) {
+  await this.page.setViewportSize({ width, height });
+});

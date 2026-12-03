@@ -81,7 +81,11 @@ When('я открываю историю из строки сравнения {s
 });
 
 When('я открываю историю из карточки упражнения {string}', async function (this: CustomWorld, exerciseName: string) {
-  await new WorkoutSessionBlock(this.page).openExerciseHistory(exerciseName);
+  await new WorkoutSessionBlock(this.page).openExerciseCardHistory(exerciseName);
+});
+
+When('я открываю историю текущего упражнения {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).openCurrentExerciseHistory(exerciseName);
 });
 
 When('я закрываю историю упражнения', async function (this: CustomWorld) {

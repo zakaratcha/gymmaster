@@ -1,0 +1,11 @@
+.WorkoutSession-ExercisePicker {
+  color: var(--color-text);
+
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+
+    min-width: 0;
+  }
+}

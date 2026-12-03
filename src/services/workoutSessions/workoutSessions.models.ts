@@ -79,3 +79,8 @@ export type CompletedWorkoutSessionSummary = {
 export type CompletedWorkoutSessionsResponse = {
   readonly workoutSessions: readonly CompletedWorkoutSessionSummary[];
 };
+
+export type WorkoutFocus = {
+  readonly position: number;
+  readonly exerciseId: string;
+};

@@ -12,6 +12,11 @@ const sessionDateFormatter = new Intl.DateTimeFormat('ru-RU', {
   year: 'numeric'
 });
 
+const sessionTimeFormatter = new Intl.DateTimeFormat('ru-RU', {
+  hour: '2-digit',
+  minute: '2-digit'
+});
+
 const plannedDatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export function getFirstName(name: string): string {
@@ -59,6 +64,11 @@ export function formatSessionTimestamp(value: string): string {
   return Number.isNaN(date.getTime()) ? value : sessionTimestampFormatter.format(date);
 }
 
+export function formatSessionTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : sessionTimeFormatter.format(date);
+}
+
 export function formatSessionDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : sessionDateFormatter.format(date);
@@ -72,11 +82,9 @@ export function formatVolumeKg(value: number): string {
   return `${Number(value.toFixed(1))}`;
 }
 
-export function formatSetGroupsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {
-  if (sets.length === 0) {
-    return '—';
-  }
-
+function groupSets(
+  sets: readonly { readonly reps: number; readonly weightKg: number }[]
+): { count: number; reps: number; weightKg: number }[] {
   const groups: { count: number; reps: number; weightKg: number }[] = [];
   for (const set of sets) {
     const last = groups.at(-1);
@@ -88,7 +96,26 @@ export function formatSetGroupsText(sets: readonly { readonly reps: number; read
     groups.push({ count: 1, reps: set.reps, weightKg: set.weightKg });
   }
 
-  return groups.map(group => `${group.count}×${group.reps}@${formatWeightKg(group.weightKg)}`).join(' · ');
+  return groups;
+}
+
+export function formatSetGroupsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {
+  if (sets.length === 0) {
+    return '—';
+  }
+
+  return groupSets(sets)
+    .map(group => `${group.count}×${group.reps}@${formatWeightKg(group.weightKg)}`)
+    .join(' · ');
+}
+
+export function formatPlanSetGroupsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {
+  if (sets.length === 0) {
+    return '—';
+  }
+
+  const groups = groupSets(sets).map(group => `${group.count}×${group.reps}×${formatWeightKg(group.weightKg)}`);
+  return `${groups.join(' · ')} кг`;
 }
 
 export function formatSetsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {

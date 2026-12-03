@@ -351,7 +351,7 @@ Then('форма тренировки показывает ошибку {string}
   await new WorkoutSessionBlock(this.page).expectFormErrorText(message);
 });
 
-When('я нажимаю «Отменить тренировку»', async function (this: CustomWorld) {
+When('я выбираю «Отменить тренировку» в меню тренировки', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).openCancelDialog();
 });
 
@@ -398,10 +398,136 @@ Then('кнопки окна отмены тренировки неактивны
   await new WorkoutSessionBlock(this.page).expectCancelDialogButtonsDisabled();
 });
 
-Then('кнопки «Отменить тренировку» нет', async function (this: CustomWorld) {
+Then('меню тренировки и кнопки «Отменить тренировку» нет', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectNoCancelButton();
 });
 
 Then('форма тренировки не показывает ошибку проверки', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectNoFormError();
+});
+
+Then(
+  'текущее упражнение — {string}, номер {string}',
+  async function (this: CustomWorld, exerciseName: string, position: string) {
+    await new WorkoutSessionBlock(this.page).expectCurrentExercise(exerciseName, position);
+  }
+);
+
+Then('текущее упражнение — {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectCurrentExercise(exerciseName);
+});
+
+Then('главная зона показывает подходы только упражнения {string}', async function (this: CustomWorld, name: string) {
+  await new WorkoutSessionBlock(this.page).expectOnlyCurrentSets(name);
+});
+
+Then('текущее упражнение помечено {string}', async function (this: CustomWorld, label: string) {
+  await new WorkoutSessionBlock(this.page).expectPlanLabel(label);
+});
+
+Then('план текущего упражнения — {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectPlanText(text);
+});
+
+Then('план текущего упражнения не показывается', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoPlanText();
+});
+
+When('я нажимаю «Следующее упражнение»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).clickNext();
+});
+
+Then('кнопка «Следующее упражнение» неактивна', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNextDisabled();
+});
+
+Then('вкладка показывает «Это последнее упражнение»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectLastHint();
+});
+
+When('я разворачиваю список упражнений дня', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expandDayList();
+});
+
+When('я выбираю {string} в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).selectInDayList(exerciseName);
+});
+
+When('я перемещаю {string} вниз в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).moveInDayList(exerciseName, 'down');
+});
+
+When('я удаляю {string} в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).removeInDayList(exerciseName);
+});
+
+When('я открываю «Другое упражнение»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).openPicker();
+});
+
+When('я выбираю {string} в разделе «В этой тренировке»', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).pickSessionExercise(exerciseName);
+});
+
+When('я выбираю {string} в разделе «Из справочника»', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).pickCatalogExercise(exerciseName);
+});
+
+Then('раздел «Из справочника» содержит {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectCatalogContains(exerciseName);
+});
+
+Then('раздел «Из справочника» не содержит {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectCatalogNotContains(exerciseName);
+});
+
+Then('главная зона показывает один пустой подход', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSingleEmptySet();
+});
+
+Then('вкладка показывает пустую тренировку', async function (this: CustomWorld) {
+  const block = new WorkoutSessionBlock(this.page);
+  await block.expectEmptyWorkout();
+  await block.expectNoDayList();
+});
+
+Then('кнопки «Следующее упражнение» нет', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoNextButton();
+});
+
+When('я добавляю первое упражнение {string}', async function (this: CustomWorld, exerciseName: string) {
+  const block = new WorkoutSessionBlock(this.page);
+  await block.openFirstExercisePicker();
+  await block.pickCatalogExercise(exerciseName);
+});
+
+Then(
+  'шапка тренировки показывает клиента {string} и тег {string}',
+  async function (this: CustomWorld, clientName: string, splitTag: string) {
+    await new WorkoutSessionBlock(this.page).expectHeader(clientName, splitTag);
+  }
+);
+
+Then('в шапке тренировки есть меню действий', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectHeaderMenu();
+});
+
+When('я добавляю в текущее упражнение ещё {int} подходов', async function (this: CustomWorld, count: number) {
+  await new WorkoutSessionBlock(this.page).addSetsToCurrent(count);
+});
+
+When('я прокручиваю вкладку к концу списка упражнений дня', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).scrollToDayListEnd();
+});
+
+Then('вкладка длиннее экрана', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectTallerThanScreen();
+});
+
+Then('вкладка тренировки не прокручивается по горизонтали', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoHorizontalScroll();
+});
+
+Then('кнопка «Завершить тренировку» видна на экране', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCompleteInViewport();
 });

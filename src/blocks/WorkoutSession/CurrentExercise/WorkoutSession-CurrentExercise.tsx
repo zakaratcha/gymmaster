@@ -1,0 +1,73 @@
+import { type FC, useCallback } from 'react';
+import { cn } from '@bem-react/classname';
+
+import type { PlannedExercise } from '../../../services/plans/plans.models';
+import { WorkoutSessionAddSet } from '../AddSet/WorkoutSession-AddSet';
+import { WorkoutSessionExerciseHeader } from '../ExerciseHeader/WorkoutSession-ExerciseHeader';
+import { WorkoutSessionExerciseHistory } from '../ExerciseHistory/WorkoutSession-ExerciseHistory';
+import { WorkoutSessionPlanContext } from '../PlanContext/WorkoutSession-PlanContext';
+import { WorkoutSessionPosition } from '../Position/WorkoutSession-Position';
+import { WorkoutSessionSetList } from '../SetList/WorkoutSession-SetList';
+import { WorkoutSessionSetRow } from '../SetRow/WorkoutSession-SetRow';
+import type { DraftExercise, SetAction, SetField } from '../types';
+
+import './WorkoutSession-CurrentExercise.scss';
+
+const cnWorkoutSessionCurrentExercise = cn('WorkoutSession', 'CurrentExercise');
+
+type WorkoutSessionCurrentExerciseProps = {
+  readonly draft: DraftExercise;
+  readonly draftCount: number;
+  readonly exercisePosition: number;
+  readonly mutationDisabled: boolean;
+  readonly planExercise: PlannedExercise | undefined;
+  onOpenHistory(exerciseId: string): void;
+  onSetAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
+  onSetChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
+};
+
+export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProps> = ({
+  draft,
+  draftCount,
+  exercisePosition,
+  mutationDisabled,
+  planExercise,
+  onOpenHistory,
+  onSetAction,
+  onSetChange
+}) => {
+  const handleAddSet = useCallback(() => {
+    onSetAction('add', exercisePosition);
+  }, [exercisePosition, onSetAction]);
+
+  const handleOpenHistory = useCallback(() => {
+    onOpenHistory(draft.exerciseId);
+  }, [draft.exerciseId, onOpenHistory]);
+
+  return (
+    <section aria-label='Текущее упражнение' className={cnWorkoutSessionCurrentExercise()}>
+      <WorkoutSessionExerciseHeader>
+        <h2>{draft.exerciseName}</h2>
+        <WorkoutSessionPosition count={draftCount} position={exercisePosition} />
+        <WorkoutSessionExerciseHistory exerciseName={draft.exerciseName} onOpen={handleOpenHistory} />
+      </WorkoutSessionExerciseHeader>
+      <WorkoutSessionPlanContext planExercise={planExercise} />
+
+      <WorkoutSessionSetList>
+        {draft.sets.map((set, setPosition) => (
+          <WorkoutSessionSetRow
+            disabled={mutationDisabled}
+            editable
+            exercisePosition={exercisePosition}
+            key={setPosition}
+            onAction={onSetAction}
+            onChange={onSetChange}
+            set={set}
+            setPosition={setPosition}
+          />
+        ))}
+      </WorkoutSessionSetList>
+      <WorkoutSessionAddSet disabled={mutationDisabled} exercisePosition={exercisePosition} onAdd={handleAddSet} />
+    </section>
+  );
+};

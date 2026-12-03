@@ -14,8 +14,10 @@ type WorkoutSessionCancelProps = {
 
 export const WorkoutSessionCancel: FC<WorkoutSessionCancelProps> = ({ disabled, onClick }) => {
   return (
-    <Button className={cnWorkoutSessionCancel()} color='ghost' disabled={disabled} onClick={onClick} type='button'>
-      Отменить тренировку
+    <Button asChild className={cnWorkoutSessionCancel()} color='ghost'>
+      <button disabled={disabled} onClick={onClick} role='menuitem' type='button'>
+        Отменить тренировку
+      </button>
     </Button>
   );
 };
