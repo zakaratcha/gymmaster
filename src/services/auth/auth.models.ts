@@ -27,3 +27,5 @@ export type ChangePasswordResult = { readonly ok: true } | { readonly ok: false;
 export const PASSWORD_MISMATCH_ERROR = 'Пароли не совпадают';
 
 export const CHANGE_PASSWORD_FAILED_ERROR = 'Не удалось сменить пароль';
+
+export const LOGIN_FAILED_ERROR = 'Не удалось войти';

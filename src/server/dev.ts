@@ -5,7 +5,10 @@ import cookieParser from 'cookie-parser';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 
+import { configureAuthJournal } from './auth/authJournal.ts';
 import { CHANGE_PASSWORD_PATH } from './auth/authRoutes.ts';
+import { DEV_RATE_LIMIT_CONFIG } from './auth/rateLimit.models.ts';
+import { configureRateLimits } from './auth/rateLimits.ts';
 import { seedDevTrainers } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
 import { acceptInvalidJsonBody } from './middleware/acceptInvalidJsonBody.ts';
@@ -19,6 +22,9 @@ await seedDevTrainers();
 async function main(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
+  configureRateLimits(DEV_RATE_LIMIT_CONFIG);
+  configureAuthJournal({ filePath: path.join(root, 'data', 'dev-auth-journal.log') });
   app.use(express.json({ type: ['application/json', 'application/merge-patch+json'] }));
   app.use(`/api${CHANGE_PASSWORD_PATH}`, acceptInvalidJsonBody);
   app.use(cookieParser());

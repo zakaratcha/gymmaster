@@ -129,7 +129,7 @@ class Api {
       }
 
       if (!response.ok) {
-        throw new ApiError(response.status, await this.readErrorBody(response));
+        throw new ApiError(response.status, await this.readErrorBody(response), undefined, response.headers);
       }
 
       return await this.parseResponse<T>(response);

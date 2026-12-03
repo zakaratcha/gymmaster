@@ -23,11 +23,13 @@ export interface RequestConfigWithCache extends RequestConfig {
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;
+  readonly headers: Headers;
 
-  constructor(status: number, body: unknown, message?: string) {
+  constructor(status: number, body: unknown, message?: string, headers: Headers = new Headers()) {
     super(message ?? `HTTP ${String(status)}`);
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    this.headers = headers;
   }
 }

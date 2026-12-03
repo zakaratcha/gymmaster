@@ -2,6 +2,7 @@ import express, { type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
 import { requirePlatformAdmin } from '../middleware/requirePlatformAdmin.ts';
+import { limitAdminAction } from './adminActionLimit.ts';
 import {
   validateCreateTrainerInput,
   validateResetTrainerPasswordInput,
@@ -34,7 +35,7 @@ trainersAdminRouter.get('/', async (req, res) => {
   res.json(result);
 });
 
-trainersAdminRouter.post('/', async (req, res) => {
+trainersAdminRouter.post('/', limitAdminAction, async (req, res) => {
   const validation = validateCreateTrainerInput(req.body);
   if (!validation.ok) {
     res.status(400).json({ error: validation.error });
@@ -50,7 +51,7 @@ trainersAdminRouter.post('/', async (req, res) => {
   res.status(201).json({ trainer: result.trainer });
 });
 
-trainersAdminRouter.patch('/:id/status', async (req, res) => {
+trainersAdminRouter.patch('/:id/status', limitAdminAction, async (req, res) => {
   const id = readId(req.params.id);
   if (id === undefined) {
     res.status(400).json({ error: 'Некорректный id' });
@@ -72,7 +73,7 @@ trainersAdminRouter.patch('/:id/status', async (req, res) => {
   res.json({ trainer: result.trainer });
 });
 
-trainersAdminRouter.put('/:id/password', async (req, res) => {
+trainersAdminRouter.put('/:id/password', limitAdminAction, async (req, res) => {
   const id = readId(req.params.id);
   if (id === undefined) {
     res.status(400).json({ error: 'Некорректный id' });

@@ -2,8 +2,11 @@ import { After, Before, setDefaultTimeout, setWorldConstructor } from '@cucumber
 import { chromium } from 'playwright';
 
 import { api } from '../../src/services/api/api.service';
+import { resetScenarioAdmin } from './commands/admin/scenarioAdmin';
 import { resetScenarioTrainer } from './commands/admin/scenarioTrainer';
 import { resetApiSession } from './commands/auth/apiSession';
+import { resetGhostAccount } from './commands/auth/ghostAccounts';
+import { resetScenarioAddresses } from './commands/auth/scenarioAddresses';
 import { getBaseUrl, getHeadless } from './config/env';
 import { CustomWorld } from './world';
 
@@ -14,6 +17,9 @@ Before(async function (this: CustomWorld) {
   api.baseUrl = getBaseUrl();
   resetApiSession();
   resetScenarioTrainer();
+  resetScenarioAdmin();
+  resetScenarioAddresses();
+  resetGhostAccount();
   this.browser = await chromium.launch({ headless: getHeadless() });
   this.context = await this.browser.newContext();
   this.page = await this.context.newPage();

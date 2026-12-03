@@ -1,20 +1,48 @@
 import { After, Before, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
 
 import { api } from '../../src/services/api/api.service';
+import { resetScenarioAdmin } from './commands/admin/scenarioAdmin';
 import { resetScenarioTrainer } from './commands/admin/scenarioTrainer';
 import { resetApiSession } from './commands/auth/apiSession';
+import { resetGhostAccount } from './commands/auth/ghostAccounts';
+import { resetScenarioAddresses } from './commands/auth/scenarioAddresses';
 import { getBaseUrl } from './config/env';
 import { ApiWorld } from './world.api';
 
 setWorldConstructor(ApiWorld);
 setDefaultTimeout(30 * 1000);
 
+/** Исходные методы `api` до первого сценария: обёртки запросов обязаны вернуть ровно их. */
+const originalApiMethods = {
+  get: api.get,
+  post: api.post,
+  put: api.put,
+  patch: api.patch,
+  delete: api.delete
+};
+
+function restoreLeakedApiMethods(): string[] {
+  const leaked = Object.entries(originalApiMethods)
+    .filter(([name, method]) => Reflect.get(api, name) !== method)
+    .map(([name]) => name);
+  Object.assign(api, originalApiMethods);
+  return leaked;
+}
+
 Before(function () {
   api.baseUrl = getBaseUrl();
   resetApiSession();
   resetScenarioTrainer();
+  resetScenarioAdmin();
+  resetScenarioAddresses();
+  resetGhostAccount();
 });
 
 After(function () {
   resetApiSession();
+
+  const leaked = restoreLeakedApiMethods();
+  if (leaked.length > 0) {
+    throw new Error(`Сценарий оставил подменёнными методы api: ${leaked.join(', ')}`);
+  }
 });

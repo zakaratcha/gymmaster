@@ -17,6 +17,14 @@ export class ApiWorld extends World {
   adminTrainer?: AdminTrainer;
   adminTrainers?: readonly AdminTrainer[];
   authResult?: AuthResult;
+  /** Результаты входов сценария, получивших ответ 200, по порядку. */
+  authResults?: readonly AuthResult[];
+  /** Исходы одновременных входов: ответ 200 или отказ API. */
+  loginOutcomes?: readonly (AuthResult | ApiError)[];
+  /** Исходы одновременных смен пароля: `undefined` — смена прошла. */
+  passwordChangeOutcomes?: readonly (ApiError | undefined)[];
+  /** Исходная строка записи журнала, найденной последней проверкой. */
+  authJournalLine?: string;
   lastError?: ApiError;
   passwordChangeError?: ApiError;
   activeWorkoutSessions?: readonly ActiveWorkoutSession[];

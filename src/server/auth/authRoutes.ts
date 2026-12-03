@@ -3,7 +3,16 @@ import express, { type Router } from 'express';
 import type { AuthResult } from '../../services/auth/auth.models.ts';
 import { requireAuth } from '../middleware/requireAuth.ts';
 import { validateChangeOwnPasswordInput } from '../trainers/trainerMapper.ts';
-import { changeOwnPassword, getCurrentTrainer, login, logout, readSessionToken } from './authService.ts';
+import { writeAuthJournal } from './authJournal.ts';
+import {
+  changeOwnPassword,
+  getCurrentTrainer,
+  INVALID_LOGIN_INPUT_ERROR,
+  login,
+  logout,
+  readClientAddress,
+  readSessionToken
+} from './authService.ts';
 
 import './authContext.ts';
 
@@ -13,14 +22,22 @@ export const authRouter: Router = express.Router();
 
 authRouter.post('/login', async (req, res) => {
   const body = req.body as { email?: unknown; password?: unknown };
+  const clientAddress = readClientAddress(req);
 
   if (typeof body.email !== 'string' || typeof body.password !== 'string') {
-    const result: AuthResult = { ok: false, error: 'Проверьте введённые данные' };
+    writeAuthJournal({ event: 'login_failed', reason: 'invalid_input', address: clientAddress });
+    const result: AuthResult = { ok: false, error: INVALID_LOGIN_INPUT_ERROR };
     res.json(result);
     return;
   }
 
-  const result = await login(body.email, body.password, res);
+  const result = await login(body.email, body.password, clientAddress, res);
+  if ('retryAfterSeconds' in result) {
+    const limited: AuthResult = { ok: false, error: result.error };
+    res.status(429).set('Retry-After', String(result.retryAfterSeconds)).json(limited);
+    return;
+  }
+
   res.json(result);
 });
 
@@ -40,10 +57,15 @@ authRouter.put(CHANGE_PASSWORD_PATH, requireAuth, async (req, res) => {
     return;
   }
 
-  const result = await changeOwnPassword(req.auth!, validation.value, res);
+  const result = await changeOwnPassword(req.auth!, validation.value, readClientAddress(req), res);
   if (!result.ok) {
     if (result.status === 403) {
       res.status(403).json({ error: 'forbidden' });
+      return;
+    }
+
+    if (result.status === 429) {
+      res.status(429).set('Retry-After', String(result.retryAfterSeconds)).json({ error: result.error });
       return;
     }
 

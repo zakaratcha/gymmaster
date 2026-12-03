@@ -8,6 +8,7 @@ import {
   CHANGE_PASSWORD_FAILED_ERROR,
   type ChangePasswordForm,
   type ChangePasswordResult,
+  LOGIN_FAILED_ERROR,
   type LoginRequest,
   PASSWORD_MISMATCH_ERROR
 } from './auth.models';
@@ -31,8 +32,20 @@ export function checkAuth(): Promise<void> {
   return checkAuthPromise;
 }
 
+async function requestLogin(credentials: LoginRequest): Promise<AuthResult> {
+  try {
+    return await authClient.login(credentials);
+  } catch (error) {
+    if (!(error instanceof ApiError)) {
+      throw error;
+    }
+
+    return { ok: false, error: readApiErrorMessage(error.body) ?? LOGIN_FAILED_ERROR };
+  }
+}
+
 export async function authenticate(credentials: LoginRequest): Promise<AuthResult> {
-  const result = await authClient.login(credentials);
+  const result = await requestLogin(credentials);
   if (result.ok) {
     currentUserStore.setTrainer(result.trainer);
   }

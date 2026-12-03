@@ -10,8 +10,11 @@ import {
   changePasswordWithoutSession,
   changePasswordWithoutSessionWithJson,
   changeScenarioTrainerPassword,
+  changeScenarioTrainerPasswordConcurrently,
+  changeScenarioTrainerPasswordFromScenarioAddress,
   changeScenarioTrainerPasswordWithJson,
   changeScenarioTrainerPasswordWithSecondTrainerIds,
+  failScenarioTrainerPasswordChanges,
   readScenarioTrainerWithRememberedSession,
   readScenarioTrainerWithResponseSession,
   rememberScenarioTrainerSession
@@ -53,6 +56,24 @@ Given('создана вторая учётка сценария с пароле
 Given('запомнена сессия созданного тренера, выданная при входе', function () {
   rememberScenarioTrainerSession();
 });
+
+Given(
+  'созданный тренер {int} раз(а) меняет пароль через API с {string} на {string}',
+  async function (times: number, currentPassword: string, newPassword: string) {
+    await failScenarioTrainerPasswordChanges(times, currentPassword, newPassword);
+  }
+);
+
+Given(
+  'смена пароля созданного тренера ограничена после {int} попыток с текущим паролем {string}',
+  async function (times: number, currentPassword: string) {
+    await failScenarioTrainerPasswordChanges(times, currentPassword, currentPassword);
+    const error = await changeScenarioTrainerPasswordFromScenarioAddress(currentPassword, currentPassword);
+    if (error?.status !== 429) {
+      throw new Error('Смена пароля созданного тренера не ограничена');
+    }
+  }
+);
 
 When(
   'созданный тренер меняет пароль через API с {string} на {string}',
@@ -126,4 +147,27 @@ Then('запрос текущего пользователя через API ус
   const { email } = requireScenarioTrainer();
   expect(this.lastError).toBeUndefined();
   expect(this.trainer?.email).toBe(email);
+});
+
+When(
+  'он одновременно {int} раз меняет пароль с {string} на {string}',
+  async function (this: ApiWorld, times: number, currentPassword: string, newPassword: string) {
+    this.passwordChangeOutcomes = await changeScenarioTrainerPasswordConcurrently(times, currentPassword, newPassword);
+  }
+);
+
+function rejectedPasswordChanges(this: ApiWorld, status: number, message: string): ApiError[] {
+  return (this.passwordChangeOutcomes ?? []).filter(
+    (outcome): outcome is ApiError =>
+      outcome !== undefined && outcome.status === status && readApiErrorMessage(outcome.body) === message
+  );
+}
+
+Then('{int} смен отклоняются с ошибкой {string}', function (this: ApiWorld, times: number, message: string) {
+  expect(rejectedPasswordChanges.call(this, 400, message)).toHaveLength(times);
+});
+
+Then('одна смена отклоняется ошибкой 429 с текстом {string}', function (this: ApiWorld, message: string) {
+  expect(rejectedPasswordChanges.call(this, 429, message)).toHaveLength(1);
+  expect(this.passwordChangeOutcomes?.filter(outcome => outcome?.status === 429)).toHaveLength(1);
 });
