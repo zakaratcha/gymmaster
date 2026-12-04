@@ -1,5 +1,6 @@
 import { isArray } from '../util/typeGuards/isArray.ts';
 import type { DraftExercise, DraftSet, WorkoutFactBackup } from './workoutFact.models.ts';
+import type { WorkoutRest } from './workoutRest.models.ts';
 import {
   WORKOUT_SESSION_SET_STATUSES,
   type WorkoutFocus,
@@ -67,4 +68,13 @@ export function isWorkoutFactBackup(value: unknown): value is WorkoutFactBackup 
 
   const drafts: unknown = Reflect.get(value, 'drafts');
   return isArray(drafts) && drafts.every(draft => isDraftExercise(draft));
+}
+
+export function isWorkoutRest(value: unknown): value is WorkoutRest {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const endsAt: unknown = Reflect.get(value, 'endsAt');
+  return typeof endsAt === 'number' && Number.isFinite(endsAt);
 }

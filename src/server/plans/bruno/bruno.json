@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "GymMaster Plans",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}

@@ -1,0 +1,32 @@
+meta {
+  name: update
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/clients/{{clientId}}/plans/{{planId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/merge-patch+json
+}
+
+body:json {
+  {
+    "splitTag": "ноги",
+    "exercises": [
+      {
+        "exerciseId": "{{exerciseId}}",
+        "sets": [{ "reps": 10, "weightKg": 82.5 }],
+        "restSeconds": 120
+      }
+    ]
+  }
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и planId из ответа create. Ожидается 200. exercises заменяет упражнения целиком вместе с отдыхом; без exercises отдых упражнений не меняется.
+}

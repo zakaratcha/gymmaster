@@ -10,6 +10,7 @@ import {
   createWorkoutSession,
   updateWorkoutSession
 } from '../../commands/workoutSessions/workoutSessions';
+import { parsePlanText } from '../../utils/planText';
 import type { CustomWorld } from '../../world';
 import { ActiveWorkoutTabsBlock } from '../ActiveWorkoutTabs/ActiveWorkoutTabs.block';
 import { AppBlock } from '../App/App.block';
@@ -98,30 +99,12 @@ Given(
   }
 );
 
-/** Упражнения плана вида «Присед 8×80.5, 10×82.5; Жим 10×50». */
+/** Упражнения плана из текста с id упражнений справочника. */
 async function parsePlanExercises(
   planText: string
 ): Promise<{ readonly exerciseId: string; readonly sets: { readonly reps: number; readonly weightKg: number }[] }[]> {
   const exercises = [];
-  for (const part of planText.split(';')) {
-    const text = part.trim();
-    const setsStart = text.search(/\d/);
-    const name = text.slice(0, Math.max(setsStart, 0)).trim();
-    if (setsStart <= 0 || name === '') {
-      throw new Error(`Некорректное упражнение плана "${part}"`);
-    }
-
-    const sets = text
-      .slice(setsStart)
-      .split(',')
-      .map(set => {
-        const setMatch = /^(?<reps>\d+)×(?<weight>\d+(?:\.\d+)?)$/.exec(set.trim());
-        if (setMatch?.groups?.reps === undefined || setMatch.groups.weight === undefined) {
-          throw new Error(`Некорректный подход плана "${set}"`);
-        }
-
-        return { reps: Number(setMatch.groups.reps), weightKg: Number(setMatch.groups.weight) };
-      });
+  for (const { name, sets } of parsePlanText(planText)) {
     exercises.push({ exerciseId: await requireExerciseId(name), sets });
   }
 
@@ -349,7 +332,8 @@ When('я открываю последний завершённый резуль
 });
 
 When('я перезагружаю страницу тренировки', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).reload();
+  const block = new WorkoutSessionBlock(this.page);
+  await (this.browserClockPaused === true ? block.reloadWithPausedClock() : block.reload());
 });
 
 Then(
@@ -861,5 +845,41 @@ Then(
     await this.page.reload();
     await new ClientHubBlock(this.page).expectNoActiveWorkout();
     await new ActiveWorkoutTabsBlock(this.page).waitForHidden();
+  }
+);
+
+When('я нажимаю {string} в блоке отдыха', async function (this: CustomWorld, action: string) {
+  await new WorkoutSessionBlock(this.page).clickRestAction(action);
+});
+
+Then('блок отдыха показывает {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectRestText(text);
+});
+
+Then('блок отдыха показывает {string} и {string}', async function (this: CustomWorld, first: string, second: string) {
+  const block = new WorkoutSessionBlock(this.page);
+  await block.expectRestText(first);
+  await block.expectRestText(second);
+});
+
+Then('в блоке отдыха есть действие {string}', async function (this: CustomWorld, action: string) {
+  await new WorkoutSessionBlock(this.page).expectRestAction(action);
+});
+
+Then(
+  'в блоке отдыха есть действия {string} и {string}',
+  async function (this: CustomWorld, first: string, second: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.expectRestAction(first);
+    await block.expectRestAction(second);
+  }
+);
+
+Then(
+  'блок отдыха показывает действие {string} и не показывает {string}',
+  async function (this: CustomWorld, action: string, text: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.expectRestAction(action);
+    await block.expectNoRestText(text);
   }
 );

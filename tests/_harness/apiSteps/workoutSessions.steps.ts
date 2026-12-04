@@ -15,7 +15,7 @@ import { createClient, createClientForTrainer } from '../commands/clients/create
 import { getExerciseHistory } from '../commands/exerciseHistory/exerciseHistory';
 import { createExercise, createExerciseForTrainer } from '../commands/exercises/createExercise';
 import { updateExercise } from '../commands/exercises/updateExercise';
-import { createPlan, createPlanForTrainer } from '../commands/plans/plans';
+import { createPlan, createPlanForTrainer, updatePlan } from '../commands/plans/plans';
 import {
   cancelWorkoutSession,
   cancelWorkoutSessionForTrainer,
@@ -206,6 +206,21 @@ Given('существует чужое упражнение для сессии 
 Given('существует архивное упражнение для сессии {string}', async function (this: ApiWorld, name: string) {
   const exercise = await createExercise({ name });
   this.archivedExercise = await updateExercise(exercise.id, { archived: true });
+});
+
+Given('у первого упражнения плана тренировки отдых {int}', async function (this: ApiWorld, restSeconds: number) {
+  const plan = this.plan;
+  if (plan === undefined) {
+    throw new Error('Нет плана для отдыха');
+  }
+
+  this.plan = await updatePlan(requireClient.call(this), plan.id, {
+    exercises: plan.exercises.map((exercise, index) => ({
+      exerciseId: exercise.exerciseId,
+      sets: exercise.sets,
+      restSeconds: index === 0 ? restSeconds : exercise.restSeconds
+    }))
+  });
 });
 
 Given('создана тренировка через API', async function (this: ApiWorld) {
@@ -512,7 +527,8 @@ When('я завершаю тренировку через API без автор�
 /** Упражнения плана в тренировке после старта: подходы неотмеченные, цель — подход плана. */
 function planExercisesInSession(this: ApiWorld): unknown {
   return this.plan?.exercises.map(exercise => ({
-    ...exercise,
+    exerciseId: exercise.exerciseId,
+    exerciseName: exercise.exerciseName,
     sets: exercise.sets.map(set => ({
       id: expect.stringMatching(/\S/),
       reps: set.reps,
@@ -557,6 +573,15 @@ Then('прочитанная тренировка содержит изменё�
     })
   ]);
 });
+
+Then(
+  'план в ответе тренировки содержит у упражнения {string} отдых {int}',
+  function (this: ApiWorld, exerciseName: string, restSeconds: number) {
+    expect(this.lastError).toBeUndefined();
+    const exercise = this.workoutSession?.plan?.exercises.find(item => item.exerciseName === exerciseName);
+    expect(exercise?.restSeconds).toBe(restSeconds);
+  }
+);
 
 Then('прочитанная тренировка без плана', function (this: ApiWorld) {
   expect(this.lastError).toBeUndefined();

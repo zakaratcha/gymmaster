@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { Page as PlaywrightPage } from 'playwright';
+import type { Locator, Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
 
@@ -8,7 +8,9 @@ export class ActiveWorkoutTabsBlock extends Block {
     root: '.ActiveWorkoutTabs',
     skeleton: '.TabsSkeleton',
     tab: '.ActiveWorkoutTabs-Tab',
-    activeTab: '.ActiveWorkoutTabs-Tab_active',
+    tabName: '.ActiveWorkoutTabs-TabName',
+    activeTabName: '.ActiveWorkoutTabs-Tab_active .ActiveWorkoutTabs-TabName',
+    phase: '.ActiveWorkoutTabs-Phase',
     loading: '.ActiveWorkoutTabs-Loading',
     error: '.ActiveWorkoutTabs-Error',
     errorText: '.ActiveWorkoutTabs-Error p',
@@ -22,7 +24,7 @@ export class ActiveWorkoutTabsBlock extends Block {
 
   async waitForTabs(names: readonly string[]): Promise<void> {
     await this.waitForVisible();
-    await expect(this.findAllBySelector('tab')).toHaveText([...names]);
+    await expect(this.findAllBySelector('tabName')).toHaveText([...names]);
   }
 
   override async waitForHidden(): Promise<void> {
@@ -30,12 +32,28 @@ export class ActiveWorkoutTabsBlock extends Block {
   }
 
   async tabNames(): Promise<string[]> {
-    const texts = await this.findAllBySelector('tab').allTextContents();
+    const texts = await this.findAllBySelector('tabName').allTextContents();
     return texts.map(text => text.trim());
   }
 
+  private tabByName(name: string): Locator {
+    return this.findAllBySelector('tab').filter({
+      has: this.page.locator(this.selectors.tabName, { hasText: name })
+    });
+  }
+
   async openTab(name: string): Promise<void> {
-    await this.findAllBySelector('tab').filter({ hasText: name }).first().click();
+    await this.tabByName(name).first().click();
+  }
+
+  async expectPhase(name: string, phase: string): Promise<void> {
+    // Точка ●/○ перед текстом скрыта от вспомогательных технологий.
+    await expect(this.tabByName(name).locator(this.selectors.phase)).toHaveText(new RegExp(`^[●○]${phase}$`));
+  }
+
+  async expectNoPhase(name: string): Promise<void> {
+    await expect(this.tabByName(name)).toHaveCount(1);
+    await expect(this.tabByName(name).locator(this.selectors.phase)).toHaveCount(0);
   }
 
   async openHome(): Promise<void> {
@@ -43,7 +61,7 @@ export class ActiveWorkoutTabsBlock extends Block {
   }
 
   async activeTabName(): Promise<string> {
-    const text = await this.findBySelector('activeTab').textContent();
+    const text = await this.findBySelector('activeTabName').textContent();
     return text?.trim() ?? '';
   }
 

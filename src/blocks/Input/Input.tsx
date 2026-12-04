@@ -15,10 +15,22 @@ export type InputProps = {
   readonly invalid?: boolean;
 } & Pick<
   InputHTMLAttributes<HTMLInputElement>,
-  'defaultValue' | 'disabled' | 'name' | 'onBlur' | 'onChange' | 'onKeyDown' | 'placeholder' | 'step' | 'type' | 'value'
+  | 'aria-label'
+  | 'defaultValue'
+  | 'disabled'
+  | 'inputMode'
+  | 'name'
+  | 'onBlur'
+  | 'onChange'
+  | 'onKeyDown'
+  | 'placeholder'
+  | 'step'
+  | 'type'
+  | 'value'
 >;
 
 export const Input: FC<InputProps> = ({
+  'aria-label': ariaLabel,
   id,
   className,
   label,
@@ -31,6 +43,7 @@ export const Input: FC<InputProps> = ({
   onKeyDown,
   placeholder,
   disabled,
+  inputMode,
   name,
   step,
   type = 'text'
@@ -48,10 +61,12 @@ export const Input: FC<InputProps> = ({
       )}
       <input
         aria-invalid={highlighted ? true : undefined}
+        aria-label={ariaLabel}
         className={cnInput('Control')}
         defaultValue={defaultValue}
         disabled={disabled}
         id={id}
+        inputMode={inputMode}
         name={name}
         onBlur={onBlur}
         onChange={onChange}

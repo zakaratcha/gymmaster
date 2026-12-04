@@ -20,3 +20,19 @@ Given('ширина экрана {int} px', async function (this: CustomWorld, w
 Given('размер экрана {int}×{int} px', async function (this: CustomWorld, width: number, height: number) {
   await this.page.setViewportSize({ width, height });
 });
+
+// Часы ставятся до первой загрузки страницы и идут с реальной скоростью, пока их не остановят.
+Given('время в браузере управляется тестом', async function (this: CustomWorld) {
+  await this.page.clock.install();
+});
+
+// Точка остановки впереди часов страницы: `pauseAt` в прошлое не допускается.
+Given('время в браузере остановлено', async function (this: CustomWorld) {
+  const pageTime = await this.page.evaluate(() => Date.now());
+  await this.page.clock.pauseAt(Math.ceil((pageTime + 1000) / 1000) * 1000);
+  this.browserClockPaused = true;
+});
+
+When('проходит {int} секунд', async function (this: CustomWorld, seconds: number) {
+  await this.page.clock.runFor(seconds * 1000);
+});

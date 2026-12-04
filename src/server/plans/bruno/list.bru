@@ -1,0 +1,15 @@
+meta {
+  name: list
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/plans
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId клиента. Ожидается 200 и массив plans; у упражнений плана есть restSeconds (число или null).
+}

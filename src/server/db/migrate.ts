@@ -40,6 +40,7 @@ export async function migrate(): Promise<void> {
   runSqlMigration('0005_workout_sessions.sql');
   runSqlMigration('0006_client_split_tags.sql');
   runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
+  runSqlMigrationUnlessColumn('0008_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
   await seedExercises();
 }
 

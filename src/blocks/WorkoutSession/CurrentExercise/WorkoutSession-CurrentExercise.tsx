@@ -1,4 +1,4 @@
-import { type FC, useCallback } from 'react';
+import { type FC, type ReactNode, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { PlannedExercise } from '../../../services/plans/plans.models';
@@ -25,6 +25,8 @@ type WorkoutSessionCurrentExerciseProps = {
   readonly invalidKeys: Readonly<Record<string, readonly SetField[]>>;
   readonly mutationDisabled: boolean;
   readonly planExercise: PlannedExercise | undefined;
+  // Блок отдыха между планом и подходами.
+  readonly rest: ReactNode;
   onOpenHistory(exerciseId: string): void;
   onSetAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
   onSetBlur(): void;
@@ -39,6 +41,7 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
   invalidKeys,
   mutationDisabled,
   planExercise,
+  rest,
   onOpenHistory,
   onSetAction,
   onSetBlur,
@@ -65,6 +68,7 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
         <WorkoutSessionExerciseHistory exerciseName={draft.exerciseName} onOpen={handleOpenHistory} />
       </WorkoutSessionExerciseHeader>
       <WorkoutSessionPlanContext planExercise={planExercise} />
+      {rest}
 
       <WorkoutSessionSetList>
         {draft.sets.map((set, setPosition) => (

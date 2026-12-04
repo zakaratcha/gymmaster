@@ -50,7 +50,7 @@ function phraseFor(volumeKg: number, units: readonly CompletionSummaryUnit[] = [
 }
 
 describe('buildCompletionSummary: выполнение плана', () => {
-  const squatPlan = createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: sets(2) }]);
+  const squatPlan = createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: sets(2), restSeconds: null }]);
 
   it('без плана — «нет плана»', () => {
     expect(planCompletion(null, [{ exerciseId: 'squat', sets: sets(2) }])).toBe('нет плана');
@@ -59,7 +59,7 @@ describe('buildCompletionSummary: выполнение плана', () => {
   it('план без подходов — «нет плана»', () => {
     expect(planCompletion(createPlan([]), [])).toBe('нет плана');
     expect(
-      planCompletion(createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: [] }]), [
+      planCompletion(createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: [], restSeconds: null }]), [
         { exerciseId: 'squat', sets: sets(1) }
       ])
     ).toBe('нет плана');
@@ -89,9 +89,9 @@ describe('buildCompletionSummary: выполнение плана', () => {
 
   it('повтор exerciseId в плане и факте суммируется по упражнению', () => {
     const repeatedPlan = createPlan([
-      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(1) },
-      { exerciseId: 'bench', exerciseName: 'Жим', sets: sets(2) },
-      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(1) }
+      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(1), restSeconds: null },
+      { exerciseId: 'bench', exerciseName: 'Жим', sets: sets(2), restSeconds: null },
+      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(1), restSeconds: null }
     ]);
 
     expect(planCompletion(repeatedPlan, [{ exerciseId: 'squat', sets: sets(1) }])).toBe('25%');
@@ -120,7 +120,9 @@ describe('buildCompletionSummary: выполнение плана', () => {
   });
 
   it('округляет процент до целого', () => {
-    const threeSetPlan = createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: sets(3) }]);
+    const threeSetPlan = createPlan([
+      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(3), restSeconds: null }
+    ]);
 
     expect(planCompletion(threeSetPlan, [{ exerciseId: 'squat', sets: sets(1) }])).toBe('33%');
     expect(planCompletion(threeSetPlan, [{ exerciseId: 'squat', sets: sets(2) }])).toBe('67%');

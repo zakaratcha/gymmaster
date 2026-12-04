@@ -94,7 +94,8 @@ export class WorkoutSessionBlock extends Block {
     cancelDialog: '.WorkoutSession-CancelDialog',
     previous: '.WorkoutSession-Previous',
     client: '.WorkoutSession-Client',
-    split: '.WorkoutSession-Split'
+    split: '.WorkoutSession-Split',
+    rest: '.WorkoutSession-Rest'
   } as const;
 
   constructor(page: PlaywrightPage) {
@@ -737,6 +738,35 @@ export class WorkoutSessionBlock extends Block {
   async reload(): Promise<void> {
     await this.page.reload();
     await this.waitForReady();
+  }
+
+  /** Перезагрузка на остановленных часах: таймеры с нулевой задержкой срабатывают, время не сдвигается. */
+  async reloadWithPausedClock(): Promise<void> {
+    await this.page.reload({ waitUntil: 'commit' });
+    await this.page.clock.runFor(0);
+    await this.waitForReady();
+  }
+
+  private get rest(): Locator {
+    return this.findBySelector('rest');
+  }
+
+  /** Текст в блоке отдыха: подпись длительности, время «м:сс» или статус. */
+  async expectRestText(text: string): Promise<void> {
+    await expect(this.rest.getByText(text, { exact: true })).toBeVisible();
+  }
+
+  async expectNoRestText(text: string): Promise<void> {
+    await expect(this.rest).toBeVisible();
+    await expect(this.rest.getByText(text, { exact: true })).toHaveCount(0);
+  }
+
+  async expectRestAction(action: string): Promise<void> {
+    await expect(this.rest.getByRole('button', { name: action, exact: true })).toBeVisible();
+  }
+
+  async clickRestAction(action: string): Promise<void> {
+    await this.rest.getByRole('button', { name: action, exact: true }).click();
   }
 
   async expectCompleted(): Promise<void> {

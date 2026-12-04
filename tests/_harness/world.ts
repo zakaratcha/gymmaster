@@ -12,6 +12,8 @@ export class CustomWorld extends World {
   credentials?: { readonly email: string; readonly password: string };
   /** Адрес экрана тренировки закрытой страницы. */
   workoutUrl?: string;
+  /** Часы страницы стоят: время двигает только шаг «проходит N секунд». */
+  browserClockPaused?: boolean;
 
   constructor(options: IWorldOptions) {
     super(options);

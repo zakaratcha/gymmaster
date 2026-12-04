@@ -4,6 +4,8 @@ import { expect } from '@playwright/test';
 import { ApiError } from '../../../src/services/api/api.models';
 import type {
   CreatePlannedWorkoutRequest,
+  PlannedExercise,
+  PlannedWorkout,
   UpdatePlannedWorkoutRequest
 } from '../../../src/services/plans/plans.models';
 import {
@@ -109,6 +111,18 @@ Given(
     });
   }
 );
+
+Given('создан план с упражнением с отдыхом {int}', async function (this: ApiWorld, restSeconds: number) {
+  if (this.exercise === undefined) {
+    throw new Error('Нет упражнения для создания плана');
+  }
+
+  this.plan = await createPlan(requireClient.call(this), {
+    plannedDate: '2099-12-31',
+    splitTag: 'ноги',
+    exercises: [{ exerciseId: this.exercise.id, sets: [{ reps: 8, weightKg: 80 }], restSeconds }]
+  });
+});
 
 When(
   'я создаю план через API на дату {string} с тегом {string}',
@@ -349,3 +363,34 @@ Then('список планов через API отсортирован по д�
     expect((dates[index - 1] ?? '') <= (dates[index] ?? '')).toBe(true);
   }
 });
+
+function requirePlanExercise(plan: PlannedWorkout | undefined, exerciseName: string): PlannedExercise {
+  const exercise = plan?.exercises.find(item => item.exerciseName === exerciseName);
+  if (exercise === undefined) {
+    throw new Error(`В плане нет упражнения «${exerciseName}»`);
+  }
+
+  return exercise;
+}
+
+Then(
+  'упражнение {string} плана через API содержит отдых {int}',
+  function (this: ApiWorld, exerciseName: string, restSeconds: number) {
+    expect(this.lastError).toBeUndefined();
+    expect(requirePlanExercise(this.plan, exerciseName).restSeconds).toBe(restSeconds);
+  }
+);
+
+Then('упражнение {string} плана через API без отдыха', function (this: ApiWorld, exerciseName: string) {
+  expect(this.lastError).toBeUndefined();
+  expect(requirePlanExercise(this.plan, exerciseName).restSeconds).toBeNull();
+});
+
+Then(
+  'упражнение {string} сохранённого плана через API содержит отдых {int}',
+  async function (this: ApiWorld, exerciseName: string, restSeconds: number) {
+    const { clientId, planId } = requirePlan.call(this);
+    const saved = await getPlan(clientId, planId);
+    expect(requirePlanExercise(saved, exerciseName).restSeconds).toBe(restSeconds);
+  }
+);

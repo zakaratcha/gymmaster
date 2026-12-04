@@ -103,3 +103,11 @@ Then('через API есть активная тренировка клиент
 Then('через API нет активной тренировки клиента {string}', async function (this: CustomWorld, name: string) {
   expect(await readActiveWorkoutSessions(this.page)).not.toContain(name);
 });
+
+Then('таб {string} показывает метку {string}', async function (this: CustomWorld, name: string, phase: string) {
+  await new ActiveWorkoutTabsBlock(this.page).expectPhase(name, phase);
+});
+
+Then('таб {string} не показывает метку фазы', async function (this: CustomWorld, name: string) {
+  await new ActiveWorkoutTabsBlock(this.page).expectNoPhase(name);
+});

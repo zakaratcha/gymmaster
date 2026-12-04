@@ -1,7 +1,14 @@
 import { expect } from '@playwright/test';
-import type { Page as PlaywrightPage } from 'playwright';
+import type { Locator, Page as PlaywrightPage, Request } from 'playwright';
 
 import { Block } from '../../classes/Block';
+
+// Создание — POST `/api/clients/<id>/plans`, правка — PATCH `/api/clients/<id>/plans/<planId>`.
+const PLANS_PATH = /^\/api\/clients\/[^/]+\/plans(?:\/.*)?$/;
+
+function isPlanWrite(request: Request): boolean {
+  return request.method() !== 'GET' && PLANS_PATH.test(new URL(request.url()).pathname);
+}
 
 export class PlannedWorkoutEditorBlock extends Block {
   readonly selectors = {
@@ -52,8 +59,35 @@ export class PlannedWorkoutEditorBlock extends Block {
     await this.page.getByRole('button', { name: `Переместить упражнение ${exerciseName} вниз`, exact: true }).click();
   }
 
-  async clickSave(): Promise<void> {
-    await this.findBySelector('save').click();
+  /** Нажимает «Сохранить», ждёт ошибку формы и проверяет, что запрос записи плана не ушёл. */
+  async saveWithoutRequest(): Promise<void> {
+    let sent = 0;
+    const listener = (request: Request): void => {
+      if (isPlanWrite(request)) {
+        sent += 1;
+      }
+    };
+
+    this.page.on('request', listener);
+    try {
+      await this.findBySelector('save').click();
+      await expect(this.findBySelector('error')).toBeVisible();
+    } finally {
+      this.page.off('request', listener);
+    }
+    expect(sent).toBe(0);
+  }
+
+  private restField(exerciseName: string): Locator {
+    return this.findBySelector('form').getByLabel(`Отдых для «${exerciseName}»`, { exact: true });
+  }
+
+  async fillRest(exerciseName: string, value: string): Promise<void> {
+    await this.restField(exerciseName).fill(value);
+  }
+
+  async expectRest(exerciseName: string, value: string): Promise<void> {
+    await expect(this.restField(exerciseName)).toHaveValue(value);
   }
 
   async saveAndWaitForResponse(): Promise<void> {
@@ -79,5 +113,9 @@ export class PlannedWorkoutEditorBlock extends Block {
 
   async expectError(): Promise<void> {
     await expect(this.findBySelector('error')).toBeVisible();
+  }
+
+  async expectErrorText(message: string): Promise<void> {
+    await expect(this.findBySelector('error')).toHaveText(message);
   }
 }

@@ -1,8 +1,15 @@
-import type { PlannedExerciseInput, PlannedSetInput } from '../../services/plans/plans.models.ts';
+import {
+  PLAN_REST_SECONDS_MAX,
+  PLAN_REST_SECONDS_MIN,
+  type PlannedExerciseInput,
+  type PlannedSetInput
+} from '../../services/plans/plans.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
 
 export type ValidatedPlannedSetInput = PlannedSetInput;
-export type ValidatedPlannedExerciseInput = PlannedExerciseInput;
+export type ValidatedPlannedExerciseInput = PlannedExerciseInput & {
+  readonly restSeconds: number | null;
+};
 
 export type ValidatedCreatePlanInput = {
   readonly plannedDate: string;
@@ -73,6 +80,23 @@ function parseSet(value: unknown): ValidationResult<ValidatedPlannedSetInput> {
   return { ok: true, value: { reps, weightKg } };
 }
 
+function parseRestSeconds(value: unknown): ValidationResult<number | null> {
+  if (value === undefined || value === null) {
+    return { ok: true, value: null };
+  }
+
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < PLAN_REST_SECONDS_MIN ||
+    value > PLAN_REST_SECONDS_MAX
+  ) {
+    return { ok: false, error: 'Поле restSeconds должно быть целым числом секунд от 1 до 3600' };
+  }
+
+  return { ok: true, value };
+}
+
 function parseExercise(value: unknown): ValidationResult<ValidatedPlannedExerciseInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: 'Некорректное упражнение' };
@@ -98,7 +122,12 @@ function parseExercise(value: unknown): ValidationResult<ValidatedPlannedExercis
     sets.push(set.value);
   }
 
-  return { ok: true, value: { exerciseId: exerciseId.value, sets } };
+  const restSeconds = parseRestSeconds(readRecordField(value, 'restSeconds'));
+  if (!restSeconds.ok) {
+    return restSeconds;
+  }
+
+  return { ok: true, value: { exerciseId: exerciseId.value, sets, restSeconds: restSeconds.value } };
 }
 
 function parseExercises(value: unknown): ValidationResult<readonly ValidatedPlannedExerciseInput[]> {

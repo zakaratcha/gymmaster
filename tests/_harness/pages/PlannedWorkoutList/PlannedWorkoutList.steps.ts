@@ -91,7 +91,38 @@ When('я перемещаю упражнение {string} вниз', async funct
 });
 
 When('я нажимаю Сохранить план без отправки', async function (this: CustomWorld) {
-  await new PlannedWorkoutEditorBlock(this.page).clickSave();
+  await new PlannedWorkoutEditorBlock(this.page).saveWithoutRequest();
+});
+
+When(
+  'я ввожу в поле «Отдых» у упражнения {string} значение {string}',
+  async function (this: CustomWorld, exerciseName: string, value: string) {
+    await new PlannedWorkoutEditorBlock(this.page).fillRest(exerciseName, value);
+  }
+);
+
+When('я очищаю поле «Отдых» у упражнения {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new PlannedWorkoutEditorBlock(this.page).fillRest(exerciseName, '');
+});
+
+Then(
+  'поле «Отдых» у упражнения {string} содержит {string}',
+  async function (this: CustomWorld, exerciseName: string, value: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectRest(exerciseName, value);
+  }
+);
+
+Then('поле «Отдых» у упражнения {string} пустое', async function (this: CustomWorld, exerciseName: string) {
+  await new PlannedWorkoutEditorBlock(this.page).expectRest(exerciseName, '');
+});
+
+Then('редактор плана показывает ошибку {string}', async function (this: CustomWorld, message: string) {
+  await new PlannedWorkoutEditorBlock(this.page).expectErrorText(message);
+});
+
+Then('редактор плана остаётся открытым', async function (this: CustomWorld) {
+  await expect(this.page).toHaveURL(/\/clients\/[^/]+\/plans\/[^/]+$/);
+  await new PlannedWorkoutEditorBlock(this.page).waitForReady();
 });
 
 When('я сохраняю план', async function (this: CustomWorld) {
