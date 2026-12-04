@@ -5,10 +5,13 @@ import type {
   CompletedWorkoutSessionsResponse,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
+  WorkoutSession,
   WorkoutSessionActiveResponse,
   WorkoutSessionLatestCompletedResponse,
   WorkoutSessionPreviousResponse,
-  WorkoutSessionResponse
+  WorkoutSessionResponse,
+  WorkoutSessionSet,
+  WorkoutSessionSetInput
 } from '../../../../src/services/workoutSessions/workoutSessions.models';
 import { requestAsAdmin, requestAsTrainer, requestWithoutAuth } from '../requestAs';
 
@@ -184,6 +187,32 @@ export async function updateWorkoutSessionWithoutAuth(
     clientId,
     sessionId,
     payload
+  );
+}
+
+/** Тело сохранения факта из тренировки: подходы с прежними `id`; `mapSet` меняет подход. */
+export function toUpdateWorkoutSessionRequest(
+  session: WorkoutSession,
+  mapSet: (set: WorkoutSessionSet, exerciseName: string, setPosition: number) => WorkoutSessionSetInput = set => set
+): UpdateWorkoutSessionRequest {
+  return {
+    exercises: session.exercises.map(exercise => ({
+      exerciseId: exercise.exerciseId,
+      sets: exercise.sets.map((set, setPosition) => {
+        const { id, reps, weightKg, status } = mapSet(set, exercise.exerciseName, setPosition);
+        return { ...(id === undefined ? {} : { id }), reps, weightKg, ...(status === undefined ? {} : { status }) };
+      })
+    }))
+  };
+}
+
+/** Отмечает все подходы тренировки выполненными: GET тренировки и сохранение факта с теми же `id`. */
+export async function markAllWorkoutSetsDone(clientId: string, sessionId: string): Promise<WorkoutSessionResponse> {
+  const { workoutSession } = await getWorkoutSession(clientId, sessionId);
+  return await updateWorkoutSession(
+    clientId,
+    sessionId,
+    toUpdateWorkoutSessionRequest(workoutSession, set => ({ ...set, status: 'done' }))
   );
 }
 

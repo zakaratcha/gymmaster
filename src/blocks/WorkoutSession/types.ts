@@ -1,6 +1,15 @@
+import type {
+  WorkoutSessionSetStatus,
+  WorkoutSessionSetTarget
+} from '../../services/workoutSessions/workoutSessions.models';
+
 export type DraftSet = {
+  // Нет у подхода, ещё не сохранённого на сервере.
+  readonly id?: string;
   readonly reps: string;
   readonly weightKg: string;
+  readonly status: WorkoutSessionSetStatus;
+  readonly target: WorkoutSessionSetTarget | null;
 };
 
 export type DraftExercise = {
@@ -11,6 +20,7 @@ export type DraftExercise = {
 
 export type ExerciseAction = 'up' | 'down' | 'remove';
 
-export type SetAction = 'add' | 'remove';
+// done, skip, unmark — отметка подхода с целью плана.
+export type SetAction = 'add' | 'remove' | 'done' | 'skip' | 'unmark';
 
-export type SetField = keyof DraftSet;
+export type SetField = 'reps' | 'weightKg';

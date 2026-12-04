@@ -1,0 +1,13 @@
+.WorkoutSession-Notice {
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+
+  color: var(--color-accent);
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-subtle);
+
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+
+  overflow-wrap: anywhere;
+}

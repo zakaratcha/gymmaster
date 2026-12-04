@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildPreviousWorkoutComparison } from './previousWorkoutComparison.utils.ts';
-import type { WorkoutSession, WorkoutSessionExercise } from './workoutSessions.models.ts';
+import type { WorkoutSession, WorkoutSessionExercise, WorkoutSessionSet } from './workoutSessions.models.ts';
+
+function factSet(reps: number, weightKg: number): WorkoutSessionSet {
+  return { id: `set-${reps}-${weightKg}`, reps, weightKg, status: 'done', target: null };
+}
 
 function session(id: string, exercises: readonly WorkoutSessionExercise[]): WorkoutSession {
   return {
@@ -17,7 +21,7 @@ function session(id: string, exercises: readonly WorkoutSessionExercise[]): Work
 }
 
 function exercise(exerciseId: string, exerciseName: string, reps: number, weightKg: number): WorkoutSessionExercise {
-  return { exerciseId, exerciseName, sets: [{ reps, weightKg }] };
+  return { exerciseId, exerciseName, sets: [factSet(reps, weightKg)] };
 }
 
 describe('buildPreviousWorkoutComparison', () => {

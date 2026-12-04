@@ -1,0 +1,19 @@
+meta {
+  name: get
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/workout-sessions/{{sessionId}}
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId своего клиента и sessionId тренировки. Ожидается 200 и workoutSession: id, clientId, plannedWorkoutId (если начата с плана), splitTag, status, startedAt, completedAt (у завершённой), exercises и plan.
+
+  У каждого подхода в exercises[].sets: id, reps, weightKg, status и target. status — pending (не отмечен), done (выполнен) или skipped (пропущен). target — цель плана { reps, weightKg } у подхода, перенесённого из плана при старте тренировки, иначе null. При старте с плана подходы приходят в состоянии pending, reps и weightKg равны цели. У завершённой тренировки только выполненные подходы (status всегда done): pending и skipped удаляются при завершении, упражнение без выполненных подходов остаётся с sets: [].
+
+  Для чужой или несуществующей тренировки — 404 not_found, без логина — 403 forbidden.
+}

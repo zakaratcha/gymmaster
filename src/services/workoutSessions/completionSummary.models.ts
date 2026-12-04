@@ -1,5 +1,5 @@
 import type { PlannedWorkout } from '../plans/plans.models.ts';
-import type { UpdateWorkoutSessionRequest } from './workoutSessions.models.ts';
+import type { WorkoutSessionSetStatus } from './workoutSessions.models.ts';
 
 export type CompletionSummaryUnit = {
   readonly massKg: number;
@@ -8,11 +8,22 @@ export type CompletionSummaryUnit = {
   readonly many: string;
 };
 
+export type CompletionSummarySet = {
+  readonly reps: number;
+  readonly weightKg: number;
+  readonly status: WorkoutSessionSetStatus;
+};
+
+export type CompletionSummaryExercise = {
+  readonly exerciseId: string;
+  readonly sets: readonly CompletionSummarySet[];
+};
+
 export type CompletionSummaryInput = {
   readonly startedAt: string;
   readonly now: number;
   readonly plan: PlannedWorkout | null;
-  readonly exercises: UpdateWorkoutSessionRequest['exercises'];
+  readonly exercises: readonly CompletionSummaryExercise[];
   readonly units: readonly CompletionSummaryUnit[];
   readonly random: number;
 };
@@ -32,6 +43,8 @@ export type CompletionSummary = {
   readonly planCompletion: string;
   readonly volume: string;
   readonly phrase?: string;
+  /** Сообщение о неотмеченных подходах; нет неотмеченных — поля нет. */
+  readonly unmarked?: string;
 };
 
 export const COMPLETION_SUMMARY_UNITS: readonly CompletionSummaryUnit[] = [

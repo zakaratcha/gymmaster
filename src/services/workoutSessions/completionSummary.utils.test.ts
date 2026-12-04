@@ -4,9 +4,11 @@ import type { PlannedWorkout } from '../plans/plans.models.ts';
 import {
   COMPLETION_SUMMARY_UNITS,
   type CompletionSummaryInput,
+  type CompletionSummarySet,
   type CompletionSummaryUnit
 } from './completionSummary.models.ts';
 import { buildCompletionSummary } from './completionSummary.utils.ts';
+import type { WorkoutSessionSetStatus } from './workoutSessions.models.ts';
 
 const startedAt = '2026-05-07T10:00:00.000Z';
 const startedAtMs = Date.parse(startedAt);
@@ -15,8 +17,12 @@ const elephant: CompletionSummaryUnit = { massKg: 5000, one: 'слон', few: '�
 const whale: CompletionSummaryUnit = { massKg: 100_000, one: 'кит', few: 'кита', many: 'китов' };
 const cat: CompletionSummaryUnit = { massKg: 4.5, one: 'кот', few: 'кота', many: 'котов' };
 
-function sets(count: number, reps = 1, weightKg = 1): { reps: number; weightKg: number }[] {
-  return Array.from({ length: count }, () => ({ reps, weightKg }));
+function sets(count: number, reps = 1, weightKg = 1, status: WorkoutSessionSetStatus = 'done'): CompletionSummarySet[] {
+  return Array.from({ length: count }, () => ({ reps, weightKg, status }));
+}
+
+function done(reps: number, weightKg: number): CompletionSummarySet {
+  return { reps, weightKg, status: 'done' };
 }
 
 function createPlan(exercises: PlannedWorkout['exercises']): PlannedWorkout {
@@ -40,7 +46,7 @@ function planCompletion(plan: PlannedWorkout | null, exercises: CompletionSummar
 }
 
 function phraseFor(volumeKg: number, units: readonly CompletionSummaryUnit[] = [elephant], random = 0) {
-  return build({ exercises: [{ exerciseId: 'squat', sets: [{ reps: 1, weightKg: volumeKg }] }], units, random }).phrase;
+  return build({ exercises: [{ exerciseId: 'squat', sets: [done(1, volumeKg)] }], units, random }).phrase;
 }
 
 describe('buildCompletionSummary: выполнение плана', () => {
@@ -97,6 +103,22 @@ describe('buildCompletionSummary: выполнение плана', () => {
     ).toBe('50%');
   });
 
+  it('пропущенные и неотмеченные подходы процент не увеличивают', () => {
+    expect(planCompletion(squatPlan, [{ exerciseId: 'squat', sets: [...sets(1), ...sets(1, 1, 1, 'skipped')] }])).toBe(
+      '50%'
+    );
+    expect(planCompletion(squatPlan, [{ exerciseId: 'squat', sets: [...sets(1), ...sets(1, 1, 1, 'pending')] }])).toBe(
+      '50%'
+    );
+    expect(planCompletion(squatPlan, [{ exerciseId: 'squat', sets: sets(2, 1, 1, 'pending') }])).toBe('0%');
+  });
+
+  it('выполненные подходы сверх плана ограничены числом подходов плана при пропущенных', () => {
+    expect(planCompletion(squatPlan, [{ exerciseId: 'squat', sets: [...sets(2, 1, 1, 'skipped'), ...sets(3)] }])).toBe(
+      '100%'
+    );
+  });
+
   it('округляет процент до целого', () => {
     const threeSetPlan = createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: sets(3) }]);
 
@@ -112,19 +134,62 @@ describe('buildCompletionSummary: объём', () => {
         exercises: [
           {
             exerciseId: 'squat',
-            sets: [
-              { reps: 8, weightKg: 80.5 },
-              { reps: 10, weightKg: 82.5 }
-            ]
+            sets: [done(8, 80.5), done(10, 82.5)]
           },
-          { exerciseId: 'bench', sets: [{ reps: 2, weightKg: 0.25 }] }
+          { exerciseId: 'bench', sets: [done(2, 0.25)] }
         ]
       }).volume
     ).toBe('1469.5 кг');
   });
 
+  it('считает только выполненные подходы', () => {
+    expect(
+      build({
+        exercises: [
+          {
+            exerciseId: 'squat',
+            sets: [
+              done(8, 80.5),
+              { reps: 10, weightKg: 82.5, status: 'pending' },
+              { reps: 6, weightKg: 90, status: 'skipped' }
+            ]
+          }
+        ]
+      }).volume
+    ).toBe('644 кг');
+  });
+
+  it('без выполненных подходов — «0 кг» и без фразы', () => {
+    const summary = build({ exercises: [{ exerciseId: 'squat', sets: sets(2, 8, 80, 'pending') }] });
+
+    expect(summary.volume).toBe('0 кг');
+    expect(summary.phrase).toBeUndefined();
+  });
+
   it('без подходов — «0 кг»', () => {
     expect(build().volume).toBe('0 кг');
+  });
+});
+
+describe('buildCompletionSummary: неотмеченные подходы', () => {
+  it('без неотмеченных подходов сообщения нет', () => {
+    expect(build().unmarked).toBeUndefined();
+    expect(
+      build({
+        exercises: [{ exerciseId: 'squat', sets: [...sets(1), ...sets(1, 1, 1, 'skipped')] }]
+      }).unmarked
+    ).toBeUndefined();
+  });
+
+  it('считает неотмеченные подходы по всем упражнениям', () => {
+    expect(
+      build({
+        exercises: [
+          { exerciseId: 'squat', sets: [...sets(1), ...sets(1, 1, 1, 'pending')] },
+          { exerciseId: 'bench', sets: sets(1, 1, 1, 'pending') }
+        ]
+      }).unmarked
+    ).toBe('Не отмечено подходов: 2 — после завершения они не войдут в факт');
   });
 });
 

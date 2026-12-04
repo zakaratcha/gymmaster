@@ -19,6 +19,7 @@ type WorkoutSessionCompleteDialogProps = {
   readonly summary: CompletionSummary;
   readonly completing: boolean;
   readonly error?: string;
+  readonly errorDetail?: string;
   onCancel(): void;
   onConfirm(): void;
 };
@@ -27,6 +28,7 @@ export const WorkoutSessionCompleteDialog: FC<WorkoutSessionCompleteDialogProps>
   summary,
   completing,
   error,
+  errorDetail,
   onCancel,
   onConfirm
 }) => {
@@ -47,7 +49,9 @@ export const WorkoutSessionCompleteDialog: FC<WorkoutSessionCompleteDialogProps>
           <span>{summary.volume}</span>
         </WorkoutSessionMetaRow>
         {summary.phrase !== undefined && <p>{summary.phrase}</p>}
+        {summary.unmarked !== undefined && <p>{summary.unmarked}</p>}
         {error !== undefined && <WorkoutSessionError error={error} />}
+        {errorDetail !== undefined && <WorkoutSessionError error={errorDetail} />}
       </DialogContent>
       <DialogActions>
         <Button disabled={completing} onClick={onCancel} type='button'>

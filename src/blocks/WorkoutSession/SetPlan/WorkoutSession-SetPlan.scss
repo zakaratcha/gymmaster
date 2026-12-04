@@ -1,0 +1,10 @@
+.WorkoutSession-SetPlan {
+  grid-column: 2 / -1;
+
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-sm);
+
+  min-width: 0;
+}

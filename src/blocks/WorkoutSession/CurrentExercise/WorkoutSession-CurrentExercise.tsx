@@ -2,6 +2,7 @@ import { type FC, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { PlannedExercise } from '../../../services/plans/plans.models';
+import { countPendingSets } from '../../../services/workoutSessions/workoutSets.utils';
 import { WorkoutSessionAddSet } from '../AddSet/WorkoutSession-AddSet';
 import { WorkoutSessionExerciseHeader } from '../ExerciseHeader/WorkoutSession-ExerciseHeader';
 import { WorkoutSessionExerciseHistory } from '../ExerciseHistory/WorkoutSession-ExerciseHistory';
@@ -9,6 +10,7 @@ import { WorkoutSessionPlanContext } from '../PlanContext/WorkoutSession-PlanCon
 import { WorkoutSessionPosition } from '../Position/WorkoutSession-Position';
 import { WorkoutSessionSetList } from '../SetList/WorkoutSession-SetList';
 import { WorkoutSessionSetRow } from '../SetRow/WorkoutSession-SetRow';
+import { WorkoutSessionSkipExercise } from '../SkipExercise/WorkoutSession-SkipExercise';
 import type { DraftExercise, SetAction, SetField } from '../types';
 
 import './WorkoutSession-CurrentExercise.scss';
@@ -23,6 +25,7 @@ type WorkoutSessionCurrentExerciseProps = {
   readonly planExercise: PlannedExercise | undefined;
   onOpenHistory(exerciseId: string): void;
   onSetAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
+  onSkipExercise(exercisePosition: number): void;
   onSetChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
 };
 
@@ -34,11 +37,16 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
   planExercise,
   onOpenHistory,
   onSetAction,
-  onSetChange
+  onSetChange,
+  onSkipExercise
 }) => {
   const handleAddSet = useCallback(() => {
     onSetAction('add', exercisePosition);
   }, [exercisePosition, onSetAction]);
+
+  const handleSkipExercise = useCallback(() => {
+    onSkipExercise(exercisePosition);
+  }, [exercisePosition, onSkipExercise]);
 
   const handleOpenHistory = useCallback(() => {
     onOpenHistory(draft.exerciseId);
@@ -68,6 +76,9 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
         ))}
       </WorkoutSessionSetList>
       <WorkoutSessionAddSet disabled={mutationDisabled} exercisePosition={exercisePosition} onAdd={handleAddSet} />
+      {countPendingSets([draft]) > 0 && (
+        <WorkoutSessionSkipExercise disabled={mutationDisabled} onSkip={handleSkipExercise} />
+      )}
     </section>
   );
 };

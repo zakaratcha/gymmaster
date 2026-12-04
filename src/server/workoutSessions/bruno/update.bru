@@ -1,0 +1,43 @@
+meta {
+  name: update
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/clients/{{clientId}}/workout-sessions/{{sessionId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "exercises": [
+      {
+        "exerciseId": "{{exerciseId}}",
+        "sets": [
+          { "id": "{{setId}}", "reps": 10, "weightKg": 82.5, "status": "done" },
+          { "reps": 6, "weightKg": 70 }
+        ]
+      }
+    ]
+  }
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId, sessionId тренировки в процессе, exerciseId упражнения и setId — id подхода этого упражнения из ответа get. Запрос заменяет весь факт тренировки: упражнения и подходы в присланном порядке. Ожидается 200 и workoutSession, как в get.
+
+  Подход с id сохраняет цель того подхода; подход без id — новый подход без цели (как «+ подход»). status необязателен: без status подход сохраняется в состоянии done. Подход с целью можно сохранить в любом состоянии, в том числе снова pending.
+
+  Ошибки 400 (факт не меняется):
+  - «Некорректный подход» — id не строка, не принадлежит подходу этой тренировки, принадлежит подходу другого упражнения справочника или повторяется в запросе;
+  - «Некорректное состояние подхода» — status не pending, done или skipped;
+  - «Отметить или пропустить можно только запланированный подход» — pending или skipped у подхода без цели;
+  - а также ошибки полей exercises, exerciseId, sets, reps, weightKg и «Упражнение недоступно».
+
+  Для чужой или несуществующей тренировки — 404 not_found, для завершённой — 409 workout_session_completed, без логина — 403 forbidden.
+}

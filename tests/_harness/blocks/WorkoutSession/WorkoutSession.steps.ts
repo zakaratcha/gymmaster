@@ -13,7 +13,7 @@ import type { CustomWorld } from '../../world';
 import { ClientHubBlock } from '../ClientHub/ClientHub.block';
 import { PreviousWorkoutComparisonBlock } from '../PreviousWorkoutComparison/PreviousWorkoutComparison.block';
 import { WorkoutComparisonBlock } from '../WorkoutComparison/WorkoutComparison.block';
-import { WorkoutSessionBlock } from './WorkoutSession.block';
+import { type SetMarkAction, WorkoutSessionBlock } from './WorkoutSession.block';
 
 async function requireExerciseId(exerciseName: string): Promise<string> {
   const response = await listExercisesAsAdmin();
@@ -93,6 +93,139 @@ Given(
     await completeWorkoutSession(client.id, created.workoutSession.id);
   }
 );
+
+/** Упражнения плана вида «Присед 8×80.5, 10×82.5; Жим 10×50». */
+async function parsePlanExercises(
+  planText: string
+): Promise<{ readonly exerciseId: string; readonly sets: { readonly reps: number; readonly weightKg: number }[] }[]> {
+  const exercises = [];
+  for (const part of planText.split(';')) {
+    const text = part.trim();
+    const setsStart = text.search(/\d/);
+    const name = text.slice(0, Math.max(setsStart, 0)).trim();
+    if (setsStart <= 0 || name === '') {
+      throw new Error(`Некорректное упражнение плана "${part}"`);
+    }
+
+    const sets = text
+      .slice(setsStart)
+      .split(',')
+      .map(set => {
+        const setMatch = /^(?<reps>\d+)×(?<weight>\d+(?:\.\d+)?)$/.exec(set.trim());
+        if (setMatch?.groups?.reps === undefined || setMatch.groups.weight === undefined) {
+          throw new Error(`Некорректный подход плана "${set}"`);
+        }
+
+        return { reps: Number(setMatch.groups.reps), weightKg: Number(setMatch.groups.weight) };
+      });
+    exercises.push({ exerciseId: await requireExerciseId(name), sets });
+  }
+
+  return exercises;
+}
+
+Given(
+  'для клиента {string} создан план {string} с подходами {string}',
+  async function (this: CustomWorld, clientName: string, splitTag: string, planText: string) {
+    const client = await findClientByName(clientName);
+    await createPlan(client.id, { plannedDate: '2099-12-31', splitTag, exercises: await parsePlanExercises(planText) });
+  }
+);
+
+When(
+  'я отмечаю подход {int} упражнения {string} выполненным',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).markSet(exerciseName, setPosition - 1, 'Отметить выполненным');
+  }
+);
+
+When(
+  'я пропускаю подход {int} упражнения {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).markSet(exerciseName, setPosition - 1, 'Пропустить подход');
+  }
+);
+
+When(
+  'я снимаю отметку подхода {int} упражнения {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).markSet(exerciseName, setPosition - 1, 'Снять отметку');
+  }
+);
+
+When('я нажимаю «Пропустить упражнение»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).skipCurrentExercise();
+});
+
+Given(
+  'подход {int} упражнения {string} удалён из этой тренировки в другом месте',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).removeSetElsewhere(exerciseName, setPosition - 1);
+  }
+);
+
+Then(
+  'подход {int} упражнения {string} показывает {string} и состояние {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, target: string, state: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.expectSetTarget(exerciseName, setPosition - 1, target);
+    await block.expectSetState(exerciseName, setPosition - 1, state);
+  }
+);
+
+Then(
+  'подход {int} упражнения {string} показывает состояние {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, state: string) {
+    await new WorkoutSessionBlock(this.page).expectSetState(exerciseName, setPosition - 1, state);
+  }
+);
+
+Then(
+  'подход {int} упражнения {string} не показывает цель и состояние',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).expectSetWithoutPlan(exerciseName, setPosition - 1);
+  }
+);
+
+Then(
+  'у подхода {int} упражнения {string} есть действия {string} и {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, first: string, second: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.expectSetAction(exerciseName, setPosition - 1, first as SetMarkAction);
+    await block.expectSetAction(exerciseName, setPosition - 1, second as SetMarkAction);
+  }
+);
+
+Then(
+  'у подхода {int} упражнения {string} нет действия {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, action: string) {
+    await new WorkoutSessionBlock(this.page).expectNoSetAction(exerciseName, setPosition - 1, action as SetMarkAction);
+  }
+);
+
+Then('действия «Пропустить упражнение» нет', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoSkipExercise();
+});
+
+Then('вкладка показывает сообщение {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectNotice(text);
+});
+
+Then('вкладка не показывает сообщение {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectNoNotice(text);
+});
+
+Then('окно поверх вкладки не открыто', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoOverlay();
+});
+
+Then('окно завершения тренировки показывает {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogText(text);
+});
+
+Then('окно завершения тренировки не показывает {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectNoCompleteDialogText(text);
+});
 
 When('я начинаю тренировку с плана {string}', async function (this: CustomWorld, splitTag: string) {
   await new ClientHubBlock(this.page).startPlan(splitTag);

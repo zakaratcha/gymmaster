@@ -13,6 +13,7 @@ import type {
   CompletedWorkoutSessionSummary,
   WorkoutSession
 } from '../../src/services/workoutSessions/workoutSessions.models';
+import type { LegacySetsDatabase, LegacySetsResponses } from './commands/productionServer/legacySetsDatabase';
 import type { AddressProbe, ProductionServer } from './commands/productionServer/productionServer';
 
 export class ApiWorld extends World {
@@ -30,6 +31,10 @@ export class ApiWorld extends World {
   /** Исходная строка записи журнала, найденной последней проверкой. */
   authJournalLine?: string;
   lastError?: ApiError;
+  /** База прод-сервера, созданная схемой до появления состояний подходов. */
+  legacySetsDatabase?: LegacySetsDatabase;
+  /** Ответы прод-сервера на чтение тренировок такой базы. */
+  legacySetsResponses?: LegacySetsResponses;
   /** Прод-точка входа сценария; `After` завершает процесс и удаляет каталог. */
   productionServer?: ProductionServer;
   /** `Set-Cookie` cookie сессии из последнего входа сырым запросом — для выхода. */
@@ -47,6 +52,8 @@ export class ApiWorld extends World {
   completedWorkoutSessions?: readonly CompletedWorkoutSessionSummary[];
   exercise?: Exercise;
   exerciseHistory?: ExerciseHistoryResponse;
+  /** Истории упражнений по названию, запрошенные одним шагом. */
+  exerciseHistories?: ReadonlyMap<string, ExerciseHistoryResponse>;
   historyFixtures?: readonly {
     readonly sessionId: string;
     readonly exerciseName: string;
@@ -61,6 +68,7 @@ export class ApiWorld extends World {
   previousWorkoutSession?: WorkoutSession | null;
   secondaryClient?: Client;
   secondaryPlan?: PlannedWorkout;
+  secondaryWorkoutSession?: WorkoutSession;
   splitTags?: readonly string[];
   splitTagUsage?: SplitTagUsageResponse;
   trainer?: Trainer;

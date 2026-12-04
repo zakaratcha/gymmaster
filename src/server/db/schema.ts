@@ -2,7 +2,10 @@ import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 import type { TrainerStatus } from '../../services/trainers/trainers.models.ts';
-import type { WorkoutSessionStatus } from '../../services/workoutSessions/workoutSessions.models.ts';
+import type {
+  WorkoutSessionSetStatus,
+  WorkoutSessionStatus
+} from '../../services/workoutSessions/workoutSessions.models.ts';
 
 export const trainers = sqliteTable('trainers', {
   id: text('id').primaryKey(),
@@ -195,6 +198,9 @@ export const sessionSets = sqliteTable(
     position: integer('position').notNull(),
     reps: integer('reps').notNull(),
     weightKg: real('weight_kg').notNull(),
+    status: text('status').$type<WorkoutSessionSetStatus>().notNull().default('done'),
+    targetReps: integer('target_reps'),
+    targetWeightKg: real('target_weight_kg'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull()
   },
@@ -203,7 +209,10 @@ export const sessionSets = sqliteTable(
     unique('uq_session_sets_exercise_position').on(table.sessionExerciseId, table.position),
     check('chk_session_sets_position', sql`${table.position} >= 0`),
     check('chk_session_sets_reps', sql`${table.reps} > 0`),
-    check('chk_session_sets_weight_kg', sql`${table.weightKg} >= 0`)
+    check('chk_session_sets_weight_kg', sql`${table.weightKg} >= 0`),
+    check('chk_session_sets_status', sql`${table.status} in ('pending', 'done', 'skipped')`),
+    check('chk_session_sets_target_reps', sql`${table.targetReps} is null or ${table.targetReps} > 0`),
+    check('chk_session_sets_target_weight_kg', sql`${table.targetWeightKg} is null or ${table.targetWeightKg} >= 0`)
   ]
 );
 

@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
@@ -6,7 +6,10 @@ import type {
   CompletedWorkoutSessionsResponse,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
-  WorkoutSession
+  WorkoutSession,
+  WorkoutSessionSet,
+  WorkoutSessionSetStatus,
+  WorkoutSessionSetTarget
 } from '../../../src/services/workoutSessions/workoutSessions.models';
 import { createClient, createClientForTrainer } from '../commands/clients/createClient';
 import { getExerciseHistory } from '../commands/exerciseHistory/exerciseHistory';
@@ -41,6 +44,8 @@ import {
   listCompletedWorkoutSessionsForTrainer,
   listCompletedWorkoutSessionsWithoutAuth,
   listCompletedWorkoutSessionsWithRepeatedTag,
+  markAllWorkoutSetsDone,
+  toUpdateWorkoutSessionRequest,
   updateWorkoutSession,
   updateWorkoutSessionForTrainer,
   updateWorkoutSessionWithoutAuth
@@ -504,6 +509,20 @@ When('я завершаю тренировку через API без автор�
   }
 });
 
+/** Упражнения плана в тренировке после старта: подходы неотмеченные, цель — подход плана. */
+function planExercisesInSession(this: ApiWorld): unknown {
+  return this.plan?.exercises.map(exercise => ({
+    ...exercise,
+    sets: exercise.sets.map(set => ({
+      id: expect.stringMatching(/\S/),
+      reps: set.reps,
+      weightKg: set.weightKg,
+      status: 'pending',
+      target: { reps: set.reps, weightKg: set.weightKg }
+    }))
+  }));
+}
+
 Then('созданная тренировка копирует план', function (this: ApiWorld) {
   expect(this.lastError).toBeUndefined();
   expect(this.workoutSession).toMatchObject({
@@ -513,13 +532,14 @@ Then('созданная тренировка копирует план', functi
     status: 'in_progress',
     startedAt: expect.any(String)
   });
-  expect(this.workoutSession?.exercises).toEqual(this.plan?.exercises);
+  expect(this.workoutSession?.exercises).toEqual(planExercisesInSession.call(this));
 });
 
 Then('созданная тренировка прочитана', function (this: ApiWorld) {
   expect(this.lastError).toBeUndefined();
   expect(this.workoutSession?.id).toBe(this.workoutSessions?.[0]?.id);
-  expect(this.workoutSession?.exercises).toEqual(this.plan?.exercises);
+  expect(this.workoutSession?.exercises).toEqual(planExercisesInSession.call(this));
+  expect(this.workoutSession?.exercises).toEqual(this.workoutSessions?.[0]?.exercises);
 });
 
 Then('прочитанная тренировка содержит план', function (this: ApiWorld) {
@@ -622,11 +642,14 @@ Then('последняя завершённая тренировка являе�
 
 Then('агрегатный PATCH заменяет упражнения и подходы', function (this: ApiWorld) {
   expect(this.lastError).toBeUndefined();
+  for (const set of this.workoutSession?.exercises.flatMap(exercise => exercise.sets) ?? []) {
+    expect(set).toMatchObject({ id: expect.stringMatching(/\S/), status: 'done', target: null });
+  }
   expect(
     this.workoutSession?.exercises.map(exercise => ({
       exerciseId: exercise.exerciseId,
       exerciseName: exercise.exerciseName,
-      sets: exercise.sets
+      sets: exercise.sets.map(({ reps, weightKg }) => ({ reps, weightKg }))
     }))
   ).toEqual([
     {
@@ -978,3 +1001,257 @@ Then('история упражнения плана через API содерж
   expect(history.entries[0]?.sessionId).toBe(requireSessionId.call(this));
   expect(history.entries[0]?.sets).toEqual(exercise.sets);
 });
+
+type SetText = { readonly reps: number; readonly weightKg: number };
+
+/** Подход вида «8×80.5». */
+function parseSetText(value: string): SetText {
+  const match = /^(?<reps>\d+)×(?<weight>\d+(?:\.\d+)?)$/.exec(value.trim());
+  if (match?.groups?.reps === undefined || match.groups.weight === undefined) {
+    throw new Error(`Некорректный подход «${value}»`);
+  }
+
+  return { reps: Number(match.groups.reps), weightKg: Number(match.groups.weight) };
+}
+
+function formatSetText(set: SetText): string {
+  return `${set.reps}×${set.weightKg}`;
+}
+
+function requireExerciseByName(this: ApiWorld, name: string): { readonly id: string; readonly name: string } {
+  const exercise = this.exercises?.find(item => item.name === name);
+  if (exercise === undefined) {
+    throw new Error(`Нет упражнения «${name}»`);
+  }
+
+  return exercise;
+}
+
+function requireWorkoutSession(this: ApiWorld): WorkoutSession {
+  if (this.workoutSession === undefined) {
+    throw new Error('Нет тренировки для операции с подходами');
+  }
+
+  return this.workoutSession;
+}
+
+function requireSessionSet(session: WorkoutSession, exerciseName: string, setPosition: number): WorkoutSessionSet {
+  const exercise = session.exercises.find(item => item.exerciseName === exerciseName);
+  const set = exercise?.sets[setPosition - 1];
+  if (set === undefined) {
+    throw new Error(`Нет подхода ${setPosition} упражнения «${exerciseName}» в тренировке`);
+  }
+
+  return set;
+}
+
+async function saveFacts(this: ApiWorld, payload: UpdateWorkoutSessionRequest): Promise<void> {
+  try {
+    const response = await updateWorkoutSession(requireClient.call(this), requireSessionId.call(this), payload);
+    this.workoutSession = response.workoutSession;
+    this.lastError = undefined;
+  } catch (error) {
+    setApiError.call(this, error);
+  }
+}
+
+/** Цель вида «8×80.5» или «—» без цели. */
+function formatTarget(target: WorkoutSessionSetTarget | null): string {
+  return target === null ? '—' : formatSetText(target);
+}
+
+Given('у клиента есть план {string}', async function (this: ApiWorld, planText: string) {
+  const exercises = planText.split(';').map(part => {
+    const text = part.trim();
+    const setsStart = text.search(/\d/);
+    const name = text.slice(0, Math.max(setsStart, 0)).trim();
+    if (setsStart <= 0 || name === '') {
+      throw new Error(`Некорректное упражнение плана «${part}»`);
+    }
+
+    return {
+      exerciseId: requireExerciseByName.call(this, name).id,
+      sets: text
+        .slice(setsStart)
+        .split(',')
+        .map(set => parseSetText(set))
+    };
+  });
+
+  this.plan = await createPlan(requireClient.call(this), { plannedDate: '2099-12-30', splitTag: 'ноги', exercises });
+});
+
+Given('у второго клиента начата тренировка с плана через API', async function (this: ApiWorld) {
+  if (this.secondaryClient === undefined || this.secondaryPlan === undefined) {
+    throw new Error('Нет второго клиента и плана');
+  }
+
+  const response = await createWorkoutSession(this.secondaryClient.id, { plannedWorkoutId: this.secondaryPlan.id });
+  this.secondaryWorkoutSession = response.workoutSession;
+});
+
+When('я отмечаю все подходы тренировки выполненными через API', async function (this: ApiWorld) {
+  const response = await markAllWorkoutSetsDone(requireClient.call(this), requireSessionId.call(this));
+  this.workoutSession = response.workoutSession;
+});
+
+When('я сохраняю через API состояния подходов:', async function (this: ApiWorld, table: DataTable) {
+  const statuses = new Map(
+    table.hashes().map(row => [`${row['упражнение'] ?? ''}/${row['подход'] ?? ''}`, row['состояние'] ?? ''])
+  );
+  const payload = toUpdateWorkoutSessionRequest(requireWorkoutSession.call(this), (set, exerciseName, setPosition) => {
+    const status = statuses.get(`${exerciseName}/${setPosition + 1}`);
+    return status === undefined ? set : { ...set, status: status as WorkoutSessionSetStatus };
+  });
+
+  await saveFacts.call(this, payload);
+});
+
+When(
+  'я сохраняю через API подход {int} упражнения {string} как {string} в состоянии {string}',
+  async function (this: ApiWorld, setPosition: number, exerciseName: string, setText: string, status: string) {
+    const values = parseSetText(setText);
+    const payload = toUpdateWorkoutSessionRequest(requireWorkoutSession.call(this), (set, name, position) =>
+      name === exerciseName && position === setPosition - 1
+        ? { ...set, ...values, status: status as WorkoutSessionSetStatus }
+        : set
+    );
+
+    await saveFacts.call(this, payload);
+  }
+);
+
+When(
+  'я сохраняю через API упражнение {string} с подходом {string} без id и без состояния',
+  async function (this: ApiWorld, exerciseName: string, setText: string) {
+    await saveFacts.call(this, {
+      exercises: [{ exerciseId: requireExerciseByName.call(this, exerciseName).id, sets: [parseSetText(setText)] }]
+    });
+  }
+);
+
+When(
+  'я сохраняю через API упражнение {string} с подходом {string} без id в состоянии {string}',
+  async function (this: ApiWorld, exerciseName: string, setText: string, status: string) {
+    await saveFacts.call(this, {
+      exercises: [
+        {
+          exerciseId: requireExerciseByName.call(this, exerciseName).id,
+          sets: [{ ...parseSetText(setText), status: status as WorkoutSessionSetStatus }]
+        }
+      ]
+    });
+  }
+);
+
+When(
+  'я сохраняю через API подход {int} упражнения {string} дважды с одним id',
+  async function (this: ApiWorld, setPosition: number, exerciseName: string) {
+    const session = requireWorkoutSession.call(this);
+    const duplicated = requireSessionSet(session, exerciseName, setPosition);
+    const payload = toUpdateWorkoutSessionRequest(session);
+    await saveFacts.call(this, {
+      exercises: payload.exercises.map((exercise, index) =>
+        session.exercises[index]?.exerciseName === exerciseName
+          ? {
+              ...exercise,
+              sets: [...exercise.sets, { id: duplicated.id, reps: duplicated.reps, weightKg: duplicated.weightKg }]
+            }
+          : exercise
+      )
+    });
+  }
+);
+
+When(
+  'я сохраняю через API упражнение {string} с подходом, у которого id подхода {int} упражнения {string}',
+  async function (this: ApiWorld, targetExerciseName: string, setPosition: number, sourceExerciseName: string) {
+    const session = requireWorkoutSession.call(this);
+    const moved = requireSessionSet(session, sourceExerciseName, setPosition);
+    const payload = toUpdateWorkoutSessionRequest(session);
+    // Подход переносится: в исходном упражнении его нет, чтобы сработала проверка упражнения, а не повтора id.
+    await saveFacts.call(this, {
+      exercises: payload.exercises.map((exercise, index) => {
+        const name = session.exercises[index]?.exerciseName;
+        if (name === sourceExerciseName) {
+          return { ...exercise, sets: exercise.sets.filter(set => set.id !== moved.id) };
+        }
+
+        return name === targetExerciseName
+          ? { ...exercise, sets: [...exercise.sets, { id: moved.id, reps: moved.reps, weightKg: moved.weightKg }] }
+          : exercise;
+      })
+    });
+  }
+);
+
+When(
+  'я сохраняю через API подход {int} упражнения {string} с id подхода {int} тренировки второго клиента',
+  async function (this: ApiWorld, setPosition: number, exerciseName: string, foreignSetPosition: number) {
+    if (this.secondaryWorkoutSession === undefined) {
+      throw new Error('Нет тренировки второго клиента');
+    }
+
+    const foreign = requireSessionSet(this.secondaryWorkoutSession, exerciseName, foreignSetPosition);
+    const payload = toUpdateWorkoutSessionRequest(requireWorkoutSession.call(this), (set, name, position) =>
+      name === exerciseName && position === setPosition - 1 ? { ...set, id: foreign.id } : set
+    );
+
+    await saveFacts.call(this, payload);
+  }
+);
+
+Then('подходы упражнения {string} в тренировке:', function (this: ApiWorld, exerciseName: string, table: DataTable) {
+  expect(this.lastError).toBeUndefined();
+  const exercise = requireWorkoutSession.call(this).exercises.find(item => item.exerciseName === exerciseName);
+  expect(exercise).toBeDefined();
+  for (const set of exercise?.sets ?? []) {
+    expect(set.id).toEqual(expect.stringMatching(/\S/));
+  }
+
+  expect(
+    exercise?.sets.map(set => ({
+      подход: formatSetText(set),
+      состояние: set.status,
+      цель: formatTarget(set.target)
+    }))
+  ).toEqual(table.hashes());
+});
+
+Then('подходы тренировки через API не изменились', async function (this: ApiWorld) {
+  const before = requireWorkoutSession.call(this);
+  const response = await getWorkoutSession(requireClient.call(this), before.id);
+  expect(response.workoutSession.exercises).toEqual(before.exercises);
+});
+
+async function readCompletedSessions(this: ApiWorld): Promise<readonly WorkoutSession[]> {
+  const clientId = requireClient.call(this);
+  const byId = await getWorkoutSession(clientId, requireSessionId.call(this));
+  const latest = await getLatestCompletedWorkoutSession(clientId);
+  expect(latest.workoutSession?.id).toBe(byId.workoutSession.id);
+  return latest.workoutSession === null ? [byId.workoutSession] : [byId.workoutSession, latest.workoutSession];
+}
+
+Then(
+  'завершённая тренировка через API содержит у {string} только подходы {string}',
+  async function (this: ApiWorld, exerciseName: string, setsText: string) {
+    const expected = setsText.split(',').map(set => formatSetText(parseSetText(set)));
+    for (const session of await readCompletedSessions.call(this)) {
+      expect(session.status).toBe('completed');
+      const exercise = session.exercises.find(item => item.exerciseName === exerciseName);
+      expect(exercise?.sets.map(set => formatSetText(set))).toEqual(expected);
+      expect(exercise?.sets.map(set => set.status)).toEqual(expected.map(() => 'done'));
+    }
+  }
+);
+
+Then(
+  'завершённая тренировка через API содержит {string} без подходов',
+  async function (this: ApiWorld, exerciseName: string) {
+    for (const session of await readCompletedSessions.call(this)) {
+      const exercise = session.exercises.find(item => item.exerciseName === exerciseName);
+      expect(exercise).toBeDefined();
+      expect(exercise?.sets).toEqual([]);
+    }
+  }
+);

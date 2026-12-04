@@ -8,9 +8,28 @@ import { getSqlite } from './client.ts';
 /** SQL лежит рядом с модулем: `src/server/db/migrations` в dev, `dist/server/db/migrations` в сборке. */
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
+function readMigration(filename: string): string {
+  return fs.readFileSync(path.join(migrationsDir, filename), 'utf8');
+}
+
 function runSqlMigration(filename: string): void {
-  const sql = fs.readFileSync(path.join(migrationsDir, filename), 'utf8');
-  getSqlite().exec(sql);
+  getSqlite().exec(readMigration(filename));
+}
+
+function hasColumn(table: string, column: string): boolean {
+  const columns = getSqlite().pragma(`table_info(${table})`) as readonly { readonly name: string }[];
+  return columns.some(item => item.name === column);
+}
+
+/** Миграция с `ALTER TABLE`: в SQLite нет `ADD COLUMN IF NOT EXISTS`, поэтому признак применения — колонка. */
+function runSqlMigrationUnlessColumn(filename: string, table: string, column: string): void {
+  const sqlite = getSqlite();
+  const sql = readMigration(filename);
+  sqlite.transaction(() => {
+    if (!hasColumn(table, column)) {
+      sqlite.exec(sql);
+    }
+  })();
 }
 
 export async function migrate(): Promise<void> {
@@ -20,6 +39,7 @@ export async function migrate(): Promise<void> {
   runSqlMigration('0004_planned_workouts.sql');
   runSqlMigration('0005_workout_sessions.sql');
   runSqlMigration('0006_client_split_tags.sql');
+  runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
   await seedExercises();
 }
 

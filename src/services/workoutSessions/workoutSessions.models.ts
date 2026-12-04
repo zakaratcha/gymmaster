@@ -2,9 +2,41 @@ import type { PlannedWorkout } from '../plans/plans.models.ts';
 
 export type WorkoutSessionStatus = 'in_progress' | 'completed';
 
-export type WorkoutSessionSet = {
+/** `pending` — не отмечен, `done` — выполнен, `skipped` — пропущен. */
+export type WorkoutSessionSetStatus = 'pending' | 'done' | 'skipped';
+
+export const WORKOUT_SESSION_SET_STATUSES: readonly WorkoutSessionSetStatus[] = ['pending', 'done', 'skipped'];
+
+/** Цель плана: снимок подхода плана на момент старта тренировки. */
+export type WorkoutSessionSetTarget = {
   readonly reps: number;
   readonly weightKg: number;
+};
+
+export type WorkoutSessionSet = {
+  readonly id: string;
+  readonly reps: number;
+  readonly weightKg: number;
+  readonly status: WorkoutSessionSetStatus;
+  readonly target: WorkoutSessionSetTarget | null;
+};
+
+/** Состояние подхода для правил отметки во вкладке и в сводке завершения. */
+export type WorkoutSetMark = {
+  readonly status: WorkoutSessionSetStatus;
+  readonly target: WorkoutSessionSetTarget | null;
+};
+
+export type WorkoutSetMarkExercise = {
+  readonly sets: readonly Pick<WorkoutSetMark, 'status'>[];
+};
+
+/** Подход в сохранении факта: без `id` — новый подход без цели, без `status` — выполненный. */
+export type WorkoutSessionSetInput = {
+  readonly id?: string;
+  readonly reps: number;
+  readonly weightKg: number;
+  readonly status?: WorkoutSessionSetStatus;
 };
 
 export type WorkoutSessionExercise = {
@@ -27,7 +59,7 @@ export type WorkoutSession = {
 
 export type WorkoutSessionExerciseInput = {
   readonly exerciseId: string;
-  readonly sets: readonly WorkoutSessionSet[];
+  readonly sets: readonly WorkoutSessionSetInput[];
 };
 
 export type CreateWorkoutSessionRequest = {

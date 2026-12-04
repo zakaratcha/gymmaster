@@ -305,3 +305,49 @@ Then('в истории упражнения одна запись с подхо
   expect(history.entries[0]?.sessionId).toBe(fixture?.sessionId);
   expect(history.entries[0]?.sets).toEqual(fixture?.sets);
 });
+
+When(
+  'я запрашиваю историю упражнений {string} и {string} через API',
+  async function (this: ApiWorld, firstName: string, secondName: string) {
+    const clientId = requireClientId.call(this);
+    const histories = new Map<string, ExerciseHistoryResponse>();
+    for (const name of [firstName, secondName]) {
+      histories.set(name, await getExerciseHistory(clientId, requireExercise.call(this, name).id));
+    }
+
+    this.exerciseHistories = histories;
+  }
+);
+
+function requireNamedHistory(this: ApiWorld, exerciseName: string): ExerciseHistoryResponse {
+  const history = this.exerciseHistories?.get(exerciseName);
+  if (history === undefined) {
+    throw new Error(`История упражнения «${exerciseName}» не загружена`);
+  }
+
+  return history;
+}
+
+function requireCurrentSessionId(this: ApiWorld): string {
+  if (this.workoutSession === undefined) {
+    throw new Error('Нет тренировки для проверки истории');
+  }
+
+  return this.workoutSession.id;
+}
+
+Then(
+  'история упражнения {string} содержит эту тренировку только с подходами {string}',
+  function (this: ApiWorld, exerciseName: string, setsText: string) {
+    const entries = requireNamedHistory
+      .call(this, exerciseName)
+      .entries.filter(entry => entry.sessionId === requireCurrentSessionId.call(this));
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.sets).toEqual(parseSets(setsText));
+  }
+);
+
+Then('история упражнения {string} не содержит эту тренировку', function (this: ApiWorld, exerciseName: string) {
+  const sessionId = requireCurrentSessionId.call(this);
+  expect(requireNamedHistory.call(this, exerciseName).entries.map(entry => entry.sessionId)).not.toContain(sessionId);
+});

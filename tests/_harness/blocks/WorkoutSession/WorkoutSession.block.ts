@@ -8,6 +8,25 @@ const SESSION_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+$/;
 const PHRASE_PREFIX = 'Это как ';
 const DAY_ITEM_PREFIX = /^\d+\.\s*/;
 
+export type SetMarkAction = 'Отметить выполненным' | 'Пропустить подход' | 'Снять отметку';
+
+type SessionSetBody = {
+  readonly id: string;
+  readonly reps: number;
+  readonly weightKg: number;
+  readonly status: string;
+};
+
+type SessionBody = {
+  readonly workoutSession: {
+    readonly exercises: readonly {
+      readonly exerciseId: string;
+      readonly exerciseName: string;
+      readonly sets: readonly SessionSetBody[];
+    }[];
+  };
+};
+
 export class WorkoutSessionBlock extends Block {
   readonly selectors = {
     root: '.WorkoutSession',
@@ -33,6 +52,9 @@ export class WorkoutSessionBlock extends Block {
     empty: '.WorkoutSession-Empty',
     scrollContainer: '.AppLayout-Content',
     setRow: '.WorkoutSession-SetRow',
+    setTarget: '.WorkoutSession-SetTarget',
+    setState: '.WorkoutSession-SetState',
+    notice: '.WorkoutSession-Notice',
     setValue: '.WorkoutSession-SetValue',
     save: '.WorkoutSession-Save',
     complete: '.WorkoutSession-Complete',
@@ -762,5 +784,112 @@ export class WorkoutSessionBlock extends Block {
     await this.expectPreviousTransition(splitTag);
     await this.findBySelector('previous').getByRole('link', { name: 'Подробнее', exact: true }).click();
     await expect(this.page).toHaveURL(/\/workouts\/[^/]+\/[^/]+\/previous$/);
+  }
+
+  /** Делает упражнение с этим названием текущим и возвращает строку его подхода. */
+  private async focusSetRow(exerciseName: string, setPosition: number): Promise<Locator> {
+    await this.focusExercise(await this.dayItemPosition(exerciseName));
+    const row = this.currentExercise.locator(this.getSelector('setRow')).nth(setPosition);
+    await expect(row).toBeVisible();
+    return row;
+  }
+
+  async markSet(exerciseName: string, setPosition: number, action: SetMarkAction): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await row.getByRole('button', { name: action, exact: true }).click();
+  }
+
+  async skipCurrentExercise(): Promise<void> {
+    await this.currentExercise.getByRole('button', { name: 'Пропустить упражнение', exact: true }).click();
+  }
+
+  async expectNoSkipExercise(): Promise<void> {
+    await expect(this.currentExercise).toBeVisible();
+    await expect(this.currentExercise.getByRole('button', { name: 'Пропустить упражнение' })).toHaveCount(0);
+  }
+
+  async expectSetTarget(exerciseName: string, setPosition: number, target: string): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect(row.locator(this.getSelector('setTarget'))).toHaveText(target);
+  }
+
+  async expectSetState(exerciseName: string, setPosition: number, state: string): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect(row.locator(this.getSelector('setState'))).toHaveText(state);
+  }
+
+  async expectSetWithoutPlan(exerciseName: string, setPosition: number): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect(row.locator(this.getSelector('setTarget'))).toHaveCount(0);
+    await expect(row.locator(this.getSelector('setState'))).toHaveCount(0);
+  }
+
+  async expectSetAction(exerciseName: string, setPosition: number, action: SetMarkAction): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect(row.getByRole('button', { name: action, exact: true })).toBeVisible();
+  }
+
+  async expectNoSetAction(exerciseName: string, setPosition: number, action: SetMarkAction): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect(row.getByRole('button', { name: action, exact: true })).toHaveCount(0);
+  }
+
+  async expectNotice(text: string): Promise<void> {
+    await expect(this.form.getByRole('status').filter({ hasText: text })).toHaveText(text);
+  }
+
+  // Без ожидания: сообщение само скрывается через 4 с, и повторяющаяся проверка дождалась бы его скрытия.
+  async expectNoNotice(text: string): Promise<void> {
+    await expect(this.form).toBeVisible();
+    expect(await this.form.getByRole('status').filter({ hasText: text }).count()).toBe(0);
+  }
+
+  async expectNoOverlay(): Promise<void> {
+    await expect(this.page.getByRole('dialog')).toHaveCount(0);
+  }
+
+  async expectCompleteDialogText(text: string): Promise<void> {
+    const dialog = this.findBySelector('completeDialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(text, { exact: true })).toBeVisible();
+  }
+
+  async expectNoCompleteDialogText(text: string): Promise<void> {
+    const dialog = this.findBySelector('completeDialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(text)).toHaveCount(0);
+  }
+
+  // Запрос идёт с cookie браузера: отдельный вход через API отозвал бы его сессию.
+  // Остальные подходы сохраняются с прежними `id`, поэтому удалён ровно этот подход.
+  async removeSetElsewhere(exerciseName: string, setPosition: number): Promise<void> {
+    const url = new URL(this.page.url());
+    const match = /^\/workouts\/(?<clientId>[^/]+)\/(?<sessionId>[^/]+)$/.exec(url.pathname);
+    const clientId = match?.groups?.clientId;
+    const sessionId = match?.groups?.sessionId;
+    if (clientId === undefined || sessionId === undefined) {
+      throw new Error('Страница не является экраном тренировки');
+    }
+
+    const sessionUrl = `${url.origin}/api/clients/${clientId}/workout-sessions/${sessionId}`;
+    const read = await this.page.request.get(sessionUrl);
+    expect(read.status()).toBe(200);
+    const { workoutSession } = (await read.json()) as SessionBody;
+    const exercise = workoutSession.exercises.find(item => item.exerciseName === exerciseName);
+    if (exercise?.sets[setPosition] === undefined) {
+      throw new Error(`Нет подхода ${setPosition + 1} упражнения "${exerciseName}"`);
+    }
+
+    const response = await this.page.request.patch(sessionUrl, {
+      data: {
+        exercises: workoutSession.exercises.map(item => ({
+          exerciseId: item.exerciseId,
+          sets: item.sets
+            .filter((_, position) => item !== exercise || position !== setPosition)
+            .map(({ id, reps, weightKg, status }) => ({ id, reps, weightKg, status }))
+        }))
+      }
+    });
+    expect(response.status()).toBe(200);
   }
 }

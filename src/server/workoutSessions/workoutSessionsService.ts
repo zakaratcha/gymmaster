@@ -12,7 +12,9 @@ import type {
   WorkoutSessionLatestCompletedResponse,
   WorkoutSessionPreviousResponse,
   WorkoutSessionResponse,
-  WorkoutSessionSet
+  WorkoutSessionSet,
+  WorkoutSessionSetStatus,
+  WorkoutSessionSetTarget
 } from '../../services/workoutSessions/workoutSessions.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
@@ -26,6 +28,27 @@ import {
 } from './workoutSessionsMapper.ts';
 
 export class WorkoutSessionInputError extends Error {}
+
+const INVALID_SET = 'Некорректный подход';
+const UNPLANNED_SET_STATUS = 'Отметить или пропустить можно только запланированный подход';
+
+/** Подход тренировки до сохранения факта: его цель и упражнение справочника. */
+type StoredSet = {
+  readonly exerciseId: string;
+  readonly target: WorkoutSessionSetTarget | null;
+};
+
+type ResolvedSet = {
+  readonly id: string;
+  readonly reps: number;
+  readonly weightKg: number;
+  readonly status: WorkoutSessionSetStatus;
+  readonly target: WorkoutSessionSetTarget | null;
+};
+
+function toSetTarget(targetReps: number | null, targetWeightKg: number | null): WorkoutSessionSetTarget | null {
+  return targetReps === null || targetWeightKg === null ? null : { reps: targetReps, weightKg: targetWeightKg };
+}
 
 export class WorkoutSessionAlreadyInProgressError extends Error {
   constructor() {
@@ -49,7 +72,13 @@ function toPublicWorkoutSession(
   const setsByExercise = new Map<string, WorkoutSessionSet[]>();
   for (const setRow of sessionSetRows) {
     const sets = setsByExercise.get(setRow.sessionExerciseId) ?? [];
-    sets.push({ reps: setRow.reps, weightKg: setRow.weightKg });
+    sets.push({
+      id: setRow.id,
+      reps: setRow.reps,
+      weightKg: setRow.weightKg,
+      status: setRow.status,
+      target: toSetTarget(setRow.targetReps, setRow.targetWeightKg)
+    });
     setsByExercise.set(setRow.sessionExerciseId, sets);
   }
 
@@ -467,6 +496,9 @@ export async function createWorkoutSession(
               position: setPosition,
               reps: set.reps,
               weightKg: set.weightKg,
+              status: 'pending',
+              targetReps: set.reps,
+              targetWeightKg: set.weightKg,
               createdAt: now,
               updatedAt: now
             })
@@ -488,6 +520,57 @@ export async function createWorkoutSession(
   }
 
   return { workoutSession: await loadWorkoutSession(auth, row) };
+}
+
+function readStoredSets(auth: AuthContext, sessionId: string): ReadonlyMap<string, StoredSet> {
+  const rows = getDb()
+    .select({
+      id: sessionSets.id,
+      exerciseId: sessionExercises.exerciseId,
+      targetReps: sessionSets.targetReps,
+      targetWeightKg: sessionSets.targetWeightKg
+    })
+    .from(sessionSets)
+    .innerJoin(
+      sessionExercises,
+      and(eq(sessionExercises.id, sessionSets.sessionExerciseId), eq(sessionExercises.trainerId, auth.trainerId))
+    )
+    .where(and(eq(sessionSets.trainerId, auth.trainerId), eq(sessionExercises.workoutSessionId, sessionId)))
+    .all();
+
+  return new Map(
+    rows.map(row => [row.id, { exerciseId: row.exerciseId, target: toSetTarget(row.targetReps, row.targetWeightKg) }])
+  );
+}
+
+/** Цель подхода — по `id` из сохранённых подходов тренировки; `id` чужой, повторный или другого упражнения отклоняется. */
+function resolveSets(
+  input: ValidatedUpdateWorkoutSessionInput,
+  storedSets: ReadonlyMap<string, StoredSet>
+): ResolvedSet[][] {
+  const usedIds = new Set<string>();
+
+  return input.exercises.map(exercise =>
+    exercise.sets.map(set => {
+      let target: WorkoutSessionSetTarget | null = null;
+      if (set.id !== undefined) {
+        const stored = storedSets.get(set.id);
+        if (stored === undefined || usedIds.has(set.id) || stored.exerciseId !== exercise.exerciseId) {
+          throw new WorkoutSessionInputError(INVALID_SET);
+        }
+
+        usedIds.add(set.id);
+        target = stored.target;
+      }
+
+      const status = set.status ?? 'done';
+      if (status !== 'done' && target === null) {
+        throw new WorkoutSessionInputError(UNPLANNED_SET_STATUS);
+      }
+
+      return { id: set.id ?? randomUUID(), reps: set.reps, weightKg: set.weightKg, status, target };
+    })
+  );
 }
 
 export async function updateWorkoutSession(
@@ -529,6 +612,8 @@ export async function updateWorkoutSession(
       throw new WorkoutSessionCompletedError();
     }
 
+    const resolvedSets = resolveSets(input, readStoredSets(auth, sessionId));
+
     db.delete(sessionExercises)
       .where(and(eq(sessionExercises.trainerId, auth.trainerId), eq(sessionExercises.workoutSessionId, sessionId)))
       .run();
@@ -547,15 +632,18 @@ export async function updateWorkoutSession(
         })
         .run();
 
-      exercise.sets.forEach((set, setPosition) => {
+      (resolvedSets[exercisePosition] ?? []).forEach((set, setPosition) => {
         db.insert(sessionSets)
           .values({
-            id: randomUUID(),
+            id: set.id,
             trainerId: auth.trainerId,
             sessionExerciseId,
             position: setPosition,
             reps: set.reps,
             weightKg: set.weightKg,
+            status: set.status,
+            targetReps: set.target?.reps ?? null,
+            targetWeightKg: set.target?.weightKg ?? null,
             createdAt: now,
             updatedAt: now
           })
@@ -594,19 +682,40 @@ export async function completeWorkoutSession(
   }
 
   if (existingRow.status === 'in_progress') {
+    const db = getDb();
     const now = new Date().toISOString();
-    getDb()
-      .update(workoutSessions)
-      .set({ status: 'completed', completedAt: now, updatedAt: now })
-      .where(
-        and(
-          eq(workoutSessions.id, sessionId),
-          eq(workoutSessions.clientId, clientId),
-          eq(workoutSessions.trainerId, auth.trainerId),
-          eq(workoutSessions.status, 'in_progress')
+    getSqlite().transaction(() => {
+      const result = db
+        .update(workoutSessions)
+        .set({ status: 'completed', completedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(workoutSessions.id, sessionId),
+            eq(workoutSessions.clientId, clientId),
+            eq(workoutSessions.trainerId, auth.trainerId),
+            eq(workoutSessions.status, 'in_progress')
+          )
         )
-      )
-      .run();
+        .run();
+      // Факт завершённой тренировки — только выполненные подходы. Повторное завершение ничего не удаляет.
+      if (result.changes === 0) {
+        return;
+      }
+
+      const sessionExerciseIds = db
+        .select({ id: sessionExercises.id })
+        .from(sessionExercises)
+        .where(and(eq(sessionExercises.trainerId, auth.trainerId), eq(sessionExercises.workoutSessionId, sessionId)));
+      db.delete(sessionSets)
+        .where(
+          and(
+            eq(sessionSets.trainerId, auth.trainerId),
+            inArray(sessionSets.sessionExerciseId, sessionExerciseIds),
+            ne(sessionSets.status, 'done')
+          )
+        )
+        .run();
+    })();
   }
 
   const completedRow = await getWorkoutSessionRow(auth, clientId, sessionId);
