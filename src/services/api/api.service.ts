@@ -121,7 +121,8 @@ class Api {
         headers,
         body,
         credentials: 'include',
-        signal: config.signal
+        signal: config.signal,
+        keepalive: config.keepalive
       });
 
       if (config.collectCookies !== undefined) {

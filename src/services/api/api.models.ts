@@ -10,6 +10,8 @@ export interface RequestConfig {
   params?: Record<string, string | number | undefined>;
   headers?: Record<string, string>;
   signal?: AbortSignal;
+  /** Запрос переживает закрытие страницы (`fetch` с `keepalive`). */
+  keepalive?: boolean;
   /** Куки только для этого запроса (harness в Node). */
   cookies?: ReadonlyMap<string, string>;
   /** Сохранить Set-Cookie из ответа (harness в Node). */

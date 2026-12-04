@@ -1,4 +1,5 @@
-import { ApiError } from '../api/api.models';
+import { ApiError, type RequestConfig } from '../api/api.models';
+import type { WorkoutFactBackup } from './workoutFact.models';
 import { workoutSessionsClient } from './workoutSessions.client';
 import type {
   ActiveWorkoutSession,
@@ -8,9 +9,10 @@ import type {
   WorkoutFocus,
   WorkoutSession
 } from './workoutSessions.models';
-import { isWorkoutFocus } from './workoutSessions.typeguards';
+import { isWorkoutFactBackup, isWorkoutFocus } from './workoutSessions.typeguards';
 
 const WORKOUT_FOCUS_STORAGE_KEY_PREFIX = 'gymmaster:workoutFocus:';
+const WORKOUT_FACT_STORAGE_KEY_PREFIX = 'gymmaster:workoutFact:';
 
 function workoutFocusStorageKey(sessionId: string): string {
   return `${WORKOUT_FOCUS_STORAGE_KEY_PREFIX}${sessionId}`;
@@ -38,6 +40,41 @@ export function saveWorkoutFocus(sessionId: string, focus: WorkoutFocus): void {
     );
   } catch {
     // Хранилище недоступно: текущим после перезагрузки станет первое упражнение.
+  }
+}
+
+function workoutFactStorageKey(sessionId: string): string {
+  return `${WORKOUT_FACT_STORAGE_KEY_PREFIX}${sessionId}`;
+}
+
+/** Копия несохранённого факта тренировки в этой вкладке браузера. */
+export function readWorkoutFactBackup(sessionId: string): WorkoutFactBackup | null {
+  try {
+    const raw = sessionStorage.getItem(workoutFactStorageKey(sessionId));
+    if (raw === null) {
+      return null;
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    return isWorkoutFactBackup(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveWorkoutFactBackup(sessionId: string, backup: WorkoutFactBackup): void {
+  try {
+    sessionStorage.setItem(workoutFactStorageKey(sessionId), JSON.stringify({ drafts: backup.drafts }));
+  } catch {
+    // Хранилище недоступно: несохранённое переживёт уход с вкладки, но не перезагрузку.
+  }
+}
+
+export function clearWorkoutFactBackup(sessionId: string): void {
+  try {
+    sessionStorage.removeItem(workoutFactStorageKey(sessionId));
+  } catch {
+    // Хранилище недоступно: копии нет.
   }
 }
 
@@ -85,9 +122,10 @@ export async function getPreviousWorkoutSession(clientId: string, sessionId: str
 export async function updateWorkoutSession(
   clientId: string,
   sessionId: string,
-  payload: UpdateWorkoutSessionRequest
+  payload: UpdateWorkoutSessionRequest,
+  config?: RequestConfig
 ): Promise<WorkoutSession> {
-  const response = await workoutSessionsClient.update(clientId, sessionId, payload);
+  const response = await workoutSessionsClient.update(clientId, sessionId, payload, config);
   return response.workoutSession;
 }
 

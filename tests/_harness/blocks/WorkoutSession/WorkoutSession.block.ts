@@ -10,6 +10,38 @@ const DAY_ITEM_PREFIX = /^\d+\.\s*/;
 
 export type SetMarkAction = 'Отметить выполненным' | 'Пропустить подход' | 'Снять отметку';
 
+export type SaveStatusAction = 'Повторить' | 'Перезагрузить тренировку' | 'Закрыть вкладку' | 'Войти снова';
+
+export type SetInputField = 'reps' | 'weightKg';
+
+/** Перехват сохранений факта страницы: шаги создают блок заново, состояние живёт между шагами. */
+type SaveRouteControl = {
+  held?: Route;
+  holding: boolean;
+  aborted: number;
+  abortHandler?(route: Route): Promise<void>;
+};
+
+const saveRouteControls = new WeakMap<PlaywrightPage, SaveRouteControl>();
+
+function getSaveRouteControl(page: PlaywrightPage): SaveRouteControl {
+  const control = saveRouteControls.get(page) ?? { holding: false, aborted: 0 };
+  saveRouteControls.set(page, control);
+  return control;
+}
+
+function workoutSessionPath(page: PlaywrightPage): { readonly origin: string; readonly sessionPath: string } {
+  const url = new URL(page.url());
+  const match = /^\/workouts\/(?<clientId>[^/]+)\/(?<sessionId>[^/]+)$/.exec(url.pathname);
+  const clientId = match?.groups?.clientId;
+  const sessionId = match?.groups?.sessionId;
+  if (clientId === undefined || sessionId === undefined) {
+    throw new Error('Страница не является экраном тренировки');
+  }
+
+  return { origin: url.origin, sessionPath: `/api/clients/${clientId}/workout-sessions/${sessionId}` };
+}
+
 type SessionSetBody = {
   readonly id: string;
   readonly reps: number;
@@ -34,7 +66,7 @@ export class WorkoutSessionBlock extends Block {
     errorBlock: '.WorkoutSession-ErrorBlock',
     error: '.WorkoutSession-Error',
     status: '.WorkoutSession-Status',
-    success: '.WorkoutSession-Success',
+    saveStatus: '.WorkoutSession-SaveStatus',
     exerciseCard: '.WorkoutSession-ExerciseCard',
     exerciseTitle: '.WorkoutSession-ExerciseCard .WorkoutSession-ExerciseHeader strong',
     currentExercise: '.WorkoutSession-CurrentExercise',
@@ -56,7 +88,6 @@ export class WorkoutSessionBlock extends Block {
     setState: '.WorkoutSession-SetState',
     notice: '.WorkoutSession-Notice',
     setValue: '.WorkoutSession-SetValue',
-    save: '.WorkoutSession-Save',
     complete: '.WorkoutSession-Complete',
     completeDialog: '.WorkoutSession-CompleteDialog',
     cancel: '.WorkoutSession-Cancel',
@@ -443,33 +474,6 @@ export class WorkoutSessionBlock extends Block {
     });
   }
 
-  async saveFacts(status: number): Promise<void> {
-    const response = this.page.waitForResponse(response => {
-      const url = new URL(response.url());
-      return (
-        response.request().method() === 'PATCH' && /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+$/.test(url.pathname)
-      );
-    });
-
-    const [saved] = await Promise.all([response, this.findBySelector('save').click()]);
-    expect(saved.status()).toBe(status);
-  }
-
-  async saveFactsWithoutRequest(): Promise<void> {
-    await this.findBySelector('save').click();
-  }
-
-  async expectSaveSuccess(): Promise<void> {
-    await expect(this.findBySelector('success')).toBeVisible();
-    await expect(this.findBySelector('success')).toHaveText(/\S/);
-  }
-
-  async expectFormError(): Promise<void> {
-    await expect(this.findBySelector('error')).toBeVisible();
-    await expect(this.findBySelector('error')).toHaveText(/\S/);
-    await expect(this.findBySelector('save')).toBeEnabled();
-  }
-
   async expectSetInputs(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
     await this.focusExercise(exercisePosition);
     const inputs = this.currentExercise
@@ -772,10 +776,6 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.page).toHaveURL(/\/workouts\/[^/]+\/[^/]+$/);
   }
 
-  async expectSaveSuccessHidden(): Promise<void> {
-    await expect(this.findBySelector('success')).toHaveCount(0);
-  }
-
   async expectNoPreviousTransition(): Promise<void> {
     await expect(this.findBySelector('previous')).toHaveCount(0);
   }
@@ -890,6 +890,161 @@ export class WorkoutSessionBlock extends Block {
         }))
       }
     });
+    expect(response.status()).toBe(200);
+  }
+  private get saveStatusText(): Locator {
+    return this.findBySelector('saveStatus').getByRole('status');
+  }
+
+  private saveStatusAction(action: SaveStatusAction): Locator {
+    return this.findBySelector('saveStatus').getByRole('button', { name: action, exact: true });
+  }
+
+  async expectSaveStatus(text: string, timeout?: number): Promise<void> {
+    await expect(this.saveStatusText).toHaveText(text, timeout === undefined ? undefined : { timeout });
+  }
+
+  async expectSaveStatusAction(action: SaveStatusAction): Promise<void> {
+    await expect(this.saveStatusAction(action)).toBeVisible();
+  }
+
+  async clickSaveStatusAction(action: SaveStatusAction): Promise<void> {
+    await this.saveStatusAction(action).click();
+  }
+
+  async expectSaveStatusInViewport(): Promise<void> {
+    await expect(this.findBySelector('saveStatus')).toBeInViewport();
+  }
+
+  async expectNoSaveButton(): Promise<void> {
+    await expect(this.form).toBeVisible();
+    await expect(this.findBySelector('saveStatus')).toBeVisible();
+    await expect(this.page.getByRole('button', { name: 'Сохранить факт' })).toHaveCount(0);
+  }
+
+  /** Удерживает только первый следующий PATCH факта до явного выпуска, остальные пропускает. */
+  async holdNextSave(): Promise<void> {
+    const control = getSaveRouteControl(this.page);
+    control.holding = true;
+    await this.page.route(SESSION_PATH, async route => {
+      if (route.request().method() !== 'PATCH' || !control.holding) {
+        await route.fallback();
+        return;
+      }
+
+      control.holding = false;
+      control.held = route;
+    });
+  }
+
+  async releaseHeldSave(): Promise<void> {
+    const control = getSaveRouteControl(this.page);
+    await expect.poll(() => control.held !== undefined, { message: 'PATCH факта не удержан' }).toBe(true);
+    const held = control.held;
+    control.held = undefined;
+    await held?.continue();
+  }
+
+  /** Каждый PATCH факта обрывается, как при потере связи. */
+  async abortSaves(): Promise<void> {
+    const control = getSaveRouteControl(this.page);
+    control.aborted = 0;
+    const handler = async (route: Route): Promise<void> => {
+      if (route.request().method() !== 'PATCH') {
+        await route.fallback();
+        return;
+      }
+
+      control.aborted += 1;
+      await route.abort('internetdisconnected');
+    };
+    control.abortHandler = handler;
+    await this.page.route(SESSION_PATH, handler);
+  }
+
+  async waitForAbortedSaves(count: number): Promise<void> {
+    const control = getSaveRouteControl(this.page);
+    await expect
+      .poll(() => control.aborted, { message: `Ожидались прерванные сохранения: ${count}`, timeout: 10_000 })
+      .toBeGreaterThanOrEqual(count);
+  }
+
+  async restoreSaves(): Promise<void> {
+    const control = getSaveRouteControl(this.page);
+    if (control.abortHandler !== undefined) {
+      await this.page.unroute(SESSION_PATH, control.abortHandler);
+      control.abortHandler = undefined;
+    }
+  }
+
+  private setInput(setPosition: number, field: SetInputField): Locator {
+    return this.currentExercise
+      .locator(this.getSelector('setRow'))
+      .nth(setPosition)
+      .locator('input[type="number"]')
+      .nth(field === 'reps' ? 0 : 1);
+  }
+
+  /** Ввод с клавиатуры: фокус остаётся в поле. */
+  async typeSetValue(exerciseName: string, setPosition: number, field: SetInputField, value: string): Promise<void> {
+    await this.focusSetRow(exerciseName, setPosition);
+    await this.setInput(setPosition, field).fill(value);
+  }
+
+  async leaveSetField(setPosition: number, field: SetInputField): Promise<void> {
+    await this.setInput(setPosition, field).blur();
+  }
+
+  async expectSetValue(exerciseName: string, setPosition: number, field: SetInputField, value: string): Promise<void> {
+    await this.focusSetRow(exerciseName, setPosition);
+    await expect(this.setInput(setPosition, field)).toHaveValue(value);
+  }
+
+  async expectSetCount(exerciseName: string, count: number): Promise<void> {
+    // После «Перезагрузить тренировку» форма появляется не сразу.
+    await expect.poll(async () => await this.dayItemNames()).toContain(exerciseName);
+    await this.focusExercise(await this.dayItemPosition(exerciseName));
+    await expect(this.currentExercise.locator(this.getSelector('setRow'))).toHaveCount(count);
+  }
+
+  async expectSetFieldInvalid(setPosition: number, field: SetInputField): Promise<void> {
+    await expect(this.setInput(setPosition, field)).toHaveAttribute('aria-invalid', 'true');
+  }
+
+  async expectSetFieldsValid(setPosition: number): Promise<void> {
+    await expect(this.currentExercise.locator(this.getSelector('setRow')).nth(setPosition)).toBeVisible();
+    await expect(this.setInput(setPosition, 'reps')).not.toHaveAttribute('aria-invalid');
+    await expect(this.setInput(setPosition, 'weightKg')).not.toHaveAttribute('aria-invalid');
+  }
+
+  async expectSetFieldFocused(setPosition: number, field: SetInputField): Promise<void> {
+    await expect(this.setInput(setPosition, field)).toBeFocused();
+  }
+
+  /** Значение на сервере появляется не сразу: страница перезагружается, пока поле не покажет его. */
+  async expectSetValueAfterReloads(
+    exerciseName: string,
+    setPosition: number,
+    field: SetInputField,
+    value: string,
+    timeout: number
+  ): Promise<void> {
+    await expect
+      .poll(
+        async () => {
+          await this.reload();
+          await this.focusSetRow(exerciseName, setPosition);
+          return await this.setInput(setPosition, field).inputValue();
+        },
+        { timeout, intervals: [250] }
+      )
+      .toBe(value);
+  }
+
+  // Запрос идёт с cookie браузера: отдельный вход через API отозвал бы его сессию.
+  async completeCurrentViaApi(): Promise<void> {
+    const { origin, sessionPath } = workoutSessionPath(this.page);
+    const response = await this.page.request.post(`${origin}${sessionPath}/complete`);
     expect(response.status()).toBe(200);
   }
 }

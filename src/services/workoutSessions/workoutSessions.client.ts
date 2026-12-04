@@ -1,5 +1,6 @@
 import { boundClass } from 'autobind-decorator';
 
+import type { RequestConfig } from '../api/api.models';
 import { api } from '../api/api.service';
 import { ApiClient } from '../api/ApiClient';
 import type {
@@ -80,9 +81,10 @@ class WorkoutSessionsClient extends ApiClient {
   async update(
     clientId: string,
     sessionId: string,
-    payload: UpdateWorkoutSessionRequest
+    payload: UpdateWorkoutSessionRequest,
+    config?: RequestConfig
   ): Promise<WorkoutSessionResponse> {
-    return await api.patch<WorkoutSessionResponse>(this.getWorkoutSessionUrl(clientId, sessionId), payload);
+    return await api.patch<WorkoutSessionResponse>(this.getWorkoutSessionUrl(clientId, sessionId), payload, config);
   }
 
   async complete(clientId: string, sessionId: string): Promise<WorkoutSessionResponse> {

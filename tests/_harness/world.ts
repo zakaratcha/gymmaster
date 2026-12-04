@@ -8,6 +8,10 @@ export class CustomWorld extends World {
   context!: BrowserContext;
   page!: Page;
   completedWorkoutSessions?: readonly WorkoutSession[];
+  /** Учётные данные последнего входа в браузере. */
+  credentials?: { readonly email: string; readonly password: string };
+  /** Адрес экрана тренировки закрытой страницы. */
+  workoutUrl?: string;
 
   constructor(options: IWorldOptions) {
     super(options);

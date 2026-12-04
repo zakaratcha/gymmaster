@@ -25,7 +25,10 @@ type WorkoutSessionSetRowProps = {
   | {
       readonly editable: true;
       readonly disabled: boolean;
+      // Поля с некорректным значением.
+      readonly invalidFields: readonly SetField[] | undefined;
       onAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
+      onBlur(): void;
       onChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
     }
   | { readonly editable?: false }
@@ -43,6 +46,8 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
             disabled={props.disabled}
             exercisePosition={exercisePosition}
             field='reps'
+            invalid={props.invalidFields?.includes('reps') === true}
+            onBlur={props.onBlur}
             onChange={props.onChange}
             setPosition={setPosition}
             value={set.reps}
@@ -52,6 +57,8 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
             disabled={props.disabled}
             exercisePosition={exercisePosition}
             field='weightKg'
+            invalid={props.invalidFields?.includes('weightKg') === true}
+            onBlur={props.onBlur}
             onChange={props.onChange}
             setPosition={setPosition}
             value={set.weightKg}

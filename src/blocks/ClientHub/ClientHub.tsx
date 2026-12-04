@@ -16,6 +16,7 @@ import {
   getActiveWorkoutSession,
   getLatestCompletedWorkoutSession
 } from '../../services/workoutSessions/workoutSessions.service';
+import { workoutFactStores } from '../../stores/workoutFact.store';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { ClientCreateForm } from '../ClientCreateForm/ClientCreateForm';
 import { SplitTagManager } from '../SplitTagManager/SplitTagManager';
@@ -749,6 +750,8 @@ export const ClientHub: FC<ClientHubProps> = observer(({ initialClient }) => {
     state.setConflictBusy(true);
     try {
       await cancelWorkoutSession(id, session.id);
+      // Несохранённые изменения отменённой тренировки больше не сохраняются.
+      workoutFactStores.dispose(session.id);
       state.replaceConflictWithStart();
       void workoutTabsStore.load();
     } catch (error) {

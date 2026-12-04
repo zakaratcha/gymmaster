@@ -4,7 +4,7 @@ import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { ApiError } from '../../services/api/api.models';
+import { loginAgain } from '../../services/auth/auth.service';
 import type { Client } from '../../services/clients/clients.models';
 import { getClientById } from '../../services/clients/clients.service';
 import type { Exercise } from '../../services/exercises/exercises.models';
@@ -14,16 +14,20 @@ import {
   type CompletionSummary
 } from '../../services/workoutSessions/completionSummary.models';
 import { buildCompletionSummary } from '../../services/workoutSessions/completionSummary.utils';
+import type { DraftsChangeMode, SaveStatusActionKind } from '../../services/workoutSessions/workoutFact.models';
+import {
+  getRejectedFactsMessage,
+  toDraftExercises,
+  validateDrafts
+} from '../../services/workoutSessions/workoutFact.utils';
 import {
   positionAfterMove,
   positionAfterRemove,
   resolveFocusPosition
 } from '../../services/workoutSessions/workoutFocus.utils';
 import type {
-  UpdateWorkoutSessionRequest,
   WorkoutFocus,
   WorkoutSession as WorkoutSessionModel,
-  WorkoutSessionSetInput,
   WorkoutSessionSetStatus
 } from '../../services/workoutSessions/workoutSessions.models';
 import {
@@ -31,12 +35,13 @@ import {
   completeWorkoutSession,
   getPreviousWorkoutSession,
   getWorkoutSession,
+  readWorkoutFactBackup,
   readWorkoutFocus,
-  saveWorkoutFocus,
-  updateWorkoutSession
+  saveWorkoutFocus
 } from '../../services/workoutSessions/workoutSessions.service';
 import { isExercisePlanClosed, skipPendingSets } from '../../services/workoutSessions/workoutSets.utils';
 import { TransientNoticeStore } from '../../stores/transientNotice.store';
+import { type WorkoutFactStore, workoutFactStores } from '../../stores/workoutFact.store';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
@@ -73,16 +78,18 @@ type WorkoutSessionState = {
   session?: WorkoutSessionModel;
   previousSession: WorkoutSessionModel | null;
   exercises: readonly Exercise[];
-  drafts: DraftExercise[];
+  // Стор факта тренировки в процессе; у завершённой тренировки его нет.
+  fact?: WorkoutFactStore;
+  // Упражнения и подходы: из стора факта, у завершённой тренировки — с сервера.
+  readonly drafts: DraftExercise[];
   // Индекс текущего упражнения в drafts, -1 у пустой тренировки.
   currentPosition: number;
   pickerOpen: boolean;
   historyExerciseId?: string;
   loading: boolean;
   error?: string;
+  // Ошибка проверки при завершении.
   formError?: string;
-  saveSuccess: boolean;
-  saving: boolean;
   completing: boolean;
   completionSummary?: CompletionSummary;
   completionError?: string;
@@ -94,8 +101,7 @@ type WorkoutSessionState = {
   cancelling: boolean;
   cancelError?: string;
   setClient(value: Client): void;
-  // focus не передан — позиция остаётся на текущем упражнении (после сохранения).
-  setSession(value: WorkoutSessionModel, focus?: WorkoutFocus | null): void;
+  setSession(value: WorkoutSessionModel, fact: WorkoutFactStore | undefined, focus: WorkoutFocus | null): void;
   setPreviousSession(value: WorkoutSessionModel | null): void;
   setExercises(value: readonly Exercise[]): void;
   setCurrentPosition(value: number): void;
@@ -104,8 +110,6 @@ type WorkoutSessionState = {
   setLoading(value: boolean): void;
   setError(value: string | undefined): void;
   setFormError(value: string | undefined): void;
-  setSaveSuccess(value: boolean): void;
-  setSaving(value: boolean): void;
   setCompleting(value: boolean): void;
   setCompletionSummary(value: CompletionSummary | undefined): void;
   setCompletionError(value: string | undefined): void;
@@ -113,6 +117,7 @@ type WorkoutSessionState = {
   setCancelDialogOpen(value: boolean): void;
   setCancelling(value: boolean): void;
   setCancelError(value: string | undefined): void;
+  changeDrafts(next: DraftExercise[], mode: DraftsChangeMode): void;
   addExercise(exerciseId: string, exerciseName: string): void;
   removeExercise(position: number): void;
   moveExercise(from: number, to: number): void;
@@ -125,21 +130,6 @@ type WorkoutSessionState = {
   advanceIfPlanClosed(exercisePosition: number): void;
 };
 
-type FactsPayloadSet = WorkoutSessionSetInput & {
-  readonly status: WorkoutSessionSetStatus;
-};
-
-type FactsPayload = {
-  readonly exercises: readonly {
-    readonly exerciseId: string;
-    readonly sets: readonly FactsPayloadSet[];
-  }[];
-};
-
-type ValidationResult =
-  | { readonly ok: true; readonly payload: FactsPayload }
-  | { readonly ok: false; readonly error: string; readonly exercisePosition: number };
-
 async function readPreviousWorkoutSession(clientId: string, sessionId: string): Promise<WorkoutSessionModel | null> {
   try {
     return await getPreviousWorkoutSession(clientId, sessionId);
@@ -148,18 +138,30 @@ async function readPreviousWorkoutSession(clientId: string, sessionId: string): 
   }
 }
 
-function toDraftExercises(session: WorkoutSessionModel): DraftExercise[] {
-  return session.exercises.map(exercise => ({
-    exerciseId: exercise.exerciseId,
-    exerciseName: exercise.exerciseName,
-    sets: exercise.sets.map(set => ({
-      id: set.id,
-      reps: `${set.reps}`,
-      weightKg: `${set.weightKg}`,
-      status: set.status,
-      target: set.target
-    }))
-  }));
+// Стор выбирается после загрузки тренировки: завершённую не подменяют ни стор, ни копия.
+function selectWorkoutFact(
+  clientId: string,
+  sessionId: string,
+  session: WorkoutSessionModel
+): WorkoutFactStore | undefined {
+  if (session.status !== 'in_progress') {
+    workoutFactStores.dispose(sessionId);
+    return undefined;
+  }
+
+  const existing = workoutFactStores.get(sessionId);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const backup = readWorkoutFactBackup(sessionId);
+  if (backup === null) {
+    return workoutFactStores.create(clientId, sessionId, session);
+  }
+
+  const restored = workoutFactStores.create(clientId, sessionId, session, [...backup.drafts]);
+  restored.flush();
+  return restored;
 }
 
 // Отметка меняет только подход с целью плана.
@@ -167,53 +169,15 @@ function markDraftSet(sets: readonly DraftSet[], setPosition: number, status: Wo
   return sets.map((set, index) => (index === setPosition && set.target !== null ? { ...set, status } : set));
 }
 
+// Ключ строки нового подхода; без безопасного контекста randomUUID недоступен.
+function createSetKey(): string {
+  return typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `new-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
 function createDraftSet(): DraftSet {
-  return { reps: '', weightKg: '', status: 'done', target: null };
-}
-
-// Повтор сохранения с устаревшими подходами снова упадёт: подсказываем перезагрузить тренировку.
-function getRejectedFactsMessage(error: unknown): string | undefined {
-  if (!(error instanceof ApiError) || error.status !== 400 || typeof error.body !== 'object' || error.body === null) {
-    return undefined;
-  }
-
-  const bodyError: unknown = Reflect.get(error.body, 'error');
-  return typeof bodyError === 'string' && bodyError.length > 0
-    ? `${bodyError}. Перезагрузите тренировку, чтобы получить актуальные подходы`
-    : undefined;
-}
-
-function buildPayload(drafts: readonly DraftExercise[]): ValidationResult {
-  const exercises: FactsPayload['exercises'][number][] = [];
-  for (const [exercisePosition, draft] of drafts.entries()) {
-    const sets: FactsPayloadSet[] = [];
-    for (const set of draft.sets) {
-      const repsValue = set.reps.trim();
-      const weightValue = set.weightKg.trim();
-      const reps = Number(repsValue);
-      const weightKg = Number(weightValue);
-
-      if (repsValue.length === 0 || !Number.isInteger(reps) || reps <= 0) {
-        return {
-          ok: false,
-          error: `Повторы для «${draft.exerciseName}» должны быть положительным целым числом`,
-          exercisePosition
-        };
-      }
-      if (weightValue.length === 0 || !Number.isFinite(weightKg) || weightKg < 0) {
-        return {
-          ok: false,
-          error: `Вес для «${draft.exerciseName}» должен быть неотрицательным числом`,
-          exercisePosition
-        };
-      }
-
-      sets.push({ ...(set.id === undefined ? {} : { id: set.id }), reps, weightKg, status: set.status });
-    }
-    exercises.push({ exerciseId: draft.exerciseId, sets });
-  }
-
-  return { ok: true, payload: { exercises } };
+  return { key: createSetKey(), reps: '', weightKg: '', status: 'done', target: null };
 }
 
 function isCompletionRequested(locationState: unknown): boolean {
@@ -229,15 +193,21 @@ export const WorkoutSession: FC = observer(() => {
   // Признак из окна «У клиента уже идёт тренировка»: открыть завершение после первой загрузки.
   const openCompletionRef = useRef(isCompletionRequested(location.state));
   const { clientId, sessionId } = useParams<{ clientId: string; sessionId: string }>();
+  // Номер загрузки: ответ загрузки прежней тренировки не подменяет текущую.
+  const loadGenerationRef = useRef(0);
   const state = useLocalObservable<WorkoutSessionState>(() => ({
     previousSession: null,
     exercises: [],
-    drafts: [],
+    get drafts(): DraftExercise[] {
+      if (this.fact !== undefined) {
+        return this.fact.drafts;
+      }
+
+      return this.session === undefined ? [] : toDraftExercises(this.session);
+    },
     currentPosition: -1,
     pickerOpen: false,
     loading: true,
-    saveSuccess: false,
-    saving: false,
     completing: false,
     cancelDialogOpen: false,
     cancelling: false,
@@ -245,13 +215,10 @@ export const WorkoutSession: FC = observer(() => {
     setClient(value) {
       this.client = value;
     },
-    setSession(value, focus) {
-      const currentExerciseId = this.drafts[this.currentPosition]?.exerciseId;
-      const currentFocus =
-        currentExerciseId === undefined ? null : { position: this.currentPosition, exerciseId: currentExerciseId };
+    setSession(value, fact, focus) {
       this.session = value;
-      this.drafts = toDraftExercises(value);
-      this.currentPosition = resolveFocusPosition(this.drafts, focus === undefined ? currentFocus : focus);
+      this.fact = fact;
+      this.currentPosition = resolveFocusPosition(this.drafts, focus);
     },
     setPreviousSession(value) {
       this.previousSession = value;
@@ -277,12 +244,6 @@ export const WorkoutSession: FC = observer(() => {
     setFormError(value) {
       this.formError = value;
     },
-    setSaveSuccess(value) {
-      this.saveSuccess = value;
-    },
-    setSaving(value) {
-      this.saving = value;
-    },
     setCompleting(value) {
       this.completing = value;
     },
@@ -304,26 +265,32 @@ export const WorkoutSession: FC = observer(() => {
     setCancelError(value) {
       this.cancelError = value;
     },
+    changeDrafts(next, mode) {
+      this.fact?.setDrafts(next, mode);
+      this.formError = undefined;
+    },
     addExercise(exerciseId, exerciseName) {
       const position = this.currentPosition + 1;
-      this.drafts = [
-        ...this.drafts.slice(0, position),
-        {
-          exerciseId,
-          exerciseName,
-          sets: [createDraftSet()]
-        },
-        ...this.drafts.slice(position)
-      ];
+      this.changeDrafts(
+        [
+          ...this.drafts.slice(0, position),
+          {
+            exerciseId,
+            exerciseName,
+            sets: [createDraftSet()]
+          },
+          ...this.drafts.slice(position)
+        ],
+        'immediate'
+      );
       this.currentPosition = position;
-      this.formError = undefined;
-      this.saveSuccess = false;
     },
     removeExercise(position) {
-      this.drafts = this.drafts.filter((_, index) => index !== position);
+      this.changeDrafts(
+        this.drafts.filter((_, index) => index !== position),
+        'immediate'
+      );
       this.currentPosition = positionAfterRemove(this.currentPosition, position, this.drafts.length);
-      this.formError = undefined;
-      this.saveSuccess = false;
     },
     moveExercise(from, to) {
       if (from === to || from < 0 || to < 0 || from >= this.drafts.length || to >= this.drafts.length) {
@@ -334,72 +301,75 @@ export const WorkoutSession: FC = observer(() => {
       const [moved] = next.splice(from, 1);
       if (moved !== undefined) {
         next.splice(to, 0, moved);
-        this.drafts = next;
+        this.changeDrafts(next, 'immediate');
         this.currentPosition = positionAfterMove(this.currentPosition, from, to);
-        this.formError = undefined;
-        this.saveSuccess = false;
       }
     },
     addSet(exercisePosition) {
-      this.drafts = this.drafts.map((draft, index) =>
-        index === exercisePosition ? { ...draft, sets: [...draft.sets, createDraftSet()] } : draft
+      this.changeDrafts(
+        this.drafts.map((draft, index) =>
+          index === exercisePosition ? { ...draft, sets: [...draft.sets, createDraftSet()] } : draft
+        ),
+        'immediate'
       );
-      this.formError = undefined;
-      this.saveSuccess = false;
     },
     removeSet(exercisePosition, setPosition) {
-      this.drafts = this.drafts.map((draft, index) => {
-        if (index !== exercisePosition) {
-          return draft;
-        }
-
-        const sets: DraftSet[] = [];
-        for (let currentSetPosition = 0; currentSetPosition < draft.sets.length; currentSetPosition += 1) {
-          const set = draft.sets[currentSetPosition];
-          if (set !== undefined && currentSetPosition !== setPosition) {
-            sets.push(set);
+      this.changeDrafts(
+        this.drafts.map((draft, index) => {
+          if (index !== exercisePosition) {
+            return draft;
           }
-        }
-        return { ...draft, sets };
-      });
-      this.formError = undefined;
-      this.saveSuccess = false;
+
+          const sets: DraftSet[] = [];
+          for (let currentSetPosition = 0; currentSetPosition < draft.sets.length; currentSetPosition += 1) {
+            const set = draft.sets[currentSetPosition];
+            if (set !== undefined && currentSetPosition !== setPosition) {
+              sets.push(set);
+            }
+          }
+          return { ...draft, sets };
+        }),
+        'immediate'
+      );
     },
     setSetValue(exercisePosition, setPosition, field, value) {
-      this.drafts = this.drafts.map((draft, index) => {
-        if (index !== exercisePosition) {
-          return draft;
-        }
-
-        const sets: DraftSet[] = [];
-        for (let currentSetPosition = 0; currentSetPosition < draft.sets.length; currentSetPosition += 1) {
-          const set = draft.sets[currentSetPosition];
-          if (set === undefined) {
-            continue;
+      this.changeDrafts(
+        this.drafts.map((draft, index) => {
+          if (index !== exercisePosition) {
+            return draft;
           }
-          sets.push(currentSetPosition === setPosition ? { ...set, [field]: value } : set);
-        }
-        return { ...draft, sets };
-      });
-      this.formError = undefined;
-      this.saveSuccess = false;
+
+          const sets: DraftSet[] = [];
+          for (let currentSetPosition = 0; currentSetPosition < draft.sets.length; currentSetPosition += 1) {
+            const set = draft.sets[currentSetPosition];
+            if (set === undefined) {
+              continue;
+            }
+            sets.push(currentSetPosition === setPosition ? { ...set, [field]: value } : set);
+          }
+          return { ...draft, sets };
+        }),
+        'typing'
+      );
     },
     markSet(exercisePosition, setPosition, status) {
-      this.drafts = this.drafts.map((draft, index) =>
-        index === exercisePosition ? { ...draft, sets: markDraftSet(draft.sets, setPosition, status) } : draft
+      this.changeDrafts(
+        this.drafts.map((draft, index) =>
+          index === exercisePosition ? { ...draft, sets: markDraftSet(draft.sets, setPosition, status) } : draft
+        ),
+        'immediate'
       );
-      this.formError = undefined;
-      this.saveSuccess = false;
       if (status !== 'pending') {
         this.advanceIfPlanClosed(exercisePosition);
       }
     },
     skipExercise(exercisePosition) {
-      this.drafts = this.drafts.map((draft, index) =>
-        index === exercisePosition ? { ...draft, sets: skipPendingSets(draft.sets) } : draft
+      this.changeDrafts(
+        this.drafts.map((draft, index) =>
+          index === exercisePosition ? { ...draft, sets: skipPendingSets(draft.sets) } : draft
+        ),
+        'immediate'
       );
-      this.formError = undefined;
-      this.saveSuccess = false;
       this.advanceIfPlanClosed(exercisePosition);
     },
     advanceIfPlanClosed(exercisePosition) {
@@ -427,7 +397,7 @@ export const WorkoutSession: FC = observer(() => {
 
   const openCompletionDialog = useCallback(
     (currentSession: WorkoutSessionModel) => {
-      const validation = buildPayload(state.drafts);
+      const validation = validateDrafts(state.drafts);
       if (!validation.ok) {
         state.setCurrentPosition(validation.exercisePosition);
         state.setFormError(validation.error);
@@ -457,10 +427,11 @@ export const WorkoutSession: FC = observer(() => {
       return;
     }
 
+    loadGenerationRef.current += 1;
+    const generation = loadGenerationRef.current;
     state.setLoading(true);
     state.setError(undefined);
     state.setFormError(undefined);
-    state.setSaveSuccess(false);
     // Блок не пересоздаётся при смене тренировки: сообщение об автопереходе прежней тренировки снимается.
     state.notice.hide();
     try {
@@ -470,7 +441,11 @@ export const WorkoutSession: FC = observer(() => {
         getClientById(clientId),
         readPreviousWorkoutSession(clientId, sessionId)
       ]);
-      state.setSession(session, readWorkoutFocus(sessionId));
+      if (generation !== loadGenerationRef.current) {
+        return;
+      }
+
+      state.setSession(session, selectWorkoutFact(clientId, sessionId, session), readWorkoutFocus(sessionId));
       // Без await после setSession: форма и окно завершения должны появиться в одном рендере.
       if (openCompletionRef.current && session.status === 'in_progress') {
         openCompletionRef.current = false;
@@ -481,10 +456,14 @@ export const WorkoutSession: FC = observer(() => {
       state.setExercises(exercises);
       state.setClient(client);
     } catch {
-      state.setPreviousSession(null);
-      state.setError('Не удалось загрузить тренировку');
+      if (generation === loadGenerationRef.current) {
+        state.setPreviousSession(null);
+        state.setError('Не удалось загрузить тренировку');
+      }
     } finally {
-      state.setLoading(false);
+      if (generation === loadGenerationRef.current) {
+        state.setLoading(false);
+      }
     }
   }, [clientId, navigate, openCompletionDialog, pathname, sessionId, state]);
 
@@ -632,60 +611,42 @@ export const WorkoutSession: FC = observer(() => {
     [state]
   );
 
-  const persistFacts = useCallback(
-    async (payload: UpdateWorkoutSessionRequest): Promise<void> => {
-      if (clientId === undefined || sessionId === undefined) {
-        throw new Error('Тренировка не найдена');
-      }
+  const handleSetBlur = useCallback(() => {
+    state.fact?.flush();
+  }, [state]);
 
-      const updated = await updateWorkoutSession(clientId, sessionId, payload);
-      state.setSession(updated);
+  // Enter в поле подхода: несохранённое уходит сразу.
+  const handleSubmit = useCallback(
+    (event: SyntheticEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      state.fact?.flush();
     },
-    [clientId, sessionId, state]
+    [state]
   );
 
-  const saveFacts = useCallback(async (): Promise<void> => {
-    if (clientId === undefined || sessionId === undefined || state.session?.status !== 'in_progress') {
-      return;
-    }
-
-    const validation = buildPayload(state.drafts);
-    if (!validation.ok) {
-      state.setCurrentPosition(validation.exercisePosition);
-      state.setFormError(validation.error);
-      return;
-    }
-
-    state.setFormError(undefined);
-    state.setSaveSuccess(false);
-    try {
-      await persistFacts(validation.payload);
-      state.setSaveSuccess(true);
-    } catch (error) {
-      state.setFormError(getRejectedFactsMessage(error) ?? 'Не удалось сохранить факт тренировки');
-    }
-  }, [clientId, persistFacts, sessionId, state]);
-
-  const handleSave = useCallback(
-    async (event: SyntheticEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (state.saving || state.completing || state.cancelling) {
-        return;
+  const handleSaveStatusAction = useCallback(
+    (action: SaveStatusActionKind) => {
+      if (action === 'retry') {
+        state.fact?.retry();
       }
-
-      state.setSaving(true);
-      try {
-        await saveFacts();
-      } finally {
-        state.setSaving(false);
+      if (action === 'reload' && sessionId !== undefined) {
+        workoutFactStores.dispose(sessionId);
+        void loadWorkout();
+      }
+      if (action === 'close') {
+        void navigate(workoutTabsStore.homePath);
+        void workoutTabsStore.load();
+      }
+      if (action === 'login') {
+        loginAgain();
       }
     },
-    [saveFacts, state]
+    [loadWorkout, navigate, sessionId, state]
   );
 
   const handleComplete = useCallback(() => {
     const currentSession = state.session;
-    if (state.saving || state.completing || state.cancelling || currentSession?.status !== 'in_progress') {
+    if (state.completing || state.cancelling || currentSession?.status !== 'in_progress') {
       return;
     }
 
@@ -700,8 +661,10 @@ export const WorkoutSession: FC = observer(() => {
     state.setCompletionSummary(undefined);
   }, [state]);
 
+  // Завершение дожидается идущего автосохранения и само сохраняет текущий факт перед complete.
   const handleConfirmComplete = useCallback(async () => {
-    if (clientId === undefined || sessionId === undefined || state.completing) {
+    const fact = state.fact;
+    if (clientId === undefined || sessionId === undefined || fact === undefined || state.completing) {
       return;
     }
 
@@ -709,7 +672,8 @@ export const WorkoutSession: FC = observer(() => {
     state.setCompletionError(undefined);
     state.setCompletionErrorDetail(undefined);
     try {
-      const validation = buildPayload(state.drafts);
+      await fact.stop();
+      const validation = validateDrafts(fact.drafts);
       if (!validation.ok) {
         state.setCurrentPosition(validation.exercisePosition);
         state.setFormError(validation.error);
@@ -717,23 +681,25 @@ export const WorkoutSession: FC = observer(() => {
       }
 
       try {
-        await persistFacts(validation.payload);
+        await fact.saveNow(validation);
       } catch (error) {
         state.setCompletionErrorDetail(getRejectedFactsMessage(error));
         throw error;
       }
       const homePath = workoutTabsStore.homePath;
       await completeWorkoutSession(clientId, sessionId);
+      workoutFactStores.dispose(sessionId);
       await navigate(homePath);
     } catch {
+      fact.resume();
       state.setCompletionError('Не удалось завершить тренировку');
     } finally {
       state.setCompleting(false);
     }
-  }, [clientId, navigate, persistFacts, sessionId, state]);
+  }, [clientId, navigate, sessionId, state]);
 
   const handleCancelWorkout = useCallback(() => {
-    if (state.saving || state.completing || state.cancelling) {
+    if (state.completing || state.cancelling) {
       return;
     }
 
@@ -754,13 +720,18 @@ export const WorkoutSession: FC = observer(() => {
       return;
     }
 
+    const fact = state.fact;
     state.setCancelling(true);
     state.setCancelError(undefined);
     try {
+      // Отмена ждёт идущее автосохранение: PATCH не обгоняет DELETE.
+      await fact?.stop();
       const homePath = workoutTabsStore.homePath;
       await cancelWorkoutSession(clientId, sessionId);
+      workoutFactStores.dispose(sessionId);
       await navigate(homePath);
     } catch {
+      fact?.resume();
       state.setCancelError('Не удалось отменить тренировку');
     } finally {
       state.setCancelling(false);
@@ -772,8 +743,15 @@ export const WorkoutSession: FC = observer(() => {
   const historyExerciseId = state.historyExerciseId;
   const completionSummary = state.completionSummary;
   const inProgress = session?.status === 'in_progress';
-  const ready = !state.loading && state.error === undefined && session !== undefined && client !== undefined;
-  const mutationDisabled = state.saving || state.completing || state.cancelling;
+  // Пока не загружена тренировка из адреса, форма прежней скрыта: правки не уходят в чужой стор.
+  const ready =
+    !state.loading &&
+    state.error === undefined &&
+    session !== undefined &&
+    session.id === sessionId &&
+    client !== undefined;
+  const fact = state.fact;
+  const mutationDisabled = state.completing || state.cancelling;
   const currentPosition = state.currentPosition;
   const currentDraft = state.drafts[currentPosition];
   const planExercise =
@@ -802,19 +780,19 @@ export const WorkoutSession: FC = observer(() => {
 
         {state.error !== undefined && <WorkoutSessionErrorBlock error={state.error} onRetry={handleRetry} />}
 
-        {ready && inProgress && (
+        {ready && inProgress && fact !== undefined && (
           <WorkoutSessionForm
             actions={
               <WorkoutSessionActions
                 completing={state.completing}
                 disabled={mutationDisabled}
-                saving={state.saving}
+                saveStatus={fact.status}
                 onComplete={handleComplete}
+                onSaveStatusAction={handleSaveStatusAction}
               />
             }
             formError={state.formError}
-            saveSuccess={state.saveSuccess}
-            onSubmit={handleSave}
+            onSubmit={handleSubmit}
           >
             {state.notice.text !== undefined && <WorkoutSessionNotice text={state.notice.text} />}
             {currentDraft === undefined ? (
@@ -830,10 +808,12 @@ export const WorkoutSession: FC = observer(() => {
                   draft={currentDraft}
                   draftCount={state.drafts.length}
                   exercisePosition={currentPosition}
+                  invalidKeys={fact.invalidKeys}
                   mutationDisabled={mutationDisabled}
                   planExercise={planExercise}
                   onOpenHistory={handleOpenHistory}
                   onSetAction={handleSetAction}
+                  onSetBlur={handleSetBlur}
                   onSetChange={handleSetChange}
                   onSkipExercise={handleSkipExercise}
                 />

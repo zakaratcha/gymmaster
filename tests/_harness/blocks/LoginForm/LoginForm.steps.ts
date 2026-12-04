@@ -9,6 +9,7 @@ import { LoginFormBlock } from './LoginForm.block';
 async function fillLoginForm(this: CustomWorld, email: string, password: string): Promise<void> {
   const block = new LoginFormBlock(this.page);
   await block.login(email, password);
+  this.credentials = { email, password };
 }
 
 Given(

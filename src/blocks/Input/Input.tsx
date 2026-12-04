@@ -11,9 +11,11 @@ export type InputProps = {
   readonly className?: string;
   readonly label?: string;
   readonly error?: string;
+  /** Подсветка некорректного значения без текста ошибки. */
+  readonly invalid?: boolean;
 } & Pick<
   InputHTMLAttributes<HTMLInputElement>,
-  'defaultValue' | 'disabled' | 'name' | 'onChange' | 'placeholder' | 'step' | 'type' | 'value'
+  'defaultValue' | 'disabled' | 'name' | 'onBlur' | 'onChange' | 'onKeyDown' | 'placeholder' | 'step' | 'type' | 'value'
 >;
 
 export const Input: FC<InputProps> = ({
@@ -21,9 +23,12 @@ export const Input: FC<InputProps> = ({
   className,
   label,
   error,
+  invalid = false,
   value,
   defaultValue,
+  onBlur,
   onChange,
+  onKeyDown,
   placeholder,
   disabled,
   name,
@@ -31,23 +36,26 @@ export const Input: FC<InputProps> = ({
   type = 'text'
 }) => {
   const hasError = error !== undefined && error.length > 0;
+  const highlighted = hasError || invalid;
   const hasLabel = label !== undefined && id !== undefined;
 
   return (
-    <div className={cnInput({ error: hasError }, [className])}>
+    <div className={cnInput({ error: highlighted }, [className])}>
       {hasLabel && (
         <Label.Root className={cnInput('Label')} htmlFor={id}>
           {label}
         </Label.Root>
       )}
       <input
-        aria-invalid={hasError ? true : undefined}
+        aria-invalid={highlighted ? true : undefined}
         className={cnInput('Control')}
         defaultValue={defaultValue}
         disabled={disabled}
         id={id}
         name={name}
+        onBlur={onBlur}
         onChange={onChange}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
         step={step}
         type={type}

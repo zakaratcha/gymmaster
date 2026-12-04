@@ -1,4 +1,5 @@
 import { currentUserStore } from '../../stores/currentUser.store';
+import { workoutFactStores } from '../../stores/workoutFact.store';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { ApiError } from '../api/api.models';
 import { readApiErrorMessage } from '../api/api.utils';
@@ -54,8 +55,17 @@ export async function authenticate(credentials: LoginRequest): Promise<AuthResul
 }
 
 function resetSession(): void {
+  workoutFactStores.disposeAll();
   currentUserStore.reset();
   workoutTabsStore.reset();
+}
+
+/**
+ * «Войти снова»: сессия на сервере уже недействительна, поэтому выход не запрашивается.
+ * Копии несохранённого остаются: после входа вкладка тренировки восстановит и досохранит их.
+ */
+export function loginAgain(): void {
+  resetSession();
 }
 
 export async function logout(): Promise<void> {

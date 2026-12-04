@@ -21,10 +21,13 @@ type WorkoutSessionCurrentExerciseProps = {
   readonly draft: DraftExercise;
   readonly draftCount: number;
   readonly exercisePosition: number;
+  // Некорректные поля по ключу подхода.
+  readonly invalidKeys: Readonly<Record<string, readonly SetField[]>>;
   readonly mutationDisabled: boolean;
   readonly planExercise: PlannedExercise | undefined;
   onOpenHistory(exerciseId: string): void;
   onSetAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
+  onSetBlur(): void;
   onSkipExercise(exercisePosition: number): void;
   onSetChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
 };
@@ -33,10 +36,12 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
   draft,
   draftCount,
   exercisePosition,
+  invalidKeys,
   mutationDisabled,
   planExercise,
   onOpenHistory,
   onSetAction,
+  onSetBlur,
   onSetChange,
   onSkipExercise
 }) => {
@@ -67,8 +72,10 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
             disabled={mutationDisabled}
             editable
             exercisePosition={exercisePosition}
-            key={setPosition}
+            invalidFields={invalidKeys[set.key]}
+            key={set.key}
             onAction={onSetAction}
+            onBlur={onSetBlur}
             onChange={onSetChange}
             set={set}
             setPosition={setPosition}

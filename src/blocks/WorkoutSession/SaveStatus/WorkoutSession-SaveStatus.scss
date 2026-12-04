@@ -1,0 +1,21 @@
+.WorkoutSession-SaveStatus {
+  display: flex;
+  align-items: flex-start;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-xs);
+
+  min-width: 0;
+  min-height: 52px;
+
+  color: var(--color-text-muted);
+
+  font-size: var(--font-size-sm);
+
+  overflow-wrap: anywhere;
+
+  &_kind_unsaved {
+    color: var(--color-danger);
+  }
+}

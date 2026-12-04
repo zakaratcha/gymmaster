@@ -1,6 +1,7 @@
 import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
+import { loginWithCredentials } from '../../commands/auth/apiSession';
 import { findClientByName } from '../../commands/clients/findClientByName';
 import { listExercisesAsAdmin } from '../../commands/exercises/listExercises';
 import { createPlan } from '../../commands/plans/plans';
@@ -10,10 +11,13 @@ import {
   updateWorkoutSession
 } from '../../commands/workoutSessions/workoutSessions';
 import type { CustomWorld } from '../../world';
+import { ActiveWorkoutTabsBlock } from '../ActiveWorkoutTabs/ActiveWorkoutTabs.block';
+import { AppBlock } from '../App/App.block';
 import { ClientHubBlock } from '../ClientHub/ClientHub.block';
+import { LoginFormBlock } from '../LoginForm/LoginForm.block';
 import { PreviousWorkoutComparisonBlock } from '../PreviousWorkoutComparison/PreviousWorkoutComparison.block';
 import { WorkoutComparisonBlock } from '../WorkoutComparison/WorkoutComparison.block';
-import { type SetMarkAction, WorkoutSessionBlock } from './WorkoutSession.block';
+import { type SaveStatusAction, type SetMarkAction, WorkoutSessionBlock } from './WorkoutSession.block';
 
 async function requireExerciseId(exerciseName: string): Promise<string> {
   const response = await listExercisesAsAdmin();
@@ -297,26 +301,6 @@ Given('следующее сохранение факта завершится �
   await new WorkoutSessionBlock(this.page).failNextSave(status);
 });
 
-When('я сохраняю факт тренировки', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).saveFacts(200);
-});
-
-When('я сохраняю факт тренировки, ожидая ошибку {int}', async function (this: CustomWorld, status: number) {
-  await new WorkoutSessionBlock(this.page).saveFacts(status);
-});
-
-When('я нажимаю сохранение факта', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).saveFactsWithoutRequest();
-});
-
-Then('факт тренировки сохранён', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectSaveSuccess();
-});
-
-Then('форма тренировки показывает ошибку', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectFormError();
-});
-
 Then(
   'подход {int} содержит повторы {string} и вес {string}',
   async function (this: CustomWorld, setPosition: number, reps: string, weightKg: string) {
@@ -586,9 +570,12 @@ When('я выбираю {string} в списке упражнений дня', a
   await new WorkoutSessionBlock(this.page).selectInDayList(exerciseName);
 });
 
-When('я перемещаю {string} вниз в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
-  await new WorkoutSessionBlock(this.page).moveInDayList(exerciseName, 'down');
-});
+When(
+  /^я перемещаю "([^"]+)" (вверх|вниз) в списке упражнений дня$/,
+  async function (this: CustomWorld, exerciseName: string, direction: string) {
+    await new WorkoutSessionBlock(this.page).moveInDayList(exerciseName, direction === 'вверх' ? 'up' : 'down');
+  }
+);
 
 When('я удаляю {string} в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
   await new WorkoutSessionBlock(this.page).removeInDayList(exerciseName);
@@ -664,3 +651,215 @@ Then('вкладка тренировки не прокручивается по
 Then('кнопка «Завершить тренировку» видна на экране', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectCompleteInViewport();
 });
+
+// Автосохранение факта
+
+function requireCredentials(world: CustomWorld): { readonly email: string; readonly password: string } {
+  if (world.credentials === undefined) {
+    throw new Error('Тренер не входил в браузере');
+  }
+
+  return world.credentials;
+}
+
+When(
+  'я ввожу в подход {int} упражнения {string} повторы {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
+    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
+  }
+);
+
+// Уход из поля сохраняет сразу: потом клик по кнопке не вызывает сохранения через blur.
+When(
+  'я ввожу в подход {int} упражнения {string} повторы {string} и ухожу из поля',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await block.leaveSetField(setPosition - 1, 'reps');
+  }
+);
+
+When(
+  'я ввожу в подход {int} упражнения {string} вес {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, weightKg: string) {
+    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'weightKg', weightKg);
+  }
+);
+
+When(
+  'я ввожу в подход {int} упражнения {string} повторы {string} и вес {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string, weightKg: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'weightKg', weightKg);
+  }
+);
+
+Then(
+  'подход {int} упражнения {string} содержит повторы {string} и вес {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string, weightKg: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.expectSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await block.expectSetValue(exerciseName, setPosition - 1, 'weightKg', weightKg);
+  }
+);
+
+Then(
+  'подход {int} упражнения {string} содержит повторы {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
+    await new WorkoutSessionBlock(this.page).expectSetValue(exerciseName, setPosition - 1, 'reps', reps);
+  }
+);
+
+Then('у упражнения {string} подходов: {int}', async function (this: CustomWorld, exerciseName: string, count: number) {
+  await new WorkoutSessionBlock(this.page).expectSetCount(exerciseName, count);
+});
+
+Then('состояние сохранения показывает {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectSaveStatus(text);
+});
+
+// Короче следующего автоповтора (4 с): «Сохранено» не может прийти от него.
+Then(
+  'не позже чем через {int} секунды состояние сохранения показывает {string}',
+  async function (this: CustomWorld, seconds: number, text: string) {
+    await new WorkoutSessionBlock(this.page).expectSaveStatus(text, seconds * 1000);
+  }
+);
+
+Then('в состоянии сохранения есть действие {string}', async function (this: CustomWorld, action: string) {
+  await new WorkoutSessionBlock(this.page).expectSaveStatusAction(action as SaveStatusAction);
+});
+
+Then('состояние сохранения видно на экране', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSaveStatusInViewport();
+});
+
+Then('во вкладке тренировки нет кнопки «Сохранить факт»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoSaveButton();
+});
+
+Then('поле повторов подхода {int} подсвечено как ошибочное', async function (this: CustomWorld, setPosition: number) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'reps');
+});
+
+Then('поля подхода {int} не подсвечены как ошибочные', async function (this: CustomWorld, setPosition: number) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldsValid(setPosition - 1);
+});
+
+Then('поле веса подхода {int} в фокусе', async function (this: CustomWorld, setPosition: number) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldFocused(setPosition - 1, 'weightKg');
+});
+
+Given('ответ на сохранение факта задерживается', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).holdNextSave();
+});
+
+When('сервер отвечает на сохранение факта', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).releaseHeldSave();
+});
+
+Given('сохранение факта не доходит до сервера', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).abortSaves();
+});
+
+Given('автоматический повтор сохранения тоже не дошёл до сервера', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).waitForAbortedSaves(2);
+});
+
+When('связь восстанавливается', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).restoreSaves();
+});
+
+When(
+  /^я нажимаю «(Повторить|Перезагрузить тренировку|Закрыть вкладку)» в состоянии сохранения$/,
+  async function (this: CustomWorld, action: string) {
+    await new WorkoutSessionBlock(this.page).clickSaveStatusAction(action as SaveStatusAction);
+  }
+);
+
+Given('эта тренировка завершена через API', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).completeCurrentViaApi();
+});
+
+When('я открываю эту тренировку в новой вкладке браузера', async function (this: CustomWorld) {
+  const url = this.page.isClosed() ? this.workoutUrl : this.page.url();
+  if (url === undefined) {
+    throw new Error('Неизвестен адрес тренировки');
+  }
+
+  this.page = await this.context.newPage();
+  await this.page.goto(url);
+  await new WorkoutSessionBlock(this.page).waitForReady();
+});
+
+// pagehide и скрытие страницы приходят только при закрытии с beforeunload; без ожидания close
+// новая вкладка могла бы открыться раньше, чем старая отправит несохранённое.
+When('я закрываю страницу', async function (this: CustomWorld) {
+  this.workoutUrl = this.page.url();
+  await Promise.all([this.page.waitForEvent('close'), this.page.close({ runBeforeUnload: true })]);
+});
+
+Then(
+  'в течение {int} секунд с перезагрузкой страницы подход {int} упражнения {string} содержит повторы {string}',
+  async function (this: CustomWorld, seconds: number, setPosition: number, exerciseName: string, reps: string) {
+    await new WorkoutSessionBlock(this.page).expectSetValueAfterReloads(
+      exerciseName,
+      setPosition - 1,
+      'reps',
+      reps,
+      seconds * 1000
+    );
+  }
+);
+
+Then(
+  'в течение {int} секунд с перезагрузкой страницы подход {int} упражнения {string} содержит вес {string}',
+  async function (this: CustomWorld, seconds: number, setPosition: number, exerciseName: string, weightKg: string) {
+    await new WorkoutSessionBlock(this.page).expectSetValueAfterReloads(
+      exerciseName,
+      setPosition - 1,
+      'weightKg',
+      weightKg,
+      seconds * 1000
+    );
+  }
+);
+
+// Ожидание дольше первых автоповторов (2 и 4 с).
+Then('состояние сохранения показывает {string} без действий тренера', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectSaveStatus(text, 10_000);
+});
+
+// Вход тем же тренером с отдельными куками удаляет сессию этой вкладки браузера.
+Given(
+  'этот тренер вошёл на другом устройстве, и вход в этой вкладке браузера больше не действует',
+  async function (this: CustomWorld) {
+    const { email, password } = requireCredentials(this);
+    const result = await loginWithCredentials(email, password);
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+
+    const response = await this.page.request.get(`${new URL(this.page.url()).origin}/api/current-user`);
+    expect(response.ok()).toBe(false);
+  }
+);
+
+When('я нажимаю «Войти снова» и вхожу со своими учётными данными', async function (this: CustomWorld) {
+  const { email, password } = requireCredentials(this);
+  await new WorkoutSessionBlock(this.page).clickSaveStatusAction('Войти снова');
+  await new LoginFormBlock(this.page).login(email, password);
+  await new AppBlock(this.page).waitForLoginOverlayHidden();
+  await new WorkoutSessionBlock(this.page).waitForReady();
+});
+
+Then(
+  'через {int} секунд на карточке клиента нет тренировки в процессе и вкладки этой тренировки нет',
+  async function (this: CustomWorld, seconds: number) {
+    await this.page.waitForTimeout(seconds * 1000);
+    await this.page.reload();
+    await new ClientHubBlock(this.page).expectNoActiveWorkout();
+    await new ActiveWorkoutTabsBlock(this.page).waitForHidden();
+  }
+);

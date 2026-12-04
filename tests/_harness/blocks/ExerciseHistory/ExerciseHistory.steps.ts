@@ -124,7 +124,3 @@ Then('поверх вкладки открыта история {string}', async
   await new WorkoutSessionBlock(this.page).expectHistoryOverlay();
   await new ExerciseHistoryBlock(this.page).expectTitle(title);
 });
-
-Then('факт тренировки не отмечен сохранённым', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectSaveSuccessHidden();
-});
