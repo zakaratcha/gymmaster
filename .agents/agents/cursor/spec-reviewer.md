@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-model: gemini-4-argon[reasoning_effort=medium]
+model: gemini-4-neon[reasoning_effort=medium]
 description: Ревьюер спеки OpenSpec-изменений. Вызывается **только** скиллом orchestrator.
 readonly: true
 ---

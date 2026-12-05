@@ -3,7 +3,7 @@ name: spec-reviewer
 description: Ревьюер спеки OpenSpec-изменений. Вызывается только скиллом orchestrator-omnigent.
 executor:
   type: omnigent
-  model: gpt-6.1-sol
+  model: gpt-6.2-sol
   reasoning_effort: high
   config:
     harness: codex-native
