@@ -4,6 +4,9 @@ import type { Page as PlaywrightPage } from 'playwright';
 import { getBaseUrl } from '../config/env';
 import { Block, type BlockSelectors } from './Block';
 
+// Свежий браузер грузит все модули Vite с нуля; при нехватке памяти на машине это изредка дольше 5 с.
+const OPEN_VISIBLE_TIMEOUT_MS = 15_000;
+
 export abstract class Page<S extends BlockSelectors = BlockSelectors> extends Block<S> {
   abstract readonly url: string;
   abstract readonly title: string;
@@ -17,7 +20,7 @@ export abstract class Page<S extends BlockSelectors = BlockSelectors> extends Bl
     const path = this.url === '/' ? '/' : this.url;
     const url = new URL(path + urlExtras, `${base}/`).href;
     await this.page.goto(url);
-    await this.waitForVisible();
+    await expect(this.findBySelector('root')).toBeVisible({ timeout: OPEN_VISIBLE_TIMEOUT_MS });
   }
 
   async testUrl(): Promise<void> {
