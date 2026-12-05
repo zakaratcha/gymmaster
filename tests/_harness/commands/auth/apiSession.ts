@@ -45,7 +45,7 @@ export async function loginWithCredentials(email: string, password: string): Pro
 }
 
 async function loginAndStore(name: TestUsername): Promise<ReadonlyMap<string, string>> {
-  const { email, password } = getTestUser(name);
+  const { email, password } = await getTestUser(name);
   const collected = new Map<string, string>();
   const result = await authClient.login({ email, password }, { collectCookies: collected });
 

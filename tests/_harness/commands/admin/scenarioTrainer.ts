@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createScenarioEmail } from '../scenarioAccounts/scenarioAccounts';
 
 export type ScenarioTrainer = {
   id?: string;
@@ -14,17 +14,15 @@ type ForeignClient = {
 let scenarioTrainer: ScenarioTrainer | undefined;
 let secondScenarioTrainer: ScenarioTrainer | undefined;
 let foreignClient: ForeignClient | undefined;
-let finishAdminWorkouts = false;
 
 export function resetScenarioTrainer(): void {
   scenarioTrainer = undefined;
   secondScenarioTrainer = undefined;
   foreignClient = undefined;
-  finishAdminWorkouts = false;
 }
 
 export function createScenarioTrainerEmail(): string {
-  return `trainer-${randomUUID()}@local`;
+  return createScenarioEmail('trainer');
 }
 
 export function rememberScenarioTrainer(trainer: ScenarioTrainer): void {
@@ -61,14 +59,4 @@ export function requireForeignClient(): ForeignClient {
   }
 
   return foreignClient;
-}
-
-export function markFinishAdminWorkouts(): void {
-  finishAdminWorkouts = true;
-}
-
-export function takeFinishAdminWorkouts(): boolean {
-  const finish = finishAdminWorkouts;
-  finishAdminWorkouts = false;
-  return finish;
 }

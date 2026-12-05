@@ -1,4 +1,4 @@
-import { After, Before, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
+import { After, Before, BeforeAll, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
 
 import { api } from '../../src/services/api/api.service';
 import { resetScenarioAdmin } from './commands/admin/scenarioAdmin';
@@ -7,6 +7,11 @@ import { resetApiSession } from './commands/auth/apiSession';
 import { resetGhostAccount } from './commands/auth/ghostAccounts';
 import { resetScenarioAddresses } from './commands/auth/scenarioAddresses';
 import { stopProductionServer } from './commands/productionServer/productionServer';
+import {
+  deleteLeftoverScenarioAccounts,
+  resetScenarioAccounts,
+  withScenarioAccountsCleanup
+} from './commands/scenarioAccounts/scenarioAccounts';
 import { getBaseUrl } from './config/env';
 import { ApiWorld } from './world.api';
 
@@ -30,6 +35,10 @@ function restoreLeakedApiMethods(): string[] {
   return leaked;
 }
 
+BeforeAll(function () {
+  deleteLeftoverScenarioAccounts();
+});
+
 Before(function () {
   api.baseUrl = getBaseUrl();
   resetApiSession();
@@ -37,19 +46,22 @@ Before(function () {
   resetScenarioAdmin();
   resetScenarioAddresses();
   resetGhostAccount();
+  resetScenarioAccounts();
 });
 
 After(async function (this: ApiWorld) {
-  resetApiSession();
+  await withScenarioAccountsCleanup(async () => {
+    resetApiSession();
 
-  const server = this.productionServer;
-  this.productionServer = undefined;
-  if (server !== undefined) {
-    await stopProductionServer(server);
-  }
+    const server = this.productionServer;
+    this.productionServer = undefined;
+    if (server !== undefined) {
+      await stopProductionServer(server);
+    }
 
-  const leaked = restoreLeakedApiMethods();
-  if (leaked.length > 0) {
-    throw new Error(`Сценарий оставил подменёнными методы api: ${leaked.join(', ')}`);
-  }
+    const leaked = restoreLeakedApiMethods();
+    if (leaked.length > 0) {
+      throw new Error(`Сценарий оставил подменёнными методы api: ${leaked.join(', ')}`);
+    }
+  });
 });

@@ -22,8 +22,13 @@ import {
   setScenarioTrainerStatus
 } from '../commands/admin/trainers';
 import { loginWithCredentials } from '../commands/auth/apiSession';
+import { requireTestUser } from '../commands/auth/testUsers';
 import { getClientByIdAsAdmin } from '../commands/clients/getClientById';
 import type { ApiWorld } from '../world.api';
+
+function capitalize(value: string): string {
+  return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
 
 function setApiError(this: ApiWorld, error: unknown): void {
   if (error instanceof ApiError) {
@@ -118,10 +123,11 @@ When(
 );
 
 When(
-  'я создаю учётку через API с email {string} и паролем {string}',
-  async function (this: ApiWorld, email: string, password: string) {
+  'я создаю учётку через API с email учётки сценария с заглавной первой буквой и паролем {string}',
+  async function (this: ApiWorld, password: string) {
+    const { email } = requireScenarioTrainer();
     try {
-      this.adminTrainer = await createTrainerAsAdmin(email, password);
+      this.adminTrainer = await createTrainerAsAdmin(capitalize(email), password);
       this.lastError = undefined;
     } catch (error) {
       this.adminTrainer = undefined;
@@ -244,17 +250,20 @@ Then('список учёток через API не содержит email сц�
   expect(this.adminTrainers?.some(trainer => trainer.email === email)).toBe(false);
 });
 
-Then('список учёток через API не содержит {string}', function (this: ApiWorld, email: string) {
+Then('список учёток через API не содержит email администратора', function (this: ApiWorld) {
+  const { email } = requireTestUser('Администратор');
   expect(this.adminTrainers?.some(trainer => trainer.email === email)).toBe(false);
 });
 
-Then('в списке через API одна учётка с email {string}', function (this: ApiWorld, email: string) {
+Then('в списке через API одна учётка с email учётки сценария', function (this: ApiWorld) {
+  const { email } = requireScenarioTrainer();
   const matches = this.adminTrainers?.filter(trainer => trainer.email === email) ?? [];
   expect(matches).toHaveLength(1);
 });
 
 Then('текущий пользователь по-прежнему авторизован', function (this: ApiWorld) {
-  expect(this.trainer?.email).toBe('first-admin@local');
+  const { email } = requireTestUser('Администратор');
+  expect(this.trainer?.email).toBe(email);
   expect(this.trainer?.status).toBe('active');
 });
 

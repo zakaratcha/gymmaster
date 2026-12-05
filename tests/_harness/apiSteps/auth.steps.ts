@@ -6,22 +6,17 @@ import { authClient } from '../../../src/services/auth/auth.client';
 import { ensureUserCookies, resetApiSession } from '../commands/auth/apiSession';
 import { loginWithJson } from '../commands/auth/loginWithJson';
 import { logoutViaApi, logoutWithoutSession } from '../commands/auth/logout';
-import { getTestUsernameByEmail } from '../commands/auth/testUsers';
+import { getTestUser, requireTestUser } from '../commands/auth/testUsers';
 import { requestAsAdmin, requestWithoutAuth } from '../commands/requestAs';
 import type { ApiWorld } from '../world.api';
 
-Given(
-  'я авторизован в API как {string} с паролем {string}',
-  async function (this: ApiWorld, email: string, _password: string) {
-    const name = getTestUsernameByEmail(email);
+Given('я авторизован в API как администратор', async function () {
+  await ensureUserCookies('Администратор');
+});
 
-    if (name === undefined) {
-      throw new Error(`Неизвестный тестовый пользователь "${email}"`);
-    }
-
-    await ensureUserCookies(name);
-  }
-);
+Given('я авторизован в API как тренер', async function () {
+  await ensureUserCookies('Тренер');
+});
 
 Given('я не авторизован в API', function () {
   resetApiSession();
@@ -35,6 +30,20 @@ When(
     this.lastError = undefined;
   }
 );
+
+When('я вхожу через API как администратор', async function (this: ApiWorld) {
+  const { email, password } = await getTestUser('Администратор');
+  resetApiSession();
+  this.authResult = await authClient.login({ email, password });
+  this.lastError = undefined;
+});
+
+When('я вхожу через API как администратор с паролем {string}', async function (this: ApiWorld, password: string) {
+  const { email } = await getTestUser('Администратор');
+  resetApiSession();
+  this.authResult = await authClient.login({ email, password });
+  this.lastError = undefined;
+});
 
 When('я запрашиваю текущего пользователя через API', async function (this: ApiWorld) {
   try {
@@ -82,6 +91,7 @@ Then('вход через API неуспешен с ошибкой {string}', fu
   }
 });
 
-Then('email текущего пользователя через API {string}', function (this: ApiWorld, email: string) {
+Then('email текущего пользователя через API — email администратора', function (this: ApiWorld) {
+  const { email } = requireTestUser('Администратор');
   expect(this.trainer?.email).toBe(email);
 });

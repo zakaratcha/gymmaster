@@ -1,24 +1,16 @@
 import type { LoginRequest } from '../../../../src/services/auth/auth.models';
+import { ensureScenarioRoleAccount, requireScenarioRoleAccount } from '../scenarioAccounts/scenarioAccounts';
 
 export type TestUsername = 'Администратор' | 'Тренер';
 
 export type TestUser = LoginRequest;
 
-const testUsers: Record<TestUsername, TestUser> = {
-  Администратор: {
-    email: 'first-admin@local',
-    password: 'changeme'
-  },
-  Тренер: {
-    email: 'second-trainer@local',
-    password: 'changeme'
-  }
-};
-
-export function getTestUser(name: TestUsername): TestUser {
-  return testUsers[name];
+/** Учётка роли сценария: «Администратор» — с ролью platform_admin, «Тренер» — без неё. */
+export async function getTestUser(name: TestUsername): Promise<TestUser> {
+  return await ensureScenarioRoleAccount(name);
 }
 
-export function getTestUsernameByEmail(email: string): TestUsername | undefined {
-  return (Object.keys(testUsers) as TestUsername[]).find(name => testUsers[name].email === email);
+/** Учётка роли, уже созданная в сценарии: шаги проверки не создают её сами. */
+export function requireTestUser(name: TestUsername): TestUser {
+  return requireScenarioRoleAccount(name);
 }

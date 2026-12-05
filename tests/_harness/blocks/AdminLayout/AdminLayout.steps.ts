@@ -1,15 +1,13 @@
-import { After, Given, Then, When } from '@cucumber/cucumber';
+import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { exerciseSeedNames } from '../../../../src/services/exercises/exerciseSeed.models';
-import type { ActiveWorkoutSessionsResponse } from '../../../../src/services/workoutSessions/workoutSessions.models';
 import {
   createScenarioTrainerEmail,
-  markFinishAdminWorkouts,
   rememberScenarioTrainer,
-  requireScenarioTrainer,
-  takeFinishAdminWorkouts
+  requireScenarioTrainer
 } from '../../commands/admin/scenarioTrainer';
+import { requireTestUser } from '../../commands/auth/testUsers';
 import { getBaseUrl } from '../../config/env';
 import type { CustomWorld } from '../../world';
 import { AdminLayoutBlock } from '../AdminLayout/AdminLayout.block';
@@ -50,27 +48,6 @@ async function logoutToLogin(page: CustomWorld['page']): Promise<void> {
   await new LoginFormBlock(page).expectVisible();
 }
 
-After(async function (this: CustomWorld) {
-  if (!takeFinishAdminWorkouts()) {
-    return;
-  }
-
-  const base = getBaseUrl();
-  const response = await this.page.request.get(`${base}/api/workout-sessions/active`);
-  if (!response.ok()) {
-    return;
-  }
-
-  const body = (await response.json()) as ActiveWorkoutSessionsResponse;
-  await Promise.all(
-    body.workoutSessions.map(async session => {
-      await this.page.request.post(
-        `${base}/api/clients/${encodeURIComponent(session.clientId)}/workout-sessions/${encodeURIComponent(session.id)}/complete`
-      );
-    })
-  );
-});
-
 Given('я открыл раздел администрирования', async function (this: CustomWorld) {
   await openAdmin(this.page);
 });
@@ -89,10 +66,6 @@ Given('я открыл форму {string}', async function (this: CustomWorld, 
 Given('открыт адрес {string} без сессии', async function (this: CustomWorld, path: string) {
   await openPath(this.page, path);
   await new LoginFormBlock(this.page).expectVisible();
-});
-
-Given('активные тренировки администратора завершаются после сценария', function () {
-  markFinishAdminWorkouts();
 });
 
 When('я открываю Профиль', async function (this: CustomWorld) {
@@ -208,7 +181,8 @@ Then('отображается кабинет тренера', async function (t
   await expect(this.page).toHaveURL(/\/account$/);
 });
 
-Then('список учёток не содержит {string}', async function (this: CustomWorld, email: string) {
+Then('список учёток не содержит email администратора', async function (this: CustomWorld) {
+  const { email } = requireTestUser('Администратор');
   const list = new AdminTrainersBlock(this.page);
   await list.waitForListReady();
   await list.expectEmailAbsent(email);
