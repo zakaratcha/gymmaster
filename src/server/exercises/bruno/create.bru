@@ -1,0 +1,26 @@
+meta {
+  name: create
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/exercises
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "name": "Тяга сумо",
+    "notes": "Спину держать прямо"
+  }
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Ожидается 201 и exercise с id. name обязателен и сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes необязателен.
+}

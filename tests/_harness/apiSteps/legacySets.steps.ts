@@ -6,15 +6,12 @@ import {
   createLegacySetsDatabase,
   insertLegacyWorkout,
   type LegacySet,
-  type LegacySetsDatabase,
   readLegacyActive,
-  readLegacyCompleted
+  readLegacyCompleted,
+  requireLegacyDatabase,
+  startOnLegacyDatabase
 } from '../commands/productionServer/legacySetsDatabase';
-import {
-  prepareProductionServer,
-  type ProductionServer,
-  startProductionServer
-} from '../commands/productionServer/productionServer';
+import { prepareProductionServer } from '../commands/productionServer/productionServer';
 import type { ApiWorld } from '../world.api';
 
 function parseSets(value: string): LegacySet[] {
@@ -26,24 +23,6 @@ function parseSets(value: string): LegacySet[] {
 
     return { reps: Number(match.groups.reps), weightKg: Number(match.groups.weight) };
   });
-}
-
-function requireLegacy(this: ApiWorld): { readonly server: ProductionServer; readonly legacy: LegacySetsDatabase } {
-  if (this.productionServer === undefined || this.legacySetsDatabase === undefined) {
-    throw new Error('База до появления состояний подходов не создана');
-  }
-
-  return { server: this.productionServer, legacy: this.legacySetsDatabase };
-}
-
-async function startOnLegacyDatabase(this: ApiWorld): Promise<ProductionServer> {
-  const { server } = requireLegacy.call(this);
-  const start = await startProductionServer(server, { GYMMASTER_COOKIE_SECURE: 'false' });
-  if (start.status !== 'listening') {
-    throw new Error(`Прод-сервер завершился с кодом ${String(start.code)}:\n${server.output.join('\n')}`);
-  }
-
-  return server;
 }
 
 function expectSets(session: WorkoutSession | null | undefined, exerciseName: string, table: DataTable): void {
@@ -66,7 +45,7 @@ Given('база создана сервером до появления сост
 Given(
   'в ней у клиента есть завершённая тренировка с подходами {string} {string}',
   function (this: ApiWorld, exerciseName: string, setsText: string) {
-    const { server, legacy } = requireLegacy.call(this);
+    const { server, legacy } = requireLegacyDatabase(this.productionServer, this.legacySetsDatabase);
     legacy.completedSession = insertLegacyWorkout(server, legacy, {
       clientName: 'Анна',
       status: 'completed',
@@ -79,7 +58,7 @@ Given(
 Given(
   'в ней у клиента есть тренировка в процессе с подходами {string} {string}',
   function (this: ApiWorld, exerciseName: string, setsText: string) {
-    const { server, legacy } = requireLegacy.call(this);
+    const { server, legacy } = requireLegacyDatabase(this.productionServer, this.legacySetsDatabase);
     legacy.activeSession = insertLegacyWorkout(server, legacy, {
       clientName: 'Борис',
       status: 'in_progress',
@@ -92,16 +71,18 @@ Given(
 When(
   'сервер запускается на этой базе и тренер запрашивает завершённую тренировку через API',
   async function (this: ApiWorld) {
-    const server = await startOnLegacyDatabase.call(this);
-    this.legacySetsResponses = await readLegacyCompleted(server, requireLegacy.call(this).legacy);
+    const { server, legacy } = requireLegacyDatabase(this.productionServer, this.legacySetsDatabase);
+    await startOnLegacyDatabase(server);
+    this.legacySetsResponses = await readLegacyCompleted(server, legacy);
   }
 );
 
 When(
   'сервер запускается на этой базе и тренер запрашивает активную тренировку через API',
   async function (this: ApiWorld) {
-    const server = await startOnLegacyDatabase.call(this);
-    this.legacySetsResponses = await readLegacyActive(server, requireLegacy.call(this).legacy);
+    const { server, legacy } = requireLegacyDatabase(this.productionServer, this.legacySetsDatabase);
+    await startOnLegacyDatabase(server);
+    this.legacySetsResponses = await readLegacyActive(server, legacy);
   }
 );
 
@@ -124,7 +105,8 @@ Then(
 Then(
   'сводка тренировки из базы в списке завершённых — подходов {int}, объём {float} кг',
   function (this: ApiWorld, setCount: number, volumeKg: number) {
-    const sessionId = requireLegacy.call(this).legacy.completedSession?.sessionId;
+    const { legacy } = requireLegacyDatabase(this.productionServer, this.legacySetsDatabase);
+    const sessionId = legacy.completedSession?.sessionId;
     const summary = this.legacySetsResponses?.completedList?.workoutSessions.find(item => item.id === sessionId);
     expect(summary).toMatchObject({ exerciseCount: 1, setCount, volumeKg });
   }

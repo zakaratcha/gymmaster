@@ -5,13 +5,14 @@ import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcrypt';
 import Database from 'better-sqlite3';
 
+import type { ExercisesListResponse } from '../../../../src/services/exercises/exercises.models';
 import type {
   CompletedWorkoutSessionsResponse,
   WorkoutSessionActiveResponse,
   WorkoutSessionResponse
 } from '../../../../src/services/workoutSessions/workoutSessions.models';
 import type { ProductionServer } from './productionServer';
-import { productionServerUrl } from './productionServer';
+import { productionServerUrl, startProductionServer } from './productionServer';
 import { rawLogin } from './rawAuth';
 
 const MIGRATIONS_DIR = path.resolve(
@@ -81,6 +82,36 @@ function ensureExercise(db: Database.Database, legacy: LegacySetsDatabase, name:
   ).run(id, legacy.trainerId, name, now, now);
   legacy.exerciseIds.set(name, id);
   return id;
+}
+
+/** Прод-сервер и база прежней версии, созданные шагом предусловия. */
+export function requireLegacyDatabase(
+  server: ProductionServer | undefined,
+  legacy: LegacySetsDatabase | undefined
+): { readonly server: ProductionServer; readonly legacy: LegacySetsDatabase } {
+  if (server === undefined || legacy === undefined) {
+    throw new Error('База прежней версии не создана');
+  }
+
+  return { server, legacy };
+}
+
+/** Рабочее упражнение тренера базы: название записывается как есть. */
+export function insertLegacyExercise(server: ProductionServer, legacy: LegacySetsDatabase, name: string): void {
+  const db = openDatabase(server);
+  try {
+    ensureExercise(db, legacy, name, new Date().toISOString());
+  } finally {
+    db.close();
+  }
+}
+
+/** Запускает прод-сервер на базе прежней версии по HTTP и ждёт прослушивания. */
+export async function startOnLegacyDatabase(server: ProductionServer): Promise<void> {
+  const start = await startProductionServer(server, { GYMMASTER_COOKIE_SECURE: 'false' });
+  if (start.status !== 'listening') {
+    throw new Error(`Прод-сервер завершился с кодом ${String(start.code)}:\n${server.output.join('\n')}`);
+  }
 }
 
 /** Клиент с тренировкой и подходами одного упражнения, записанные в колонки схемы `0005`. */
@@ -201,4 +232,13 @@ export async function readLegacyActive(
 
   const cookie = await login(server, legacy);
   return { active: await getJson(server, cookie, `${sessionsPath(session.clientId)}/active`) };
+}
+
+/** Вход тренера базы и GET рабочих упражнений справочника. */
+export async function readLegacyExercises(
+  server: ProductionServer,
+  legacy: LegacySetsDatabase
+): Promise<ExercisesListResponse> {
+  const cookie = await login(server, legacy);
+  return await getJson(server, cookie, '/api/exercises');
 }

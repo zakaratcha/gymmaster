@@ -1,0 +1,15 @@
+meta {
+  name: list
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/exercises
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Ожидается 200 и массив exercises только рабочих упражнений; с ?includeArchived=true — вместе с архивными (у них есть archivedAt).
+}

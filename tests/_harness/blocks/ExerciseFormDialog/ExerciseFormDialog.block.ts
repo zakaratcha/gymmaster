@@ -34,6 +34,11 @@ export class ExerciseFormDialogBlock extends Block {
     await this.findBySelector('notesInput').fill(notes ?? '');
   }
 
+  /** Точное значение поля: текст строки списка браузер и `toHaveText` показали бы без лишних пробелов. */
+  async expectName(name: string): Promise<void> {
+    await expect(this.findBySelector('nameInput')).toHaveValue(name);
+  }
+
   async submit(): Promise<void> {
     await this.findBySelector('submitButton').click();
   }

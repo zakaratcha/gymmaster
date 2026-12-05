@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Exercise } from './exercises.models.ts';
 import {
+  cleanExerciseName,
   filterExercisesBySearch,
   findExerciseByName,
   normalizeExerciseName,
@@ -32,9 +33,31 @@ describe('filterExercisesBySearch', () => {
     expect(filterExercisesBySearch(catalog, 'после')).toEqual([]);
   });
 
-  it('keeps inner spaces and «ё» of the query significant', () => {
-    expect(filterExercisesBySearch(catalog, 'жим  лёжа')).toEqual([]);
-    expect(filterExercisesBySearch(catalog, 'лежа')).toEqual([]);
+  it('does not distinguish «е» in the query from «ё» in the name', () => {
+    expect(filterExercisesBySearch(catalog, 'лежа')).toEqual([bench]);
+    expect(filterExercisesBySearch(catalog, 'ЛЕЖА')).toEqual([bench]);
+  });
+
+  it('does not distinguish «ё» in the query from «е» in the name', () => {
+    const extension: Exercise = { id: '10', name: 'Разгибания лежа' };
+
+    expect(filterExercisesBySearch([squat, extension], 'лёжа')).toEqual([extension]);
+    expect(filterExercisesBySearch([squat, extension], 'ЛЁЖА')).toEqual([extension]);
+  });
+
+  it('ignores extra whitespace in the query', () => {
+    expect(filterExercisesBySearch(catalog, 'жим  лёжа')).toEqual([bench]);
+    expect(filterExercisesBySearch(catalog, ' \t жим \n лежа ')).toEqual([bench]);
+  });
+
+  it('ignores extra whitespace in the name', () => {
+    const spaced: Exercise = { id: '11', name: '  Тяга \t  сумо ' };
+
+    expect(filterExercisesBySearch([squat, spaced], 'тяга сумо')).toEqual([spaced]);
+  });
+
+  it('keeps the order of the list', () => {
+    expect(filterExercisesBySearch([romanian, bench, deadlift], 'тяга')).toEqual([romanian, deadlift]);
   });
 });
 
@@ -52,6 +75,28 @@ describe('selectExercises', () => {
     expect(selectExercises(catalog, false, 'тяга')).toEqual([deadlift]);
     expect(selectExercises(catalog, true, 'ТЯГА')).toEqual([romanian]);
     expect(selectExercises(catalog, true, 'присед')).toEqual([]);
+  });
+});
+
+describe('cleanExerciseName', () => {
+  it('removes outer whitespace', () => {
+    expect(cleanExerciseName(' \t Присед \n ')).toBe('Присед');
+  });
+
+  it('collapses runs of whitespace into one space', () => {
+    expect(cleanExerciseName('Жим   узким  хватом')).toBe('Жим узким хватом');
+  });
+
+  it('turns tabs and line breaks into a space', () => {
+    expect(cleanExerciseName('Жим\tузким\r\nхватом')).toBe('Жим узким хватом');
+  });
+
+  it.each(['', ' '.repeat(3), ' \t\n '])('returns an empty string for %j', name => {
+    expect(cleanExerciseName(name)).toBe('');
+  });
+
+  it('keeps case, «ё» and other characters', () => {
+    expect(cleanExerciseName('Жим ЛЁЖА (узким), 30°')).toBe('Жим ЛЁЖА (узким), 30°');
   });
 });
 

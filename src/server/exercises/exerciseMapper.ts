@@ -1,4 +1,5 @@
 import type { Exercise } from '../../services/exercises/exercises.models.ts';
+import { cleanExerciseName } from '../../services/exercises/exercises.utils.ts';
 import type { ExerciseRow } from '../db/schema.ts';
 
 export function toPublicExercise(row: ExerciseRow): Exercise {
@@ -36,7 +37,7 @@ function parseName(value: unknown, fieldName: string): ValidationResult<string> 
     return { ok: false, error: `Поле ${fieldName} обязательно` };
   }
 
-  return { ok: true, value: value.trim() };
+  return { ok: true, value: cleanExerciseName(value) };
 }
 
 function parseOptionalNotes(value: unknown, fieldName: string): ValidationResult<string | undefined> {
@@ -49,6 +50,15 @@ function parseOptionalNotes(value: unknown, fieldName: string): ValidationResult
   }
 
   return { ok: true, value: value };
+}
+
+/** `null` в обновлении очищает заметки. */
+function parseUpdateNotes(value: unknown): ValidationResult<string | null | undefined> {
+  if (value === null) {
+    return { ok: true, value: null };
+  }
+
+  return parseOptionalNotes(value, 'notes');
 }
 
 function parseArchived(value: unknown): ValidationResult<boolean> {
@@ -106,16 +116,11 @@ export function validateUpdateExerciseInput(body: unknown): ValidationResult<Val
   }
 
   if (hasNotes) {
-    const notes = readRecordField(body, 'notes');
-    if (notes === null) {
-      value.notes = null;
-    } else {
-      const notesResult = parseOptionalNotes(notes, 'notes');
-      if (!notesResult.ok) {
-        return notesResult;
-      }
-      value.notes = notesResult.value;
+    const notesResult = parseUpdateNotes(readRecordField(body, 'notes'));
+    if (!notesResult.ok) {
+      return notesResult;
     }
+    value.notes = notesResult.value;
   }
 
   if (hasArchived) {

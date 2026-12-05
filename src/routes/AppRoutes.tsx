@@ -16,7 +16,6 @@ import { PreviousWorkoutComparison } from '../blocks/PreviousWorkoutComparison/P
 import { Profile } from '../blocks/Profile/Profile';
 import { RecentWorkouts } from '../blocks/RecentWorkouts/RecentWorkouts';
 import { Shell } from '../blocks/Shell/Shell';
-import { Workouts } from '../blocks/Workouts/Workouts';
 import { WorkoutSession } from '../blocks/WorkoutSession/WorkoutSession';
 
 export const AppRoutes: FC = () => {
@@ -24,7 +23,6 @@ export const AppRoutes: FC = () => {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path='/' element={<Navigate replace to='/clients' />} />
-        <Route path='/workouts' element={<Workouts />} />
         <Route path='/workouts/:clientId/:sessionId/previous' element={<PreviousWorkoutComparison />} />
         <Route path='/workouts/:clientId/:sessionId' element={<WorkoutSession />} />
         <Route element={<Shell />}>

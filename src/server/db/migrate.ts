@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { normalizeStoredExerciseNames } from '../exercises/exerciseNames.ts';
 import { seedExercises } from '../exercises/exerciseSeed.ts';
 import { getSqlite } from './client.ts';
 
@@ -41,6 +42,7 @@ export async function migrate(): Promise<void> {
   runSqlMigration('0006_client_split_tags.sql');
   runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
   runSqlMigrationUnlessColumn('0008_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
+  normalizeStoredExerciseNames();
   await seedExercises();
 }
 

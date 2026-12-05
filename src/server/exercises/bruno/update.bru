@@ -1,0 +1,27 @@
+meta {
+  name: update
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{baseUrl}}/api/exercises/{{exerciseId}}
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/merge-patch+json
+}
+
+body:json {
+  {
+    "name": "Тяга румынская",
+    "notes": null,
+    "archived": false
+  }
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте exerciseId из ответа create. Ожидается 200. Нужно хотя бы одно из полей name, notes, archived. name сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes: null очищает заметки; archived: true архивирует, false возвращает из архива.
+}
