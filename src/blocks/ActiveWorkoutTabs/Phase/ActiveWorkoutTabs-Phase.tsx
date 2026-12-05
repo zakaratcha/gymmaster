@@ -1,6 +1,7 @@
 import { type FC } from 'react';
 import { observer } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
+import { StopwatchIcon } from '@radix-ui/react-icons';
 
 import { workoutRests } from '../../../stores/workoutRest.store';
 
@@ -22,7 +23,7 @@ export const ActiveWorkoutTabsPhase: FC<ActiveWorkoutTabsPhaseProps> = observer(
   const running = phase === 'running';
   return (
     <span className={cnActiveWorkoutTabsPhase({ phase })}>
-      <span aria-hidden='true'>{running ? '●' : '○'}</span>
+      <StopwatchIcon aria-hidden='true' />
       {running ? 'Отдых' : 'Пора'}
     </span>
   );

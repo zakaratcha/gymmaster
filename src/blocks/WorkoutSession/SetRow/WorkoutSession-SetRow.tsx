@@ -8,7 +8,6 @@ import { WorkoutSessionSetMark } from '../SetMark/WorkoutSession-SetMark';
 import { WorkoutSessionSetPlan } from '../SetPlan/WorkoutSession-SetPlan';
 import { WorkoutSessionSetState } from '../SetState/WorkoutSession-SetState';
 import { WorkoutSessionSetTarget } from '../SetTarget/WorkoutSession-SetTarget';
-import { WorkoutSessionSetUnit } from '../SetUnit/WorkoutSession-SetUnit';
 import { WorkoutSessionSetValue } from '../SetValue/WorkoutSession-SetValue';
 import type { DraftSet, SetAction, SetField } from '../types';
 
@@ -38,9 +37,10 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
   const { exercisePosition, set, setPosition } = props;
 
   return (
-    <div className={cnWorkoutSessionSetRow()}>
-      <WorkoutSessionSetLabel>{setPosition + 1}</WorkoutSessionSetLabel>
+    <div className={cnWorkoutSessionSetRow({ editable: props.editable === true })}>
+      <WorkoutSessionSetLabel compact={props.editable === true}>{setPosition + 1}</WorkoutSessionSetLabel>
       {props.editable === true ? (
+        // Порядок разметки совпадает с визуальным: так же идёт фокус с клавиатуры.
         <>
           <WorkoutSessionSetInput
             disabled={props.disabled}
@@ -52,7 +52,6 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
             setPosition={setPosition}
             value={set.reps}
           />
-          <WorkoutSessionSetUnit>повт.</WorkoutSessionSetUnit>
           <WorkoutSessionSetInput
             disabled={props.disabled}
             exercisePosition={exercisePosition}
@@ -63,7 +62,33 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
             setPosition={setPosition}
             value={set.weightKg}
           />
-          <WorkoutSessionSetUnit>кг</WorkoutSessionSetUnit>
+          {set.target !== null &&
+            (set.status === 'pending' ? (
+              <>
+                <WorkoutSessionSetMark
+                  action='done'
+                  disabled={props.disabled}
+                  exercisePosition={exercisePosition}
+                  setPosition={setPosition}
+                  onAction={props.onAction}
+                />
+                <WorkoutSessionSetMark
+                  action='skip'
+                  disabled={props.disabled}
+                  exercisePosition={exercisePosition}
+                  setPosition={setPosition}
+                  onAction={props.onAction}
+                />
+              </>
+            ) : (
+              <WorkoutSessionSetMark
+                action='unmark'
+                disabled={props.disabled}
+                exercisePosition={exercisePosition}
+                setPosition={setPosition}
+                onAction={props.onAction}
+              />
+            ))}
           <WorkoutSessionRemoveSet
             disabled={props.disabled}
             exercisePosition={exercisePosition}
@@ -74,32 +99,6 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
             <WorkoutSessionSetPlan>
               <WorkoutSessionSetTarget target={set.target} />
               <WorkoutSessionSetState status={set.status} />
-              {set.status === 'pending' ? (
-                <>
-                  <WorkoutSessionSetMark
-                    action='done'
-                    disabled={props.disabled}
-                    exercisePosition={exercisePosition}
-                    setPosition={setPosition}
-                    onAction={props.onAction}
-                  />
-                  <WorkoutSessionSetMark
-                    action='skip'
-                    disabled={props.disabled}
-                    exercisePosition={exercisePosition}
-                    setPosition={setPosition}
-                    onAction={props.onAction}
-                  />
-                </>
-              ) : (
-                <WorkoutSessionSetMark
-                  action='unmark'
-                  disabled={props.disabled}
-                  exercisePosition={exercisePosition}
-                  setPosition={setPosition}
-                  onAction={props.onAction}
-                />
-              )}
             </WorkoutSessionSetPlan>
           )}
         </>

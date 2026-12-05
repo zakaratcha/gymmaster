@@ -635,6 +635,150 @@ describe('WorkoutFactStore: скрытие страницы', () => {
   });
 });
 
+async function createRejectedStore(status: number, error: string): Promise<WorkoutFactStore> {
+  const store = createStore();
+  store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+  await fail(new ApiError(status, { error }));
+  return store;
+}
+
+describe('WorkoutFactStore: отклонённое тело', () => {
+  // Все пути входа в отправку: уход из поля и Enter, таймер ввода, возобновление, скрытие страницы.
+  const paths: readonly (readonly [string, (store: WorkoutFactStore) => Promise<void> | void])[] = [
+    [
+      'flush',
+      store => {
+        store.flush();
+      }
+    ],
+    [
+      'таймер ввода',
+      store => {
+        store.setDrafts(store.drafts, 'typing');
+        vi.advanceTimersByTime(1000);
+      }
+    ],
+    [
+      'resume',
+      async store => {
+        await store.stop();
+        store.resume();
+      }
+    ],
+    [
+      'sendOnHide',
+      store => {
+        store.sendOnHide();
+      }
+    ]
+  ];
+  const rejections: readonly (readonly [number, string])[] = [
+    [400, 'Некорректный подход'],
+    [409, 'workout_session_completed']
+  ];
+
+  describe.each(rejections)('отказ %i', (status, error) => {
+    it.each(paths)('то же тело не уходит повторно: %s', async (_name, send) => {
+      const store = await createRejectedStore(status, error);
+      const rejected = store.status;
+
+      await send(store);
+      await send(store);
+      vi.advanceTimersByTime(60_000);
+
+      expect(calls).toHaveLength(1);
+      expect(store.status).toEqual(rejected);
+      expect(backupDrafts()).toEqual(store.drafts);
+    });
+
+    it('изменение после отказа уходит один раз', async () => {
+      const store = await createRejectedStore(status, error);
+
+      store.setDrafts(withSetValues(store, 0, { reps: '13' }), 'typing');
+      vi.advanceTimersByTime(1000);
+      store.flush();
+      store.sendOnHide();
+
+      expect(calls).toHaveLength(2);
+      expect(sentSets()[0]?.reps).toBe(13);
+    });
+
+    it('изменение после отказа при скрытии уходит с keepalive', async () => {
+      const store = await createRejectedStore(status, error);
+
+      store.setDrafts(withSetValues(store, 0, { reps: '13' }), 'typing');
+      store.sendOnHide();
+      vi.advanceTimersByTime(60_000);
+
+      expect(calls).toHaveLength(2);
+      expect(lastCall().config).toEqual({ keepalive: true });
+      expect(sentSets()[0]?.reps).toBe(13);
+    });
+  });
+
+  it('отклонённое тело, набранное заново во время запроса, не уходит после ответа с отказом', async () => {
+    const store = createStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    store.setDrafts(withSetValues(store, 0, { reps: '13' }), 'immediate');
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+
+    await fail(new ApiError(400, { error: 'Некорректный подход' }));
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it('после сбоя связи то же тело уходит по уходу из поля, скрытию и автоповтором', async () => {
+    const store = createStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    await fail(new TypeError('Failed to fetch'));
+
+    store.flush();
+    expect(calls).toHaveLength(2);
+    await fail(new TypeError('Failed to fetch'));
+
+    store.sendOnHide();
+    expect(calls).toHaveLength(3);
+    await fail(new TypeError('Failed to fetch'));
+
+    vi.advanceTimersByTime(60_000);
+    expect(calls).toHaveLength(4);
+    expect(sentSets()[0]?.reps).toBe(12);
+  });
+
+  it('сбой связи после отказа: возврат к отклонённому значению снова отправляется', async () => {
+    const store = await createRejectedStore(400, 'Некорректный подход');
+    store.setDrafts(withSetValues(store, 0, { reps: '13' }), 'immediate');
+    await fail(new TypeError('Failed to fetch'));
+
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+
+    expect(calls).toHaveLength(3);
+  });
+
+  it('успешное сохранение после отказа снимает запрет', async () => {
+    const store = await createRejectedStore(400, 'Некорректный подход');
+    store.setDrafts(withSetValues(store, 0, { reps: '13' }), 'immediate');
+    await respond();
+
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+
+    expect(calls).toHaveLength(3);
+    expect(sentSets()[0]?.reps).toBe(12);
+  });
+
+  it('saveNow отправляет отклонённое тело и возвращает отказ', async () => {
+    const store = await createRejectedStore(400, 'Некорректный подход');
+    await store.stop();
+
+    const saving = store.saveNow(store.autosave);
+    await settle();
+    expect(calls).toHaveLength(2);
+    await fail(new ApiError(400, { error: 'Некорректный подход' }));
+
+    await expect(saving).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
 describe('WorkoutFactStore: копия в sessionStorage', () => {
   it('неподтверждённое пишется в копию без незаполненных подходов и снимается на «Сохранено»', async () => {
     const store = createStore();

@@ -1,0 +1,16 @@
+.WorkoutSession-SetMark {
+  width: var(--tap-target);
+  min-width: 0;
+  height: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: 0;
+
+  &_action_done {
+    grid-column: 4;
+  }
+
+  &_action_skip,
+  &_action_unmark {
+    grid-column: 5;
+  }
+}

@@ -51,6 +51,11 @@ export type WorkoutFactStoreOptions = {
 
 type Timer = ReturnType<typeof setTimeout>;
 
+// Отказы 400 и 409: сервер не примет то же тело и при повторе.
+function isRejection(error: SaveError): boolean {
+  return error.reason === 'rejected' || error.reason === 'completed';
+}
+
 /**
  * Факт тренировки в процессе и его автосохранение: по одному запросу в полёте,
  * задержка для ввода, повторы при сбое и копия несохранённого в `sessionStorage`.
@@ -75,6 +80,8 @@ export class WorkoutFactStore {
   // Изменения во время запроса: после ответа уходит одно сохранение с актуальным телом.
   private queued = false;
   private attempt = 0;
+  // Тело, отклонённое сервером ошибкой 400 или 409: без изменений тренера повторно не отправляется.
+  private rejectedJson?: string;
   private typingTimer?: Timer;
   private retryTimer?: Timer;
   private request?: Promise<void>;
@@ -217,8 +224,12 @@ export class WorkoutFactStore {
     }
 
     const body = this.autosave;
-    if (JSON.stringify(body.payload) === this.confirmedJson) {
+    const json = JSON.stringify(body.payload);
+    if (json === this.confirmedJson) {
       this.clearNetworkError();
+      return Promise.resolve();
+    }
+    if (this.isRejected(json)) {
       return Promise.resolve();
     }
 
@@ -238,7 +249,7 @@ export class WorkoutFactStore {
       }
     } catch (error) {
       if (!this.finished && !this.stopped) {
-        this.applyFailure(classifySaveError(error));
+        this.applyFailure(classifySaveError(error), body);
       }
     } finally {
       this.setSending(false);
@@ -265,13 +276,18 @@ export class WorkoutFactStore {
     this.confirmedJson = JSON.stringify(toSessionPayload(session));
     this.drafts = applySavedIds(this.drafts, newSetKeys, session);
     this.error = undefined;
+    this.rejectedJson = undefined;
     this.attempt = 0;
     this.clearRetryTimer();
   }
 
   @action
-  private applyFailure(error: SaveError): void {
+  private applyFailure(error: SaveError, body: WorkoutFactBody): void {
     this.error = error;
+    if (isRejection(error)) {
+      this.rejectedJson = JSON.stringify(body.payload);
+    }
+
     if (error.reason === 'network') {
       this.queued = false;
       this.retryTimer = setTimeout(() => {
@@ -300,6 +316,10 @@ export class WorkoutFactStore {
       this.error = undefined;
       this.attempt = 0;
     }
+  }
+
+  private isRejected(json: string): boolean {
+    return this.error !== undefined && isRejection(this.error) && json === this.rejectedJson;
   }
 
   private syncBackup(): void {

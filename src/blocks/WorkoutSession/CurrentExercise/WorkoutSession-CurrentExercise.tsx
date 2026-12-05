@@ -8,6 +8,7 @@ import { WorkoutSessionExerciseHeader } from '../ExerciseHeader/WorkoutSession-E
 import { WorkoutSessionExerciseHistory } from '../ExerciseHistory/WorkoutSession-ExerciseHistory';
 import { WorkoutSessionPlanContext } from '../PlanContext/WorkoutSession-PlanContext';
 import { WorkoutSessionPosition } from '../Position/WorkoutSession-Position';
+import { WorkoutSessionSetHead } from '../SetHead/WorkoutSession-SetHead';
 import { WorkoutSessionSetList } from '../SetList/WorkoutSession-SetList';
 import { WorkoutSessionSetRow } from '../SetRow/WorkoutSession-SetRow';
 import { WorkoutSessionSkipExercise } from '../SkipExercise/WorkoutSession-SkipExercise';
@@ -71,6 +72,7 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
       {rest}
 
       <WorkoutSessionSetList>
+        <WorkoutSessionSetHead />
         {draft.sets.map((set, setPosition) => (
           <WorkoutSessionSetRow
             disabled={mutationDisabled}

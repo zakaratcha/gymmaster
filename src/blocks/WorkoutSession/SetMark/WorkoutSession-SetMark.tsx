@@ -1,8 +1,11 @@
 import { type FC, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
+import { CheckIcon, ResetIcon, TrackNextIcon } from '@radix-ui/react-icons';
 
 import { Button } from '../../Button/Button';
 import type { SetAction } from '../types';
+
+import './WorkoutSession-SetMark.scss';
 
 const cnWorkoutSessionSetMark = cn('WorkoutSession', 'SetMark');
 
@@ -12,6 +15,12 @@ const ACTION_LABELS: Readonly<Record<SetMarkAction, string>> = {
   done: 'Отметить выполненным',
   skip: 'Пропустить подход',
   unmark: 'Снять отметку'
+};
+
+const ACTION_ICONS: Readonly<Record<SetMarkAction, typeof CheckIcon>> = {
+  done: CheckIcon,
+  skip: TrackNextIcon,
+  unmark: ResetIcon
 };
 
 type WorkoutSessionSetMarkProps = {
@@ -33,15 +42,18 @@ export const WorkoutSessionSetMark: FC<WorkoutSessionSetMarkProps> = ({
     onAction(action, exercisePosition, setPosition);
   }, [action, exercisePosition, onAction, setPosition]);
 
+  const Icon = ACTION_ICONS[action];
+
   return (
     <Button
-      className={cnWorkoutSessionSetMark()}
+      aria-label={ACTION_LABELS[action]}
+      className={cnWorkoutSessionSetMark({ action })}
       color={action === 'done' ? 'primary' : 'ghost'}
       disabled={disabled}
       onClick={handleClick}
       size='s'
     >
-      {ACTION_LABELS[action]}
+      <Icon aria-hidden='true' height={20} width={20} />
     </Button>
   );
 };

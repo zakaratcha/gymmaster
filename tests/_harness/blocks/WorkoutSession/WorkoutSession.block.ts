@@ -58,6 +58,13 @@ function workoutSessionPath(page: PlaywrightPage): { readonly origin: string; re
   return { origin: url.origin, sessionPath: `/api/clients/${clientId}/workout-sessions/${sessionId}` };
 }
 
+type SavePayload = {
+  readonly exercises: readonly { readonly sets: readonly { readonly reps: number }[] }[];
+};
+
+/** Тела сохранений факта, отправленных страницей с начала наблюдения. */
+const saveRequestLogs = new WeakMap<PlaywrightPage, SavePayload[]>();
+
 type SessionSetBody = {
   readonly id: string;
   readonly reps: number;
@@ -113,7 +120,10 @@ export class WorkoutSessionBlock extends Block {
     previous: '.WorkoutSession-Previous',
     client: '.WorkoutSession-Client',
     split: '.WorkoutSession-Split',
-    rest: '.WorkoutSession-Rest'
+    rest: '.WorkoutSession-Rest',
+    setMark: '.WorkoutSession-SetMark',
+    actions: '.WorkoutSession-Actions',
+    startedAt: '.WorkoutSession-StartedAt'
   } as const;
 
   constructor(page: PlaywrightPage) {
@@ -1070,6 +1080,84 @@ export class WorkoutSessionBlock extends Block {
     await expect(row.getByRole('button', { name: action, exact: true })).toHaveCount(0);
   }
 
+  private currentSetRow(setPosition: number): Locator {
+    return this.currentExercise.locator(this.getSelector('setRow')).nth(setPosition);
+  }
+
+  /** Без прокрутки и раскрытия списка дня: заголовок и все подходы текущего упражнения над нижней панелью. */
+  async expectSetsOnScreen(exerciseName: string, count: number): Promise<void> {
+    await this.expectCurrentExercise(exerciseName);
+    const rows = this.currentExercise.locator(this.getSelector('setRow'));
+    await expect(rows).toHaveCount(count);
+
+    const scrolled = await this.findBySelector('scrollContainer').evaluate(
+      element => element.scrollTop + (element.ownerDocument.defaultView?.scrollY ?? 0)
+    );
+    expect(scrolled).toBe(0);
+
+    const title = await this.findBySelector('currentName').boundingBox();
+    expect(title?.y).toBeGreaterThanOrEqual(0);
+
+    const actions = await this.findBySelector('actions').boundingBox();
+    for (const row of await rows.all()) {
+      const box = await row.boundingBox();
+      expect((box?.y ?? Number.NaN) + (box?.height ?? Number.NaN)).toBeLessThanOrEqual(actions?.y ?? Number.NaN);
+      const marks = row.locator(this.getSelector('setMark'));
+      await expect(marks.first()).toBeVisible();
+      for (const mark of await marks.all()) {
+        await expect(mark).toBeInViewport({ ratio: 1 });
+      }
+    }
+  }
+
+  async expectCurrentSetAction(setPosition: number, action: SetMarkAction): Promise<void> {
+    await expect(this.currentSetRow(setPosition).getByRole('button', { name: action, exact: true })).toBeVisible();
+  }
+
+  async expectSetActionTapSize(exerciseName: string, setPosition: number, action: SetMarkAction): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    const box = await row.getByRole('button', { name: action, exact: true }).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+  }
+
+  /** Обрезанное значение прокручивается внутри поля: его ширина содержимого больше видимой. */
+  async expectSetValueFits(exerciseName: string, setPosition: number, field: SetInputField): Promise<void> {
+    await this.expectCurrentExercise(exerciseName);
+    const input = this.setInput(setPosition, field);
+    await expect(input).not.toHaveValue('');
+    const widths = await input.evaluate(element => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+    expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+  }
+
+  async expectSaveStatusFullyVisible(): Promise<void> {
+    await expect(this.findBySelector('saveStatus')).toBeInViewport({ ratio: 1 });
+  }
+
+  // Просвечивание автоматика видит только по вычисленным стилям панели.
+  async expectActionsOpaque(): Promise<void> {
+    const actions = this.findBySelector('actions');
+    await expect(actions).toBeVisible();
+    const style = await actions.evaluate(element => {
+      const computed = element.ownerDocument.defaultView?.getComputedStyle(element);
+      return { image: computed?.backgroundImage, color: computed?.backgroundColor, opacity: computed?.opacity };
+    });
+    expect(style.image).toBe('none');
+    // Непрозрачный цвет браузер отдаёт без альфа-канала.
+    expect(style.color).toMatch(/^rgb\(/);
+    expect(style.opacity).toBe('1');
+  }
+
+  async expectStartedAtOnOneLine(): Promise<void> {
+    const startedAt = this.findBySelector('startedAt');
+    await expect(startedAt).toBeVisible();
+    expect(await startedAt.textContent()).toMatch(/^с\u00A0\d{2}:\d{2}$/);
+    // Прямоугольников может быть несколько и в одной строке: строку задаёт общий верхний край.
+    const tops = await startedAt.evaluate(element => [...element.getClientRects()].map(rect => rect.top));
+    expect(tops.length).toBeGreaterThan(0);
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  }
+
   async expectNotice(text: string): Promise<void> {
     await expect(this.form.getByRole('status').filter({ hasText: text })).toHaveText(text);
   }
@@ -1275,6 +1363,64 @@ export class WorkoutSessionBlock extends Block {
         { timeout, intervals: [250] }
       )
       .toBe(value);
+  }
+
+  /** Начинает наблюдение за сохранениями факта; повторный вызов его не сбрасывает. */
+  watchSaves(): void {
+    if (saveRequestLogs.has(this.page)) {
+      return;
+    }
+
+    const log: SavePayload[] = [];
+    saveRequestLogs.set(this.page, log);
+    this.page.on('request', request => {
+      if (request.method() === 'PATCH' && SESSION_PATH.test(new URL(request.url()).pathname)) {
+        log.push(request.postDataJSON() as SavePayload);
+      }
+    });
+  }
+
+  private saveLog(): readonly SavePayload[] {
+    const log = saveRequestLogs.get(this.page);
+    if (log === undefined) {
+      throw new Error('Наблюдение за сохранениями факта не начато');
+    }
+
+    return log;
+  }
+
+  async expectNoSaveRequests(milliseconds: number): Promise<void> {
+    const log = this.saveLog();
+    await this.page.waitForTimeout(milliseconds);
+    expect(log).toEqual([]);
+  }
+
+  /** Ждёт сохранение с этими повторами, затем убеждается, что второго такого не последовало. */
+  async expectSingleSaveWithReps(setPosition: number, reps: number): Promise<void> {
+    const log = this.saveLog();
+    const count = (): number => log.filter(payload => payload.exercises[0]?.sets[setPosition]?.reps === reps).length;
+    await expect.poll(count).toBeGreaterThan(0);
+    await this.page.waitForTimeout(2000);
+    expect(count()).toBe(1);
+  }
+
+  async focusAndLeaveSetField(setPosition: number, field: SetInputField): Promise<void> {
+    await this.setInput(setPosition, field).focus();
+    await this.setInput(setPosition, field).blur();
+  }
+
+  async pressEnterInSetField(setPosition: number, field: SetInputField): Promise<void> {
+    await this.setInput(setPosition, field).press('Enter');
+  }
+
+  // Браузер без окна не скрывает страницу, не закрывая её: подменяется состояние и отправляется событие.
+  // Свойство задано значением: функцию-геттер tsx обернул бы в хелпер, которого нет на странице.
+  async hidePage(): Promise<void> {
+    await this.page.locator(':root').evaluate(root => {
+      const page = root.ownerDocument;
+      Object.defineProperty(page, 'visibilityState', { configurable: true, value: 'hidden' });
+      page.dispatchEvent(new Event('visibilitychange'));
+    });
   }
 
   // Запрос идёт с cookie браузера: отдельный вход через API отозвал бы его сессию.

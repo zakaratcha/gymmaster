@@ -13,6 +13,8 @@ export type InputProps = {
   readonly error?: string;
   /** Подсветка некорректного значения без текста ошибки. */
   readonly invalid?: boolean;
+  /** Поле для узкой колонки: малый горизонтальный отступ, у числа нет спиннера. */
+  readonly compact?: boolean;
 } & Pick<
   InputHTMLAttributes<HTMLInputElement>,
   | 'aria-label'
@@ -38,6 +40,7 @@ export const Input: FC<InputProps> = ({
   label,
   error,
   invalid = false,
+  compact = false,
   value,
   defaultValue,
   onBlur,
@@ -55,7 +58,7 @@ export const Input: FC<InputProps> = ({
   const hasLabel = label !== undefined && id !== undefined;
 
   return (
-    <div className={cnInput({ error: highlighted }, [className])}>
+    <div className={cnInput({ compact, error: highlighted }, [className])}>
       {hasLabel && (
         <Label.Root className={cnInput('Label')} htmlFor={id}>
           {label}

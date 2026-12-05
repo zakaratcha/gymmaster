@@ -1,3 +1,11 @@
 .WorkoutSession-SetInput {
   min-width: 0;
+
+  &_field_reps {
+    grid-column: 2;
+  }
+
+  &_field_weightKg {
+    grid-column: 3;
+  }
 }

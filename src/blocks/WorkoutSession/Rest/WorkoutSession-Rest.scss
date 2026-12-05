@@ -1,14 +1,13 @@
 .WorkoutSession-Rest {
   display: grid;
   align-items: center;
-  gap: var(--space-xs) var(--space-md);
-  grid-template-columns: auto 1fr;
+  gap: var(--space-xs) var(--space-sm);
+  grid-template-columns: auto 1fr auto;
   grid-template-areas:
-    "label label"
-    "clock status"
-    "actions actions";
+    "label label status"
+    "clock actions actions";
 
-  padding: var(--space-md);
+  padding: var(--space-sm);
 
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -41,6 +40,8 @@
     color: var(--color-text-muted);
 
     font-size: var(--font-size-sm);
+
+    justify-self: end;
   }
 
   > div {
@@ -48,6 +49,7 @@
 
     display: flex;
     flex-wrap: wrap;
+    justify-content: flex-end;
     gap: var(--space-sm);
   }
 

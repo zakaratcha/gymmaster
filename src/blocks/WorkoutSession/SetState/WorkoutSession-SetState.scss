@@ -1,5 +1,8 @@
 .WorkoutSession-SetState {
-  padding: 2px var(--space-sm);
+  grid-row: 2;
+  grid-column: 4 / -1;
+
+  padding: 0 var(--space-sm);
 
   color: var(--color-text-muted);
   border-radius: var(--radius-pill);
@@ -7,6 +10,9 @@
 
   font-size: var(--font-size-xs);
   font-weight: 600;
+  line-height: 1.4;
+
+  justify-self: start;
 
   &_status_done {
     color: var(--color-positive);

@@ -24,7 +24,7 @@ export const WorkoutSessionHeaderInfo: FC<WorkoutSessionHeaderInfoProps> = ({ cl
       {' · '}
       <WorkoutSessionSplit>{session.splitTag}</WorkoutSessionSplit>
       {' · '}
-      <WorkoutSessionStartedAt>с {formatSessionTime(session.startedAt)}</WorkoutSessionStartedAt>
+      <WorkoutSessionStartedAt>с&nbsp;{formatSessionTime(session.startedAt)}</WorkoutSessionStartedAt>
     </p>
   );
 };

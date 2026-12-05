@@ -8,6 +8,11 @@ import './WorkoutSession-SetInput.scss';
 
 const cnWorkoutSessionSetInput = cn('WorkoutSession', 'SetInput');
 
+const FIELD_LABELS: Readonly<Record<SetField, string>> = {
+  reps: 'Повторы',
+  weightKg: 'Вес, кг'
+};
+
 type WorkoutSessionSetInputProps = {
   readonly disabled: boolean;
   readonly exercisePosition: number;
@@ -48,7 +53,9 @@ export const WorkoutSessionSetInput: FC<WorkoutSessionSetInputProps> = ({
 
   return (
     <Input
-      className={cnWorkoutSessionSetInput({ invalid })}
+      aria-label={`${FIELD_LABELS[field]}, подход ${setPosition + 1}`}
+      className={cnWorkoutSessionSetInput({ field, invalid })}
+      compact
       disabled={disabled}
       invalid={invalid}
       onBlur={onBlur}

@@ -726,6 +726,61 @@ Then('состояние сохранения видно на экране', asy
   await new WorkoutSessionBlock(this.page).expectSaveStatusInViewport();
 });
 
+When(
+  'я ставлю курсор в поле повторов подхода {int} и ухожу из него, не меняя значение',
+  async function (this: CustomWorld, setPosition: number) {
+    const block = new WorkoutSessionBlock(this.page);
+    block.watchSaves();
+    await block.focusAndLeaveSetField(setPosition - 1, 'reps');
+  }
+);
+
+When(
+  'я нажимаю Enter в поле веса подхода {int}, не меняя значение',
+  async function (this: CustomWorld, setPosition: number) {
+    const block = new WorkoutSessionBlock(this.page);
+    block.watchSaves();
+    await block.pressEnterInSetField(setPosition - 1, 'weightKg');
+  }
+);
+
+When('страница скрывается', async function (this: CustomWorld) {
+  const block = new WorkoutSessionBlock(this.page);
+  block.watchSaves();
+  await block.hidePage();
+});
+
+When('страница скрывается дважды', async function (this: CustomWorld) {
+  const block = new WorkoutSessionBlock(this.page);
+  block.watchSaves();
+  await block.hidePage();
+  await block.hidePage();
+});
+
+When(
+  'я ввожу в подход {int} упражнения {string} повторы {string}, и страница сразу скрывается',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    block.watchSaves();
+    await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await block.hidePage();
+  }
+);
+
+Then(
+  'в течение {int} секунд сохранение факта не отправляется на сервер',
+  async function (this: CustomWorld, n: number) {
+    await new WorkoutSessionBlock(this.page).expectNoSaveRequests(n * 1000);
+  }
+);
+
+Then(
+  'сохранение факта с повторами {int} у подхода {int} отправляется на сервер один раз',
+  async function (this: CustomWorld, reps: number, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectSingleSaveWithReps(setPosition - 1, reps);
+  }
+);
+
 Then('во вкладке тренировки нет кнопки «Сохранить факт»', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectNoSaveButton();
 });
@@ -1021,4 +1076,69 @@ Then('форма нового упражнения не показывает д�
 
 Then('кнопка «Создать и добавить» неактивна', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectNewExerciseActionDisabled('Создать и добавить');
+});
+
+// Компактные подходы, нижняя панель и шапка
+
+Then(
+  'заголовок {string} и подходы 1–{int} этого упражнения видны на экране и не закрыты нижней панелью',
+  async function (this: CustomWorld, exerciseName: string, count: number) {
+    await new WorkoutSessionBlock(this.page).expectSetsOnScreen(exerciseName, count);
+  }
+);
+
+Then(
+  'у подхода {int} видно действие {string}',
+  async function (this: CustomWorld, setPosition: number, action: string) {
+    await new WorkoutSessionBlock(this.page).expectCurrentSetAction(setPosition - 1, action as SetMarkAction);
+  }
+);
+
+Then(
+  'у подходов {int}–{int} видно действие {string}',
+  async function (this: CustomWorld, from: number, to: number, action: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    for (let setPosition = from; setPosition <= to; setPosition += 1) {
+      await block.expectCurrentSetAction(setPosition - 1, action as SetMarkAction);
+    }
+  }
+);
+
+Then(
+  'у подхода {int} упражнения {string} кнопка {string} не меньше 44 × 44 px',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, action: string) {
+    await new WorkoutSessionBlock(this.page).expectSetActionTapSize(
+      exerciseName,
+      setPosition - 1,
+      action as SetMarkAction
+    );
+  }
+);
+
+Then(
+  'у подхода {int} упражнения {string} кнопки {string} и {string} не меньше 44 × 44 px',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, first: string, second: string) {
+    const block = new WorkoutSessionBlock(this.page);
+    await block.expectSetActionTapSize(exerciseName, setPosition - 1, first as SetMarkAction);
+    await block.expectSetActionTapSize(exerciseName, setPosition - 1, second as SetMarkAction);
+  }
+);
+
+Then(
+  'значение веса подхода {int} упражнения {string} видно в поле целиком',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).expectSetValueFits(exerciseName, setPosition - 1, 'weightKg');
+  }
+);
+
+Then('состояние сохранения целиком видно на экране', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSaveStatusFullyVisible();
+});
+
+Then('нижняя панель непрозрачна по всей высоте', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectActionsOpaque();
+});
+
+Then('время старта в шапке тренировки занимает одну строку', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectStartedAtOnOneLine();
 });

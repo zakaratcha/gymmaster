@@ -1,0 +1,14 @@
+.WorkoutSession-SetHead {
+  display: grid;
+  gap: var(--space-xs);
+  grid-template-columns: var(--set-row-columns);
+
+  color: var(--color-text-muted);
+
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+
+  > :first-child {
+    grid-column: 2;
+  }
+}

@@ -51,6 +51,22 @@
     }
   }
 
+  &_compact {
+    .Input-Control {
+      padding-right: var(--space-sm);
+      padding-left: var(--space-sm);
+
+      appearance: textfield;
+
+      &::-webkit-inner-spin-button,
+      &::-webkit-outer-spin-button {
+        margin: 0;
+
+        appearance: none;
+      }
+    }
+  }
+
   &_error {
     .Input-Control {
       border-color: var(--color-danger);
