@@ -5,6 +5,7 @@ import { PlusIcon } from '@radix-ui/react-icons';
 
 import type { CreateExerciseRequest, Exercise } from '../../services/exercises/exercises.models';
 import { createExercise, listExercises, updateExercise } from '../../services/exercises/exercises.service';
+import { selectExercises } from '../../services/exercises/exercises.utils';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
 import { Fab } from '../Fab/Fab';
@@ -65,24 +66,6 @@ type ExercisesState = {
   get activeExercises(): Exercise[];
   get archivedExercises(): Exercise[];
 };
-
-function matchesSearch(exercise: Exercise, query: string): boolean {
-  return exercise.name.toLowerCase().includes(query.toLowerCase());
-}
-
-function filterExercisesBySearch(exercises: readonly Exercise[], query: string): Exercise[] {
-  const trimmedQuery = query.trim();
-  if (trimmedQuery.length === 0) {
-    return [...exercises];
-  }
-
-  return exercises.filter(exercise => matchesSearch(exercise, trimmedQuery));
-}
-
-function selectExercises(exercises: readonly Exercise[], archived: boolean, query: string): Exercise[] {
-  const selected = exercises.filter(exercise => (exercise.archivedAt !== undefined) === archived);
-  return filterExercisesBySearch(selected, query);
-}
 
 function buildCreatePayload(name: string, notes: string): CreateExerciseRequest | undefined {
   const trimmedName = name.trim();

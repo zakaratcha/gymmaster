@@ -80,7 +80,10 @@ type WorkoutSessionState = {
   client?: Client;
   session?: WorkoutSessionModel;
   previousSession: WorkoutSessionModel | null;
+  // Весь справочник тренера, вместе с архивом.
   exercises: readonly Exercise[];
+  // Создание упражнения завершилось ошибкой, а справочник после этого не перечитан.
+  catalogStale: boolean;
   // Стор факта тренировки в процессе; у завершённой тренировки его нет.
   fact?: WorkoutFactStore;
   // Упражнения и подходы: из стора факта, у завершённой тренировки — с сервера.
@@ -107,6 +110,8 @@ type WorkoutSessionState = {
   setSession(value: WorkoutSessionModel, fact: WorkoutFactStore | undefined, focus: WorkoutFocus | null): void;
   setPreviousSession(value: WorkoutSessionModel | null): void;
   setExercises(value: readonly Exercise[]): void;
+  upsertExercise(value: Exercise): void;
+  markCatalogStale(): void;
   setCurrentPosition(value: number): void;
   setPickerOpen(value: boolean): void;
   setHistoryExerciseId(value: string | undefined): void;
@@ -201,6 +206,7 @@ export const WorkoutSession: FC = observer(() => {
   const state = useLocalObservable<WorkoutSessionState>(() => ({
     previousSession: null,
     exercises: [],
+    catalogStale: false,
     get drafts(): DraftExercise[] {
       if (this.fact !== undefined) {
         return this.fact.drafts;
@@ -228,6 +234,15 @@ export const WorkoutSession: FC = observer(() => {
     },
     setExercises(value) {
       this.exercises = value;
+      this.catalogStale = false;
+    },
+    upsertExercise(value) {
+      this.exercises = this.exercises.some(exercise => exercise.id === value.id)
+        ? this.exercises.map(exercise => (exercise.id === value.id ? value : exercise))
+        : [...this.exercises, value];
+    },
+    markCatalogStale() {
+      this.catalogStale = true;
     },
     setCurrentPosition(value) {
       this.currentPosition = value;
@@ -446,7 +461,7 @@ export const WorkoutSession: FC = observer(() => {
     try {
       const [session, exercises, client, previousSession] = await Promise.all([
         getWorkoutSession(clientId, sessionId),
-        listExercises(),
+        listExercises(true),
         getClientById(clientId),
         readPreviousWorkoutSession(clientId, sessionId)
       ]);
@@ -535,12 +550,8 @@ export const WorkoutSession: FC = observer(() => {
   );
 
   const handlePickCatalogExercise = useCallback(
-    (exerciseId: string) => {
-      const exercise = state.exercises.find(item => item.id === exerciseId);
-      if (exercise === undefined) {
-        return;
-      }
-
+    (exercise: Exercise) => {
+      state.upsertExercise(exercise);
       state.addExercise(exercise.id, exercise.name);
       state.setPickerOpen(false);
     },
@@ -866,11 +877,15 @@ export const WorkoutSession: FC = observer(() => {
       </WorkoutSessionMain>
       {inProgress && state.pickerOpen && (
         <WorkoutSessionExercisePicker
+          catalogStale={state.catalogStale}
           drafts={state.drafts}
           exercises={state.exercises}
+          key={session.id}
           mutationDisabled={mutationDisabled}
           onAdd={handlePickCatalogExercise}
+          onCatalogChange={state.setExercises}
           onClose={handleClosePicker}
+          onCreateFailed={state.markCatalogStale}
           onSelect={handlePickSessionExercise}
         />
       )}

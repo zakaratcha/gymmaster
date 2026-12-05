@@ -3,11 +3,15 @@ import { expect } from '@playwright/test';
 
 import type { UpdateExerciseRequest } from '../../../src/services/exercises/exercises.models';
 import {
+  archiveScenarioTrainerExercises,
   createScenarioTrainerClient,
   createScenarioTrainerExercise,
+  createScenarioTrainerPlan,
+  listScenarioTrainerClients,
   listScenarioTrainerExercises,
   updateScenarioTrainerExercise
 } from '../commands/admin/trainers';
+import { parsePlanText } from '../utils/planText';
 import type { ApiWorld } from '../world.api';
 
 async function updateScenarioExerciseByName(
@@ -35,6 +39,39 @@ Given('у созданного тренера есть архивное упра
 Given('у созданного тренера есть клиент {string}', async function (name: string) {
   await createScenarioTrainerClient({ name });
 });
+
+Given('все упражнения созданного тренера архивированы через API', async function () {
+  await archiveScenarioTrainerExercises();
+});
+
+Given(
+  'у созданного тренера есть упражнение {string} с заметкой {string}',
+  async function (name: string, notes: string) {
+    await createScenarioTrainerExercise({ name, notes });
+  }
+);
+
+Given(
+  'у созданного тренера есть план {string} клиента {string} с упражнениями {string}',
+  async function (splitTag: string, clientName: string, planText: string) {
+    const clients = await listScenarioTrainerClients();
+    const client = clients.find(item => item.name === clientName);
+    if (client === undefined) {
+      throw new Error(`Нет клиента «${clientName}» у учётки сценария`);
+    }
+
+    const catalog = await listScenarioTrainerExercises();
+    const exercises = parsePlanText(planText).map(({ name, sets }) => {
+      const exercise = catalog.find(item => item.name === name);
+      if (exercise === undefined) {
+        throw new Error(`Нет рабочего упражнения «${name}» у учётки сценария`);
+      }
+
+      return { exerciseId: exercise.id, sets };
+    });
+    await createScenarioTrainerPlan(client.id, { plannedDate: '2099-12-31', splitTag, exercises });
+  }
+);
 
 When('созданный тренер архивирует упражнение {string} через API', async function (this: ApiWorld, name: string) {
   this.exercise = await updateScenarioExerciseByName(name, { archived: true });

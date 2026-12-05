@@ -5,6 +5,8 @@ import { Block } from '../../classes/Block';
 
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
 const SESSION_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+$/;
+const EXERCISES_PATH = /\/api\/exercises(?:\?[^/]*)?$/;
+const EXERCISE_PATH = /\/api\/exercises\/[^/?]+$/;
 const PHRASE_PREFIX = 'Это как ';
 const DAY_ITEM_PREFIX = /^\d+\.\s*/;
 
@@ -13,6 +15,20 @@ export type SetMarkAction = 'Отметить выполненным' | 'Про�
 export type SaveStatusAction = 'Повторить' | 'Перезагрузить тренировку' | 'Закрыть вкладку' | 'Войти снова';
 
 export type SetInputField = 'reps' | 'weightKg';
+
+export type NewExerciseAction =
+  | 'Создать и добавить'
+  | 'Добавить существующее'
+  | 'Вернуть из архива и добавить'
+  | 'Всё равно создать';
+
+async function fulfillServerError(route: Route): Promise<void> {
+  await route.fulfill({
+    status: 500,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'Временная ошибка сервера' })
+  });
+}
 
 /** Перехват сохранений факта страницы: шаги создают блок заново, состояние живёт между шагами. */
 type SaveRouteControl = {
@@ -79,6 +95,8 @@ export class WorkoutSessionBlock extends Block {
     dayItem: '.WorkoutSession-DayItem',
     daySelect: '.WorkoutSession-DaySelect',
     exercisePicker: '.WorkoutSession-ExercisePicker',
+    pickerEmpty: '.WorkoutSession-PickerEmpty',
+    newExercise: '.WorkoutSession-NewExercise',
     menu: '.WorkoutSession-Menu',
     headerInfo: '.WorkoutSession-HeaderInfo',
     empty: '.WorkoutSession-Empty',
@@ -372,10 +390,198 @@ export class WorkoutSessionBlock extends Block {
   }
 
   async expectCatalogNotContains(exerciseName: string): Promise<void> {
-    await expect(this.pickerSection('Из справочника').getByRole('button').first()).toBeVisible();
+    await expect(this.pickerSection('Из справочника')).toBeVisible();
     await expect(
       this.pickerSection('Из справочника').getByRole('button', { name: exerciseName, exact: true })
     ).toHaveCount(0);
+  }
+
+  async expectSessionSectionContains(exerciseName: string): Promise<void> {
+    const position = await this.dayItemPosition(exerciseName);
+    await expect(
+      this.pickerSection('В этой тренировке').getByRole('button', {
+        name: `${position + 1}. ${exerciseName}`,
+        exact: true
+      })
+    ).toBeVisible();
+  }
+
+  async expectCatalogMessage(message: string): Promise<void> {
+    await expect(this.pickerSection('Из справочника').locator(this.getSelector('pickerEmpty'))).toHaveText(message);
+  }
+
+  private get searchInput(): Locator {
+    return this.picker.getByRole('textbox', { name: 'Поиск упражнения', exact: true });
+  }
+
+  async searchInPicker(query: string): Promise<void> {
+    await this.searchInput.fill(query);
+  }
+
+  async expectSearchValue(value: string): Promise<void> {
+    await expect(this.searchInput).toHaveValue(value);
+  }
+
+  // Сначала открытое окно: до showModal() проверка «не в фокусе» прошла бы впустую.
+  async expectSearchNotFocused(): Promise<void> {
+    await expect(this.picker).toBeVisible();
+    await expect(this.searchInput).toBeVisible();
+    await expect(this.searchInput).not.toBeFocused();
+  }
+
+  private pickerButton(name: string): Locator {
+    return this.picker.getByRole('button', { name, exact: true });
+  }
+
+  async expectPickerAction(name: string): Promise<void> {
+    await expect(this.pickerButton(name)).toBeVisible();
+  }
+
+  private get newExerciseForm(): Locator {
+    return this.picker.locator(this.getSelector('newExercise'));
+  }
+
+  private get newExerciseName(): Locator {
+    return this.newExerciseForm.getByRole('textbox', { name: 'Название', exact: true });
+  }
+
+  async openNewExercise(): Promise<void> {
+    await this.pickerButton('Новое упражнение').click();
+    await expect(this.newExerciseForm).toBeVisible();
+  }
+
+  async backFromNewExercise(): Promise<void> {
+    await this.pickerButton('Назад').click();
+    await expect(this.searchInput).toBeVisible();
+  }
+
+  async fillNewExerciseName(name: string): Promise<void> {
+    await this.newExerciseName.fill(name);
+  }
+
+  async expectNewExerciseName(name: string): Promise<void> {
+    await expect(this.newExerciseName).toHaveValue(name);
+  }
+
+  async expectNewExerciseNameFocused(): Promise<void> {
+    await expect(this.newExerciseName).toBeFocused();
+  }
+
+  async clickNewExerciseAction(action: NewExerciseAction): Promise<void> {
+    await this.pickerButton(action).click();
+  }
+
+  /** Повторная попытка возможна только после ответа на первую: ждём её ошибку. */
+  async retryCreate(): Promise<void> {
+    await this.expectNewExerciseMessage('Не удалось создать упражнение');
+    await this.clickNewExerciseAction('Создать и добавить');
+  }
+
+  /** Открывает окно выбора, если оно закрыто, и отправляет форму; исход проверяют следующие шаги. */
+  async submitNewExercise(exerciseName: string): Promise<void> {
+    await expect(this.form).toBeVisible();
+    if ((await this.picker.count()) === 0) {
+      await ((await this.form.locator(this.getSelector('empty')).count()) > 0
+        ? this.openFirstExercisePicker()
+        : this.openPicker());
+    }
+
+    await this.openNewExercise();
+    await this.fillNewExerciseName(exerciseName);
+    await this.clickNewExerciseAction('Создать и добавить');
+  }
+
+  async createFromPicker(exerciseName: string): Promise<void> {
+    await this.submitNewExercise(exerciseName);
+    await this.expectPickerClosed();
+    await this.expectCurrentExercise(exerciseName);
+  }
+
+  async closePicker(): Promise<void> {
+    await this.pickerButton('Закрыть').click();
+    await this.expectPickerClosed();
+  }
+
+  async expectPickerClosed(): Promise<void> {
+    await expect(this.picker).toHaveCount(0);
+  }
+
+  async expectNewExerciseMessage(message: string): Promise<void> {
+    await expect(this.newExerciseForm.getByText(message, { exact: true })).toBeVisible();
+  }
+
+  async expectNoNewExerciseMessage(message: string): Promise<void> {
+    await expect(this.newExerciseForm).toBeVisible();
+    await expect(this.newExerciseForm.getByText(message, { exact: true })).toHaveCount(0);
+  }
+
+  async expectNoNewExerciseAction(action: string): Promise<void> {
+    await expect(this.newExerciseForm).toBeVisible();
+    await expect(this.pickerButton(action)).toHaveCount(0);
+  }
+
+  async expectNewExerciseActionDisabled(action: NewExerciseAction): Promise<void> {
+    await expect(this.pickerButton(action)).toBeDisabled();
+  }
+
+  async failExerciseCreation(times?: number): Promise<void> {
+    let failed = 0;
+    await this.page.route(EXERCISES_PATH, async route => {
+      if (route.request().method() !== 'POST' || failed === times) {
+        await route.fallback();
+        return;
+      }
+
+      failed += 1;
+      await fulfillServerError(route);
+    });
+  }
+
+  /** Запрос создания остаётся без ответа до конца сценария. */
+  async delayExerciseCreation(): Promise<void> {
+    await this.page.route(EXERCISES_PATH, async route => {
+      if (route.request().method() !== 'POST') {
+        await route.fallback();
+      }
+    });
+  }
+
+  /** Сервер выполняет создание, а страница получает обрыв связи вместо ответа. */
+  async loseExerciseCreationResponse(): Promise<void> {
+    await this.page.route(EXERCISES_PATH, async route => {
+      if (route.request().method() !== 'POST') {
+        await route.fallback();
+        return;
+      }
+
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      await route.abort('internetdisconnected');
+    });
+  }
+
+  /** Ставится на открытой тренировке: первое чтение справочника уже прошло. */
+  async failExerciseReading(): Promise<void> {
+    await expect(this.form).toBeVisible();
+    await this.page.route(EXERCISES_PATH, async route => {
+      if (route.request().method() !== 'GET') {
+        await route.fallback();
+        return;
+      }
+
+      await fulfillServerError(route);
+    });
+  }
+
+  async failExerciseUpdate(): Promise<void> {
+    await this.page.route(EXERCISE_PATH, async route => {
+      if (route.request().method() !== 'PATCH') {
+        await route.fallback();
+        return;
+      }
+
+      await fulfillServerError(route);
+    });
   }
 
   async expectSingleEmptySet(): Promise<void> {

@@ -89,3 +89,10 @@ Then('на экране упражнений отображается подск
   await list.waitForListReady();
   expect(await list.getEmptyStateText()).toBe(text);
 });
+
+Then(
+  'рабочий список содержит {int} упражнение/упражнения {string}',
+  async function (this: CustomWorld, count: number, name: string) {
+    await new ExercisesBlock(this.page).expectActiveCount(name, count);
+  }
+);

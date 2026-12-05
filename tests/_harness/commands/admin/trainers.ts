@@ -10,6 +10,12 @@ import type {
   ExerciseResponse,
   UpdateExerciseRequest
 } from '../../../../src/services/exercises/exercises.models';
+import { plansClient } from '../../../../src/services/plans/plans.client';
+import type {
+  CreatePlannedWorkoutRequest,
+  PlannedWorkout,
+  PlanResponse
+} from '../../../../src/services/plans/plans.models';
 import { adminTrainersClient } from '../../../../src/services/trainers/trainers.client';
 import type {
   AdminTrainer,
@@ -154,6 +160,26 @@ export async function updateScenarioTrainerExercise(id: string, payload: UpdateE
     payload
   );
   return response.exercise;
+}
+
+export async function archiveScenarioTrainerExercises(): Promise<void> {
+  for (const exercise of await listScenarioTrainerExercises()) {
+    await updateScenarioTrainerExercise(exercise.id, { archived: true });
+  }
+}
+
+export async function createScenarioTrainerPlan(
+  clientId: string,
+  payload: CreatePlannedWorkoutRequest
+): Promise<PlannedWorkout> {
+  const email = await ensureScenarioTrainerSession();
+  const response = await requestWithEmailSession<PlanResponse, [string, CreatePlannedWorkoutRequest]>(
+    email,
+    plansClient.create,
+    clientId,
+    payload
+  );
+  return response.plan;
 }
 
 export async function createScenarioTrainerClient(payload: CreateClientRequest): Promise<Client> {

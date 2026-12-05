@@ -50,6 +50,14 @@ export class ExercisesBlock extends Block {
     await content.locator('.ExerciseList, .Exercises-Archive').waitFor({ state: 'visible' });
   }
 
+  /** Сколько упражнений с этим названием в рабочем списке. */
+  async expectActiveCount(name: string, count: number): Promise<void> {
+    await this.waitForListReady();
+    await expect(
+      this.findBySelector('root').locator('.ExerciseList-RowName').getByText(name, { exact: true })
+    ).toHaveCount(count);
+  }
+
   async expectRoot(): Promise<void> {
     await expect(this.findBySelector('root')).toBeVisible();
   }

@@ -16,6 +16,7 @@ export type InputProps = {
 } & Pick<
   InputHTMLAttributes<HTMLInputElement>,
   | 'aria-label'
+  | 'autoFocus'
   | 'defaultValue'
   | 'disabled'
   | 'inputMode'
@@ -31,6 +32,7 @@ export type InputProps = {
 
 export const Input: FC<InputProps> = ({
   'aria-label': ariaLabel,
+  autoFocus,
   id,
   className,
   label,
@@ -62,6 +64,7 @@ export const Input: FC<InputProps> = ({
       <input
         aria-invalid={highlighted ? true : undefined}
         aria-label={ariaLabel}
+        autoFocus={autoFocus}
         className={cnInput('Control')}
         defaultValue={defaultValue}
         disabled={disabled}

@@ -1,0 +1,11 @@
+.WorkoutSession-NewExercise {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+
+  p {
+    margin: 0;
+
+    overflow-wrap: anywhere;
+  }
+}
