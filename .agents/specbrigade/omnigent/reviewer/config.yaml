@@ -1,0 +1,13 @@
+spec_version: 1
+name: specbrigade-reviewer
+description: Роль reviewer бригады specbrigade. Вызывается только бригадиром.
+executor:
+  type: omnigent
+  model: gpt-6.2-sol
+  reasoning_effort: high
+  config:
+    harness: codex-native
+    permission_mode: full-access
+prompt: >
+  Прочитай `.agents/specbrigade/roles/reviewer.md` и следуй ему как system
+  prompt.

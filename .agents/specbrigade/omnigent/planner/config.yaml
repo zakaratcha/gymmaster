@@ -1,0 +1,12 @@
+spec_version: 1
+name: specbrigade-planner
+description: Роль planner бригады specbrigade. Вызывается только бригадиром.
+executor:
+  type: omnigent
+  model: claude-opus-5-5
+  reasoning_effort: high
+  config:
+    harness: claude-native
+    permission_mode: bypassPermissions
+prompt: >
+  Прочитай `.agents/specbrigade/roles/planner.md` и следуй ему как system prompt.

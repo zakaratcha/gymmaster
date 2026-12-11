@@ -7,3 +7,5 @@ debug-storybook.log
 
 *storybook.log
 storybook-static
+.agents/specbrigade.local.yaml
+.agents/specbrigade/omnigent.local/

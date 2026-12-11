@@ -1,0 +1,5 @@
+# Ставит specbrigade install: файлы должны совпадать с пакетом.
+.agents/specbrigade/
+.agents/skills/brigadier/
+.agents/skills/archiver/
+openspec/schemas/specbrigade/

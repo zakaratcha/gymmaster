@@ -1,1 +1,0 @@
-../../.agents/agents/cursor/implementer.md
