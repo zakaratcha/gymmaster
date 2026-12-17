@@ -9,3 +9,4 @@ debug-storybook.log
 storybook-static
 .agents/specbrigade.local.yaml
 .agents/specbrigade/omnigent.local/
+.agents/plans/
