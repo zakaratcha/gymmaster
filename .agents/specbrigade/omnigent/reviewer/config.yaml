@@ -3,7 +3,7 @@ name: specbrigade-reviewer
 description: Роль reviewer бригады specbrigade. Вызывается только бригадиром.
 executor:
   type: omnigent
-  model: gpt-6.2-sol
+  model: gpt-6.3-astra
   reasoning_effort: high
   config:
     harness: codex-native

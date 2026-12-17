@@ -2,4 +2,5 @@
 .agents/specbrigade/
 .agents/skills/brigadier/
 .agents/skills/archiver/
+.agents/skills/foreman/
 openspec/schemas/specbrigade/
