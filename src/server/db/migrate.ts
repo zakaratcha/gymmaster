@@ -33,6 +33,17 @@ function runSqlMigrationUnlessColumn(filename: string, table: string, column: st
   })();
 }
 
+/** Миграция с `DROP COLUMN`: признак применения — колонки уже нет. */
+function runSqlMigrationIfColumn(filename: string, table: string, column: string): void {
+  const sqlite = getSqlite();
+  const sql = readMigration(filename);
+  sqlite.transaction(() => {
+    if (hasColumn(table, column)) {
+      sqlite.exec(sql);
+    }
+  })();
+}
+
 export async function migrate(): Promise<void> {
   runSqlMigration('0001_init.sql');
   runSqlMigration('0002_clients.sql');
@@ -41,7 +52,7 @@ export async function migrate(): Promise<void> {
   runSqlMigration('0005_workout_sessions.sql');
   runSqlMigration('0006_client_split_tags.sql');
   runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
-  runSqlMigrationUnlessColumn('0008_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
+  runSqlMigrationIfColumn('0009_drop_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
   normalizeStoredExerciseNames();
   await seedExercises();
 }

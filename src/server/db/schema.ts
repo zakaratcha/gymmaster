@@ -97,7 +97,6 @@ export const plannedExercises = sqliteTable(
       .notNull()
       .references(() => exercises.id),
     position: integer('position').notNull(),
-    restSeconds: integer('rest_seconds'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull()
   },

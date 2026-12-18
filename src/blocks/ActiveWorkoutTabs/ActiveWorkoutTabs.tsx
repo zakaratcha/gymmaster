@@ -48,7 +48,6 @@ export const ActiveWorkoutTabs: FC<ActiveWorkoutTabsProps> = ({
           key={session.id}
           label={getFirstName(session.clientName)}
           live
-          sessionId={session.id}
           to={`/workouts/${encodeURIComponent(session.clientId)}/${encodeURIComponent(session.id)}`}
         />
       ))}

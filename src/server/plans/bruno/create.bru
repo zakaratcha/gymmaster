@@ -24,13 +24,12 @@ body:json {
         "sets": [
           { "reps": 8, "weightKg": 80 },
           { "reps": 8, "weightKg": 80 }
-        ],
-        "restSeconds": 90
+        ]
       }
     ]
   }
 }
 
 docs {
-  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и exerciseId упражнения справочника. Ожидается 201 и plan с id. restSeconds необязателен: целое от 1 до 3600 или null; иначе 400 «Поле restSeconds должно быть целым числом секунд от 1 до 3600».
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и exerciseId упражнения справочника. Ожидается 201 и plan с id.
 }

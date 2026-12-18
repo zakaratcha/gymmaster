@@ -25,7 +25,6 @@ import {
   positionAfterRemove,
   resolveFocusPosition
 } from '../../services/workoutSessions/workoutFocus.utils';
-import { resolveRestDuration, shouldAutoStartRest } from '../../services/workoutSessions/workoutRest.utils';
 import type {
   WorkoutFocus,
   WorkoutSession as WorkoutSessionModel,
@@ -43,7 +42,6 @@ import {
 import { isExercisePlanClosed, skipPendingSets } from '../../services/workoutSessions/workoutSets.utils';
 import { TransientNoticeStore } from '../../stores/transientNotice.store';
 import { type WorkoutFactStore, workoutFactStores } from '../../stores/workoutFact.store';
-import { workoutRests } from '../../stores/workoutRest.store';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
@@ -68,7 +66,6 @@ import { WorkoutSessionMenu } from './Menu/WorkoutSession-Menu';
 import { WorkoutSessionMeta } from './Meta/WorkoutSession-Meta';
 import { WorkoutSessionNotice } from './Notice/WorkoutSession-Notice';
 import { WorkoutSessionPrevious } from './Previous/WorkoutSession-Previous';
-import { WorkoutSessionRest } from './Rest/WorkoutSession-Rest';
 import { WorkoutSessionTitle } from './Title/WorkoutSession-Title';
 import type { DraftExercise, DraftSet, ExerciseAction, SetAction, SetField } from './types';
 
@@ -377,12 +374,6 @@ export const WorkoutSession: FC = observer(() => {
         ),
         'immediate'
       );
-      const draft = this.drafts[exercisePosition];
-      const session = this.session;
-      if (status === 'done' && draft !== undefined && session !== undefined && shouldAutoStartRest(draft.sets)) {
-        const planExercise = session.plan?.exercises.find(exercise => exercise.exerciseId === draft.exerciseId);
-        workoutRests.start(session.id, resolveRestDuration(planExercise).seconds);
-      }
       if (status !== 'pending') {
         this.advanceIfPlanClosed(exercisePosition);
       }
@@ -778,7 +769,6 @@ export const WorkoutSession: FC = observer(() => {
     currentDraft === undefined
       ? undefined
       : session?.plan?.exercises.find(exercise => exercise.exerciseId === currentDraft.exerciseId);
-  const restDuration = resolveRestDuration(planExercise);
 
   return (
     <div className={cnWorkoutSession()}>
@@ -832,13 +822,6 @@ export const WorkoutSession: FC = observer(() => {
                   invalidKeys={fact.invalidKeys}
                   mutationDisabled={mutationDisabled}
                   planExercise={planExercise}
-                  rest={
-                    <WorkoutSessionRest
-                      durationSeconds={restDuration.seconds}
-                      sessionId={session.id}
-                      source={restDuration.source}
-                    />
-                  }
                   onOpenHistory={handleOpenHistory}
                   onSetAction={handleSetAction}
                   onSetBlur={handleSetBlur}

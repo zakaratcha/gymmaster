@@ -104,14 +104,6 @@ Then('через API нет активной тренировки клиента
   expect(await readActiveWorkoutSessions(this.page)).not.toContain(name);
 });
 
-Then('таб {string} показывает метку {string}', async function (this: CustomWorld, name: string, phase: string) {
-  await new ActiveWorkoutTabsBlock(this.page).expectPhase(name, phase);
-});
-
-Then('таб {string} не показывает метку фазы', async function (this: CustomWorld, name: string) {
-  await new ActiveWorkoutTabsBlock(this.page).expectNoPhase(name);
-});
-
 Then(
   'табы {string} и {string} показывают точку идущей тренировки перед именем',
   async function (this: CustomWorld, first: string, second: string) {
@@ -121,9 +113,6 @@ Then(
   }
 );
 
-Then(
-  'метка {string} на табе {string} — плашка со значком секундомера без точки и кружка',
-  async function (this: CustomWorld, phase: string, name: string) {
-    await new ActiveWorkoutTabsBlock(this.page).expectPhaseBadge(name, phase);
-  }
-);
+Then('главная вкладка не показывает точку', async function (this: CustomWorld) {
+  await new ActiveWorkoutTabsBlock(this.page).expectNoLiveDot('Главная');
+});

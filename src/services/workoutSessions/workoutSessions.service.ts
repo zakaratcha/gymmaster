@@ -1,6 +1,5 @@
 import { ApiError, type RequestConfig } from '../api/api.models';
 import type { WorkoutFactBackup } from './workoutFact.models';
-import type { WorkoutRest } from './workoutRest.models';
 import { workoutSessionsClient } from './workoutSessions.client';
 import type {
   ActiveWorkoutSession,
@@ -10,11 +9,12 @@ import type {
   WorkoutFocus,
   WorkoutSession
 } from './workoutSessions.models';
-import { isWorkoutFactBackup, isWorkoutFocus, isWorkoutRest } from './workoutSessions.typeguards';
+import { isWorkoutFactBackup, isWorkoutFocus } from './workoutSessions.typeguards';
 
 const WORKOUT_FOCUS_STORAGE_KEY_PREFIX = 'gymmaster:workoutFocus:';
 const WORKOUT_FACT_STORAGE_KEY_PREFIX = 'gymmaster:workoutFact:';
-const WORKOUT_REST_STORAGE_KEY_PREFIX = 'gymmaster:workoutRest:';
+// Ключи упразднённого отдыха между подходами: прежняя версия хранила по ним таймеры отдыха.
+const LEGACY_REST_STORAGE_KEY_PREFIX = 'gymmaster:workoutRest:';
 
 function workoutFocusStorageKey(sessionId: string): string {
   return `${WORKOUT_FOCUS_STORAGE_KEY_PREFIX}${sessionId}`;
@@ -80,62 +80,23 @@ export function clearWorkoutFactBackup(sessionId: string): void {
   }
 }
 
-function workoutRestStorageKey(sessionId: string): string {
-  return `${WORKOUT_REST_STORAGE_KEY_PREFIX}${sessionId}`;
-}
-
-function readWorkoutRest(key: string): WorkoutRest | null {
+/** Убирает из этой вкладки браузера записи, оставшиеся от прежней версии. */
+export function removeLegacyRestStorage(): void {
   try {
-    const raw = sessionStorage.getItem(key);
-    if (raw === null) {
-      return null;
-    }
-
-    const parsed: unknown = JSON.parse(raw);
-    return isWorkoutRest(parsed) ? { endsAt: parsed.endsAt } : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Отдых тренировок в этой вкладке браузера по id тренировки; битые записи пропускаются. */
-export function readWorkoutRests(): ReadonlyMap<string, WorkoutRest> {
-  const rests = new Map<string, WorkoutRest>();
-  try {
+    // Сначала ключи, потом удаление: удаление во время обхода сдвигает индексы `key(i)`.
     const keys: string[] = [];
     for (let index = 0; index < sessionStorage.length; index += 1) {
       const key = sessionStorage.key(index);
-      if (key?.startsWith(WORKOUT_REST_STORAGE_KEY_PREFIX) === true) {
+      if (key?.startsWith(LEGACY_REST_STORAGE_KEY_PREFIX) === true) {
         keys.push(key);
       }
     }
 
     for (const key of keys) {
-      const rest = readWorkoutRest(key);
-      if (rest !== null) {
-        rests.set(key.slice(WORKOUT_REST_STORAGE_KEY_PREFIX.length), rest);
-      }
+      sessionStorage.removeItem(key);
     }
   } catch {
-    // Хранилище недоступно: отдых не запускался.
-  }
-
-  return rests;
-}
-
-export function saveWorkoutRest(sessionId: string, rest: WorkoutRest): void {
-  try {
-    sessionStorage.setItem(workoutRestStorageKey(sessionId), JSON.stringify({ endsAt: rest.endsAt }));
-  } catch {
-    // Хранилище недоступно: отдых переживёт уход с вкладки, но не перезагрузку.
-  }
-}
-
-export function clearWorkoutRest(sessionId: string): void {
-  try {
-    sessionStorage.removeItem(workoutRestStorageKey(sessionId));
-  } catch {
-    // Хранилище недоступно: копии нет.
+    // Хранилище недоступно: удалять нечего.
   }
 }
 

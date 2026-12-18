@@ -112,18 +112,6 @@ Given(
   }
 );
 
-Given('создан план с упражнением с отдыхом {int}', async function (this: ApiWorld, restSeconds: number) {
-  if (this.exercise === undefined) {
-    throw new Error('Нет упражнения для создания плана');
-  }
-
-  this.plan = await createPlan(requireClient.call(this), {
-    plannedDate: '2099-12-31',
-    splitTag: 'ноги',
-    exercises: [{ exerciseId: this.exercise.id, sets: [{ reps: 8, weightKg: 80 }], restSeconds }]
-  });
-});
-
 When(
   'я создаю план через API на дату {string} с тегом {string}',
   async function (this: ApiWorld, plannedDate: string, splitTag: string) {
@@ -374,23 +362,10 @@ function requirePlanExercise(plan: PlannedWorkout | undefined, exerciseName: str
 }
 
 Then(
-  'упражнение {string} плана через API содержит отдых {int}',
-  function (this: ApiWorld, exerciseName: string, restSeconds: number) {
+  'упражнение {string} плана через API не содержит поля restSeconds',
+  function (this: ApiWorld, exerciseName: string) {
     expect(this.lastError).toBeUndefined();
-    expect(requirePlanExercise(this.plan, exerciseName).restSeconds).toBe(restSeconds);
-  }
-);
-
-Then('упражнение {string} плана через API без отдыха', function (this: ApiWorld, exerciseName: string) {
-  expect(this.lastError).toBeUndefined();
-  expect(requirePlanExercise(this.plan, exerciseName).restSeconds).toBeNull();
-});
-
-Then(
-  'упражнение {string} сохранённого плана через API содержит отдых {int}',
-  async function (this: ApiWorld, exerciseName: string, restSeconds: number) {
-    const { clientId, planId } = requirePlan.call(this);
-    const saved = await getPlan(clientId, planId);
-    expect(requirePlanExercise(saved, exerciseName).restSeconds).toBe(restSeconds);
+    // Ключа нет в JSON ответа совсем: `restSeconds: null` тоже нарушение.
+    expect(Object.hasOwn(requirePlanExercise(this.plan, exerciseName), 'restSeconds')).toBe(false);
   }
 );

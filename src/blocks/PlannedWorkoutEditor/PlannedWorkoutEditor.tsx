@@ -13,7 +13,6 @@ import type {
   PlannedWorkout
 } from '../../services/plans/plans.models';
 import { createPlan, getPlanById, updatePlan } from '../../services/plans/plans.service';
-import { parsePlanRestInput } from '../../services/plans/plans.utils';
 import { listSplitTags } from '../../services/splitTags/splitTags.service';
 import { Button } from '../Button/Button';
 import { Input } from '../Input/Input';
@@ -33,8 +32,6 @@ type DraftExercise = {
   exerciseId: string;
   exerciseName: string;
   sets: DraftSet[];
-  /** Поле «Отдых»: секунды или «м:сс», пусто — без отдыха. */
-  rest: string;
 };
 
 type PlannedWorkoutEditorState = {
@@ -66,7 +63,6 @@ type PlannedWorkoutEditorState = {
   addSet(exercisePosition: number): void;
   removeSet(exercisePosition: number, setPosition: number): void;
   setSetValue(exercisePosition: number, setPosition: number, field: keyof DraftSet, value: string): void;
-  setRest(exercisePosition: number, value: string): void;
 };
 
 function formatDateInput(date: Date): string {
@@ -121,12 +117,7 @@ function buildPayload(
       sets.push({ reps, weightKg });
     }
 
-    const rest = parsePlanRestInput(draft.rest);
-    if (!rest.ok) {
-      return { error: `Отдых для «${draft.exerciseName}»: укажите секунды или м:сс от 1 с до 60:00` };
-    }
-
-    exercises.push({ exerciseId: draft.exerciseId, sets, restSeconds: rest.value });
+    exercises.push({ exerciseId: draft.exerciseId, sets });
   }
 
   return { payload: { plannedDate, splitTag: normalizedTag, exercises } };
@@ -144,8 +135,7 @@ function toDraftExercises(plan: PlannedWorkout): DraftExercise[] {
   return plan.exercises.map(exercise => ({
     exerciseId: exercise.exerciseId,
     exerciseName: exercise.exerciseName,
-    sets: exercise.sets.map(set => ({ reps: `${set.reps}`, weightKg: `${set.weightKg}` })),
-    rest: exercise.restSeconds === null ? '' : `${exercise.restSeconds}`
+    sets: exercise.sets.map(set => ({ reps: `${set.reps}`, weightKg: `${set.weightKg}` }))
   }));
 }
 
@@ -257,35 +247,6 @@ const PlannedSetInput: FC<PlannedSetInputProps> = ({ exercisePosition, field, se
   );
 };
 
-type PlannedRestInputProps = {
-  readonly exerciseName: string;
-  readonly exercisePosition: number;
-  readonly value: string;
-  onChange(exercisePosition: number, value: string): void;
-};
-
-const PlannedRestInput: FC<PlannedRestInputProps> = ({ exerciseName, exercisePosition, value, onChange }) => {
-  const handleChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      onChange(exercisePosition, event.target.value);
-    },
-    [exercisePosition, onChange]
-  );
-
-  return (
-    <Input
-      aria-label={`Отдых для «${exerciseName}»`}
-      className={cnPlannedWorkoutEditor('Rest')}
-      id={`plan-rest-${exercisePosition}`}
-      inputMode='text'
-      label='Отдых'
-      onChange={handleChange}
-      placeholder='90 или 1:30'
-      value={value}
-    />
-  );
-};
-
 export const PlannedWorkoutEditor: FC = observer(() => {
   const navigate = useNavigate();
   const { id: clientId, planId } = useParams<{ id: string; planId: string }>();
@@ -338,8 +299,7 @@ export const PlannedWorkoutEditor: FC = observer(() => {
         {
           exerciseId,
           exerciseName,
-          sets: [{ reps: '', weightKg: '' }],
-          rest: ''
+          sets: [{ reps: '', weightKg: '' }]
         }
       ];
     },
@@ -409,9 +369,6 @@ export const PlannedWorkoutEditor: FC = observer(() => {
         next.push({ ...draft, sets });
       }
       this.drafts = next;
-    },
-    setRest(exercisePosition, value) {
-      this.drafts = this.drafts.map((draft, index) => (index === exercisePosition ? { ...draft, rest: value } : draft));
     }
   }));
 
@@ -504,13 +461,6 @@ export const PlannedWorkoutEditor: FC = observer(() => {
   const handleSetChange = useCallback(
     (exercisePosition: number, setPosition: number, field: 'reps' | 'weightKg', value: string) => {
       state.setSetValue(exercisePosition, setPosition, field, value);
-    },
-    [state]
-  );
-
-  const handleRestChange = useCallback(
-    (exercisePosition: number, value: string) => {
-      state.setRest(exercisePosition, value);
     },
     [state]
   );
@@ -695,12 +645,6 @@ export const PlannedWorkoutEditor: FC = observer(() => {
                       className={cnPlannedWorkoutEditor('AddSet')}
                       exercisePosition={exercisePosition}
                       onAction={handleSetAction}
-                    />
-                    <PlannedRestInput
-                      exerciseName={draft.exerciseName}
-                      exercisePosition={exercisePosition}
-                      value={draft.rest}
-                      onChange={handleRestChange}
                     />
                   </article>
                 ))}

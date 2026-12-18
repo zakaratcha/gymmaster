@@ -49,8 +49,7 @@ function toPublicPlan(
       return {
         exerciseId: plannedExerciseRow.exerciseId,
         exerciseName,
-        sets: setsByExercise.get(plannedExerciseRow.id) ?? [],
-        restSeconds: plannedExerciseRow.restSeconds
+        sets: setsByExercise.get(plannedExerciseRow.id) ?? []
       };
     })
   };
@@ -209,7 +208,6 @@ export async function createPlan(
           plannedWorkoutId: id,
           exerciseId: exercise.exerciseId,
           position: exercisePosition,
-          restSeconds: exercise.restSeconds,
           createdAt: now,
           updatedAt: now
         })
@@ -301,7 +299,6 @@ export async function updatePlan(
             plannedWorkoutId: planId,
             exerciseId: exercise.exerciseId,
             position: exercisePosition,
-            restSeconds: exercise.restSeconds,
             createdAt: now,
             updatedAt: now
           })

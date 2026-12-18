@@ -10,7 +10,6 @@ export class ActiveWorkoutTabsBlock extends Block {
     tab: '.ActiveWorkoutTabs-Tab',
     tabName: '.ActiveWorkoutTabs-TabName',
     activeTabName: '.ActiveWorkoutTabs-Tab_active .ActiveWorkoutTabs-TabName',
-    phase: '.ActiveWorkoutTabs-Phase',
     loading: '.ActiveWorkoutTabs-Loading',
     error: '.ActiveWorkoutTabs-Error',
     errorText: '.ActiveWorkoutTabs-Error p',
@@ -46,10 +45,6 @@ export class ActiveWorkoutTabsBlock extends Block {
     await this.tabByName(name).first().click();
   }
 
-  async expectPhase(name: string, phase: string): Promise<void> {
-    await expect(this.tabByName(name).locator(this.selectors.phase)).toHaveText(new RegExp(`^${phase}$`));
-  }
-
   // Точка идущей тренировки — псевдоэлемент: иначе, чем по вычисленным стилям, её не увидеть.
   async expectLiveDot(name: string): Promise<void> {
     const tab = this.tabByName(name);
@@ -62,33 +57,15 @@ export class ActiveWorkoutTabsBlock extends Block {
     expect(dot.width).toBeGreaterThan(0);
   }
 
-  async expectPhaseBadge(name: string, phase: string): Promise<void> {
-    await this.expectPhase(name, phase);
-    const badge = this.tabByName(name).locator(this.selectors.phase);
-    await expect(badge.locator('svg')).toBeVisible();
-    await expect(badge).not.toContainText(/[●○]/);
-    const style = await badge.evaluate(element => {
-      const computed = element.ownerDocument.defaultView?.getComputedStyle(element);
-      return {
-        background: computed?.backgroundColor,
-        borderColor: computed?.borderTopColor,
-        borderWidth: Number.parseFloat(computed?.borderTopWidth ?? '0')
-      };
+  // Без точки у `::before` нет содержимого; ширина без содержимого — `auto`, то есть не число.
+  async expectNoLiveDot(name: string): Promise<void> {
+    const tab = this.tabByName(name);
+    await expect(tab).toBeVisible();
+    const dot = await tab.evaluate(element => {
+      const style = element.ownerDocument.defaultView?.getComputedStyle(element, '::before');
+      return { content: style?.content ?? 'none', width: Number.parseFloat(style?.width ?? '0') };
     });
-    const stripBackground = await this.findBySelector('root').evaluate(
-      element => element.ownerDocument.defaultView?.getComputedStyle(element).backgroundColor
-    );
-    // Непрозрачный цвет браузер отдаёт без альфа-канала.
-    expect(style.background).toMatch(/^rgb\(/);
-    // Фон плашки может совпадать с фоном полосы табов: тогда её видно только по границе.
-    expect(style.borderWidth).toBeGreaterThan(0);
-    expect(style.borderColor).toMatch(/^rgb\(/);
-    expect(style.borderColor).not.toBe(stripBackground);
-  }
-
-  async expectNoPhase(name: string): Promise<void> {
-    await expect(this.tabByName(name)).toHaveCount(1);
-    await expect(this.tabByName(name).locator(this.selectors.phase)).toHaveCount(0);
+    expect(dot.content === 'none' || dot.width === 0).toBe(true);
   }
 
   async openHome(): Promise<void> {

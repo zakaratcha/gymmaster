@@ -910,42 +910,6 @@ Then(
   }
 );
 
-When('я нажимаю {string} в блоке отдыха', async function (this: CustomWorld, action: string) {
-  await new WorkoutSessionBlock(this.page).clickRestAction(action);
-});
-
-Then('блок отдыха показывает {string}', async function (this: CustomWorld, text: string) {
-  await new WorkoutSessionBlock(this.page).expectRestText(text);
-});
-
-Then('блок отдыха показывает {string} и {string}', async function (this: CustomWorld, first: string, second: string) {
-  const block = new WorkoutSessionBlock(this.page);
-  await block.expectRestText(first);
-  await block.expectRestText(second);
-});
-
-Then('в блоке отдыха есть действие {string}', async function (this: CustomWorld, action: string) {
-  await new WorkoutSessionBlock(this.page).expectRestAction(action);
-});
-
-Then(
-  'в блоке отдыха есть действия {string} и {string}',
-  async function (this: CustomWorld, first: string, second: string) {
-    const block = new WorkoutSessionBlock(this.page);
-    await block.expectRestAction(first);
-    await block.expectRestAction(second);
-  }
-);
-
-Then(
-  'блок отдыха показывает действие {string} и не показывает {string}',
-  async function (this: CustomWorld, action: string, text: string) {
-    const block = new WorkoutSessionBlock(this.page);
-    await block.expectRestAction(action);
-    await block.expectNoRestText(text);
-  }
-);
-
 When('я нажимаю «Добавить упражнение» в пустой тренировке', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).openFirstExercisePicker();
 });

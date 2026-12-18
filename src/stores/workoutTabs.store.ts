@@ -2,7 +2,6 @@ import { action, makeObservable, observable } from 'mobx';
 
 import type { ActiveWorkoutSession } from '../services/workoutSessions/workoutSessions.models';
 import { listActiveWorkoutSessions } from '../services/workoutSessions/workoutSessions.service';
-import { workoutRests } from './workoutRest.store';
 
 const DEFAULT_HOME_PATH = '/clients';
 // Сессия и экран сравнения с прошлой не подменяют путь основного интерфейса.
@@ -102,8 +101,6 @@ class WorkoutTabsStore {
   private applySessions(sessions: readonly ActiveWorkoutSession[]): void {
     this.sessions = sessions;
     this.loaded = true;
-    // Единственная точка очистки отдыха: завершённые и отменённые тренировки уходят из списка.
-    workoutRests.retain(sessions.map(session => session.id));
   }
 
   @action

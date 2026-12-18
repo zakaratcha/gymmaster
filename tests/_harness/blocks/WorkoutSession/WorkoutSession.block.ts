@@ -120,7 +120,6 @@ export class WorkoutSessionBlock extends Block {
     previous: '.WorkoutSession-Previous',
     client: '.WorkoutSession-Client',
     split: '.WorkoutSession-Split',
-    rest: '.WorkoutSession-Rest',
     setMark: '.WorkoutSession-SetMark',
     actions: '.WorkoutSession-Actions',
     startedAt: '.WorkoutSession-StartedAt'
@@ -962,28 +961,6 @@ export class WorkoutSessionBlock extends Block {
     await this.page.reload({ waitUntil: 'commit' });
     await this.page.clock.runFor(0);
     await this.waitForReady();
-  }
-
-  private get rest(): Locator {
-    return this.findBySelector('rest');
-  }
-
-  /** Текст в блоке отдыха: подпись длительности, время «м:сс» или статус. */
-  async expectRestText(text: string): Promise<void> {
-    await expect(this.rest.getByText(text, { exact: true })).toBeVisible();
-  }
-
-  async expectNoRestText(text: string): Promise<void> {
-    await expect(this.rest).toBeVisible();
-    await expect(this.rest.getByText(text, { exact: true })).toHaveCount(0);
-  }
-
-  async expectRestAction(action: string): Promise<void> {
-    await expect(this.rest.getByRole('button', { name: action, exact: true })).toBeVisible();
-  }
-
-  async clickRestAction(action: string): Promise<void> {
-    await this.rest.getByRole('button', { name: action, exact: true }).click();
   }
 
   async expectCompleted(): Promise<void> {

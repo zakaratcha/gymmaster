@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { Locator, Page as PlaywrightPage, Request } from 'playwright';
+import type { Page as PlaywrightPage, Request } from 'playwright';
 
 import { Block } from '../../classes/Block';
 
@@ -78,18 +78,6 @@ export class PlannedWorkoutEditorBlock extends Block {
     expect(sent).toBe(0);
   }
 
-  private restField(exerciseName: string): Locator {
-    return this.findBySelector('form').getByLabel(`Отдых для «${exerciseName}»`, { exact: true });
-  }
-
-  async fillRest(exerciseName: string, value: string): Promise<void> {
-    await this.restField(exerciseName).fill(value);
-  }
-
-  async expectRest(exerciseName: string, value: string): Promise<void> {
-    await expect(this.restField(exerciseName)).toHaveValue(value);
-  }
-
   async saveAndWaitForResponse(): Promise<void> {
     const responsePromise = this.page.waitForResponse(
       response =>
@@ -113,9 +101,5 @@ export class PlannedWorkoutEditorBlock extends Block {
 
   async expectError(): Promise<void> {
     await expect(this.findBySelector('error')).toBeVisible();
-  }
-
-  async expectErrorText(message: string): Promise<void> {
-    await expect(this.findBySelector('error')).toHaveText(message);
   }
 }

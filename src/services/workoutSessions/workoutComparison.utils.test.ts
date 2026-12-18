@@ -14,8 +14,8 @@ const plan: PlannedWorkout = {
   plannedDate: '2099-12-31',
   splitTag: 'ноги',
   exercises: [
-    { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }], restSeconds: null },
-    { exerciseId: 'bench', exerciseName: 'Жим', sets: [{ reps: 10, weightKg: 50 }], restSeconds: null }
+    { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }] },
+    { exerciseId: 'bench', exerciseName: 'Жим', sets: [{ reps: 10, weightKg: 50 }] }
   ]
 };
 
@@ -112,9 +112,7 @@ describe('buildWorkoutComparison', () => {
     const comparison = buildWorkoutComparison(
       {
         ...plan,
-        exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }], restSeconds: null }
-        ]
+        exercises: [{ exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }] }]
       },
       {
         ...session,
@@ -134,8 +132,8 @@ describe('buildWorkoutComparison', () => {
       {
         ...plan,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 60 }], restSeconds: null },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }], restSeconds: null }
+          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 60 }] },
+          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }] }
         ]
       },
       {
@@ -156,8 +154,8 @@ describe('buildWorkoutComparison', () => {
       {
         ...plan,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 60 }], restSeconds: null },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }], restSeconds: null }
+          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 60 }] },
+          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }] }
         ]
       },
       {
@@ -178,8 +176,8 @@ describe('buildWorkoutComparison', () => {
       {
         ...plan,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }], restSeconds: null },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }], restSeconds: null }
+          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }] },
+          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }] }
         ]
       },
       {
