@@ -175,13 +175,15 @@ export const sessionExercises = sqliteTable(
       .notNull()
       .references(() => exercises.id),
     position: integer('position').notNull(),
+    removedBefore: integer('removed_before').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull()
   },
   table => [
     index('idx_session_exercises_workout_position').on(table.trainerId, table.workoutSessionId, table.position),
     unique('uq_session_exercises_workout_position').on(table.workoutSessionId, table.position),
-    check('chk_session_exercises_position', sql`${table.position} >= 0`)
+    check('chk_session_exercises_position', sql`${table.position} >= 0`),
+    check('chk_session_exercises_removed_before', sql`${table.removedBefore} >= 0`)
   ]
 );
 

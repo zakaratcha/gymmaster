@@ -26,6 +26,8 @@ export type CompletionSummaryInput = {
   readonly now: number;
   readonly plan: PlannedWorkout | null;
   readonly exercises: readonly CompletionSummaryExercise[];
+  /** Упражнения, которые уберёт завершение с удалением, в порядке тренировки; названия могут повторяться. */
+  readonly unmarkedExerciseNames: readonly string[];
   readonly units: readonly CompletionSummaryUnit[];
   readonly random: number;
 };
@@ -40,13 +42,20 @@ export type CompletionSummaryUnitCount = {
   readonly count: number;
 };
 
+export type CompletionSummaryUnmarked = {
+  /** Сколько подходов не отмечено. */
+  readonly text: string;
+  /** Чем отличаются варианты завершения. */
+  readonly hint: string;
+};
+
 export type CompletionSummary = {
   readonly duration: string;
   readonly planCompletion: string;
   readonly volume: string;
   readonly phrase?: string;
-  /** Сообщение о неотмеченных подходах; нет неотмеченных — поля нет. */
-  readonly unmarked?: string;
+  /** Сообщение о неотмеченных подходах и выборе; нет неотмеченных — поля и выбора нет. */
+  readonly unmarked?: CompletionSummaryUnmarked;
 };
 
 export const COMPLETION_SUMMARY_UNITS: readonly CompletionSummaryUnit[] = [

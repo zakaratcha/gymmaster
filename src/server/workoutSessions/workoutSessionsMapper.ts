@@ -1,6 +1,8 @@
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
 import {
   type CreateWorkoutSessionRequest,
+  UNMARKED_SETS_CHOICES,
+  type UnmarkedSetsChoice,
   type UpdateWorkoutSessionRequest,
   WORKOUT_SESSION_SET_STATUSES,
   type WorkoutSessionExerciseInput,
@@ -47,6 +49,12 @@ const SET_STATUSES: ReadonlySet<unknown> = new Set(WORKOUT_SESSION_SET_STATUSES)
 
 function isSetStatus(value: unknown): value is WorkoutSessionSetStatus {
   return SET_STATUSES.has(value);
+}
+
+const UNMARKED_SETS: ReadonlySet<unknown> = new Set(UNMARKED_SETS_CHOICES);
+
+function isUnmarkedSetsChoice(value: unknown): value is UnmarkedSetsChoice {
+  return UNMARKED_SETS.has(value);
 }
 
 function parseSet(value: unknown): ValidationResult<WorkoutSessionSetInput> {
@@ -172,4 +180,26 @@ export function validateUpdateWorkoutSessionInput(body: unknown): ValidationResu
   }
 
   return { ok: true, value: { exercises: exercises.value } };
+}
+
+/** Выбор для неотмеченных подходов; запрос без тела или без поля работает как `keep`. */
+export function validateCompleteWorkoutSessionInput(body: unknown): ValidationResult<UnmarkedSetsChoice> {
+  if (body === undefined) {
+    return { ok: true, value: 'keep' };
+  }
+
+  if (typeof body !== 'object' || body === null || isArray(body)) {
+    return { ok: false, error: 'Некорректное тело запроса' };
+  }
+
+  const unmarkedSets = readRecordField(body, 'unmarkedSets');
+  if (unmarkedSets === undefined) {
+    return { ok: true, value: 'keep' };
+  }
+
+  if (!isUnmarkedSetsChoice(unmarkedSets)) {
+    return { ok: false, error: 'Некорректный выбор для неотмеченных подходов' };
+  }
+
+  return { ok: true, value: unmarkedSets };
 }

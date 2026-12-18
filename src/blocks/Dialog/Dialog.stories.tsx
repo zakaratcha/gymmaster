@@ -88,3 +88,19 @@ export const WithCloseDisabled: Story = {
     </Dialog>
   )
 };
+
+export const WithVerticalActions: Story = {
+  render: args => (
+    <Dialog {...args}>
+      <DialogTitle>Завершить тренировку?</DialogTitle>
+      <DialogContent>
+        <p>Три действия с длинными подписями не помещаются в строку и стоят столбиком во всю ширину окна.</p>
+      </DialogContent>
+      <DialogActions vertical>
+        <Button>Отмена</Button>
+        <Button>Удалить неотмеченные и завершить</Button>
+        <Button color='primary'>Оставить и завершить</Button>
+      </DialogActions>
+    </Dialog>
+  )
+};

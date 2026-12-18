@@ -42,6 +42,19 @@ export class WorkoutComparisonBlock extends Block {
     await expect(lines.nth(1)).toContainText(factText);
   }
 
+  async expectRowAt(rowPosition: number, exerciseName: string, planText: string, factText: string): Promise<void> {
+    const row = this.findBySelector('row').nth(rowPosition);
+    await expect(row).toContainText(exerciseName);
+
+    const values = row.locator('.WorkoutComparison-LineValue');
+    await expect(values.nth(0)).toHaveText(planText);
+    await expect(values.nth(1)).toHaveText(factText);
+  }
+
+  async expectStatusAt(rowPosition: number, status: string): Promise<void> {
+    await expect(this.findBySelector('row').nth(rowPosition).locator(this.getSelector('status'))).toHaveText(status);
+  }
+
   async expectStatus(exerciseName: string, status: string): Promise<void> {
     await expect(this.rowByName(exerciseName).locator('.WorkoutComparison-Status')).toHaveText(status);
   }

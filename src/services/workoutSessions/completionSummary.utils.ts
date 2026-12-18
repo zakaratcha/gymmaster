@@ -5,7 +5,8 @@ import type {
   CompletionSummaryExercise,
   CompletionSummaryInput,
   CompletionSummaryUnit,
-  CompletionSummaryUnitCount
+  CompletionSummaryUnitCount,
+  CompletionSummaryUnmarked
 } from './completionSummary.models.ts';
 import { calculateVolumeKg } from './workoutComparison.utils.ts';
 import { countPendingSets } from './workoutSets.utils.ts';
@@ -88,17 +89,44 @@ function formatUnitCount({ unit, count }: CompletionSummaryUnitCount): string {
   return `${countText} ${unit.genitive}`;
 }
 
+function formatUnmarkedHint(exerciseNames: readonly string[]): string {
+  const names = [...new Set(exerciseNames)];
+  if (names.length === 0) {
+    return 'Упражнения останутся в тренировке при любом выборе';
+  }
+
+  const question =
+    names.length === 1
+      ? 'Удалить это упражнение из тренировки или оставить пустым?'
+      : 'Удалить эти упражнения из тренировки или оставить пустыми?';
+
+  return `${names.join(', ')} — ни одного выполненного подхода. ${question}`;
+}
+
+function buildUnmarked({
+  exercises,
+  unmarkedExerciseNames
+}: CompletionSummaryInput): CompletionSummaryUnmarked | undefined {
+  const unmarkedCount = countPendingSets(exercises);
+  if (unmarkedCount === 0) {
+    return undefined;
+  }
+
+  return {
+    text: `Не отмечено подходов: ${unmarkedCount} — после завершения они не войдут в факт`,
+    hint: formatUnmarkedHint(unmarkedExerciseNames)
+  };
+}
+
 export function buildCompletionSummary(input: CompletionSummaryInput): CompletionSummary {
   const doneExercises = toDoneExercises(input.exercises);
   const volumeKg = doneExercises.reduce((total, exercise) => total + calculateVolumeKg(exercise.sets), 0);
-  const unmarkedCount = countPendingSets(input.exercises);
+  const unmarked = buildUnmarked(input);
   const summary: CompletionSummary = {
     duration: formatDuration(input.startedAt, input.now),
     planCompletion: formatPlanCompletion(input.plan, doneExercises),
     volume: `${formatVolumeKg(volumeKg)} кг`,
-    ...(unmarkedCount === 0
-      ? {}
-      : { unmarked: `Не отмечено подходов: ${unmarkedCount} — после завершения они не войдут в факт` })
+    ...(unmarked === undefined ? {} : { unmarked })
   };
 
   if (volumeKg <= 0) {

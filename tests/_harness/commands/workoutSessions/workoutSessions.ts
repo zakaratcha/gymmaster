@@ -3,6 +3,7 @@ import { workoutSessionsClient } from '../../../../src/services/workoutSessions/
 import type {
   ActiveWorkoutSessionsResponse,
   CompletedWorkoutSessionsResponse,
+  CompleteWorkoutSessionRequest,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
   WorkoutSession,
@@ -190,16 +191,21 @@ export async function updateWorkoutSessionWithoutAuth(
   );
 }
 
-/** Тело сохранения факта из тренировки: подходы с прежними `id`; `mapSet` меняет подход. */
+/** Тело сохранения факта из тренировки: подходы с прежними `id`; `mapSet` меняет подход, позиции — от нуля. */
 export function toUpdateWorkoutSessionRequest(
   session: WorkoutSession,
-  mapSet: (set: WorkoutSessionSet, exerciseName: string, setPosition: number) => WorkoutSessionSetInput = set => set
+  mapSet: (
+    set: WorkoutSessionSet,
+    exerciseName: string,
+    setPosition: number,
+    exercisePosition: number
+  ) => WorkoutSessionSetInput = set => set
 ): UpdateWorkoutSessionRequest {
   return {
-    exercises: session.exercises.map(exercise => ({
+    exercises: session.exercises.map((exercise, exercisePosition) => ({
       exerciseId: exercise.exerciseId,
       sets: exercise.sets.map((set, setPosition) => {
-        const { id, reps, weightKg, status } = mapSet(set, exercise.exerciseName, setPosition);
+        const { id, reps, weightKg, status } = mapSet(set, exercise.exerciseName, setPosition, exercisePosition);
         return { ...(id === undefined ? {} : { id }), reps, weightKg, ...(status === undefined ? {} : { status }) };
       })
     }))
@@ -216,11 +222,17 @@ export async function markAllWorkoutSetsDone(clientId: string, sessionId: string
   );
 }
 
-export async function completeWorkoutSession(clientId: string, sessionId: string): Promise<WorkoutSessionResponse> {
-  return await requestAsAdmin<WorkoutSessionResponse, [string, string]>(
+/** Без `payload` запрос уходит без тела. */
+export async function completeWorkoutSession(
+  clientId: string,
+  sessionId: string,
+  payload?: CompleteWorkoutSessionRequest
+): Promise<WorkoutSessionResponse> {
+  return await requestAsAdmin<WorkoutSessionResponse, [string, string, CompleteWorkoutSessionRequest?]>(
     workoutSessionsClient.complete,
     clientId,
-    sessionId
+    sessionId,
+    payload
   );
 }
 

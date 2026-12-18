@@ -24,3 +24,30 @@ Then(
     await new PreviousWorkoutComparisonBlock(this.page).expectRow(exerciseName, previousText, currentText, delta);
   }
 );
+
+// Строка по номеру — для повторяющихся упражнений.
+Then(
+  'строка {int} сравнения с прошлой показывает {string}, прошлую {string} и текущую {string}',
+  async function (
+    this: CustomWorld,
+    rowPosition: number,
+    exerciseName: string,
+    previousText: string,
+    currentText: string
+  ) {
+    await new PreviousWorkoutComparisonBlock(this.page).expectRowAt(
+      rowPosition - 1,
+      exerciseName,
+      previousText,
+      currentText
+    );
+  }
+);
+
+Then('в сравнении с прошлой строк: {int}', async function (this: CustomWorld, count: number) {
+  await new PreviousWorkoutComparisonBlock(this.page).expectRowCount(count);
+});
+
+Then('в сравнении с прошлой нет строки {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new PreviousWorkoutComparisonBlock(this.page).expectNoRow(exerciseName);
+});

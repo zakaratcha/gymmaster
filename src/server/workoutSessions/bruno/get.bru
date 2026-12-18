@@ -13,7 +13,9 @@ get {
 docs {
   Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId своего клиента и sessionId тренировки. Ожидается 200 и workoutSession: id, clientId, plannedWorkoutId (если начата с плана), splitTag, status, startedAt, completedAt (у завершённой), exercises и plan.
 
-  У каждого подхода в exercises[].sets: id, reps, weightKg, status и target. status — pending (не отмечен), done (выполнен) или skipped (пропущен). target — цель плана { reps, weightKg } у подхода, перенесённого из плана при старте тренировки, иначе null. При старте с плана подходы приходят в состоянии pending, reps и weightKg равны цели. У завершённой тренировки только выполненные подходы (status всегда done): pending и skipped удаляются при завершении, упражнение без выполненных подходов остаётся с sets: [].
+  У каждого подхода в exercises[].sets: id, reps, weightKg, status и target. status — pending (не отмечен), done (выполнен) или skipped (пропущен). target — цель плана { reps, weightKg } у подхода, перенесённого из плана при старте тренировки, иначе null. При старте с плана подходы приходят в состоянии pending, reps и weightKg равны цели. У завершённой тренировки только выполненные подходы (status всегда done): pending и skipped удаляются при завершении, упражнение без выполненных подходов остаётся с sets: [], если его не убрали при завершении с unmarkedSets: delete (см. complete).
+
+  removedBefore у упражнения завершённой тренировки — сколько вхождений этого же упражнения, стоявших раньше, убрано при завершении. Если перед ним ничего не убирали, поля нет.
 
   Для чужой или несуществующей тренировки — 404 not_found, без логина — 403 forbidden.
 }

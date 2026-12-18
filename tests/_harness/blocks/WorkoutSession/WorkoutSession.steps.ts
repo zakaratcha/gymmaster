@@ -143,6 +143,14 @@ When(
   }
 );
 
+// Упражнение по номеру — для повторяющихся упражнений: по названию вхождения не различить.
+When(
+  'я отмечаю подход {int} упражнения {int} выполненным',
+  async function (this: CustomWorld, setPosition: number, exercisePosition: number) {
+    await new WorkoutSessionBlock(this.page).markSetAt(exercisePosition - 1, setPosition - 1, 'Отметить выполненным');
+  }
+);
+
 When(
   'я пропускаю подход {int} упражнения {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string) {
@@ -335,6 +343,7 @@ Then('фактические упражнения идут в порядке {st
   await new WorkoutSessionBlock(this.page).expectExerciseOrder(order.split(',').map(name => name.trim()));
 });
 
+// Завершает, ничего не убирая, при любом виде окна завершения.
 When('я завершаю тренировку', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).completeAndWaitForResult();
 });
@@ -402,12 +411,21 @@ When('я отменяю завершение тренировки', async functi
   await new WorkoutSessionBlock(this.page).cancelCompleteDialog();
 });
 
+// Завершает, ничего не убирая: «Завершить и сохранить» или «Оставить и завершить» — смотря что есть в окне.
 When('я подтверждаю завершение тренировки', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).confirmCompleteDialog();
 });
 
 When('я нажимаю «Завершить и сохранить»', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).clickConfirmCompleteDialog();
+  await new WorkoutSessionBlock(this.page).clickCompleteDialogAction('Завершить и сохранить');
+});
+
+When('я нажимаю «Удалить неотмеченные и завершить»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).clickCompleteDialogAction('Удалить неотмеченные и завершить');
+});
+
+When('я нажимаю «Оставить и завершить»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).clickCompleteDialogAction('Оставить и завершить');
 });
 
 Given('следующее завершение тренировки завершится ошибкой {int}', async function (this: CustomWorld, status: number) {
@@ -435,6 +453,19 @@ Then(
 
 Then('кнопки окна завершения тренировки неактивны', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectCompleteDialogButtonsDisabled();
+});
+
+// Точный список подписей через запятую, без крестика в шапке.
+Then('в окне завершения тренировки кнопки {string}', async function (this: CustomWorld, names: string) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogActions(names.split(',').map(name => name.trim()));
+});
+
+Then('кнопки окна завершения тренировки целиком видны на экране', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogActionsFullyVisible();
+});
+
+Then('окно завершения тренировки не прокручивается по горизонтали', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectCompleteDialogNoHorizontalScroll();
 });
 
 Then('сводка завершения показывает длительность в формате времени', async function (this: CustomWorld) {

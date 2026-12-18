@@ -174,6 +174,13 @@ export class RecentWorkoutsBlock extends Block {
     await expect(this.findBySelector('row')).toHaveText([text]);
   }
 
+  /** Единственная строка списка без проверки даты. */
+  async expectRowSummary(splitTag: string, summary: string): Promise<void> {
+    await this.waitForReady();
+    await expect(this.findBySelector('row')).toHaveCount(1);
+    await expect(this.findBySelector('row')).toContainText(` · ${splitTag} · ${summary}`);
+  }
+
   async expectFilterOptions(options: readonly string[]): Promise<void> {
     await this.waitForReady();
     await expect(this.findBySelector('filterOption')).toHaveText([...options]);

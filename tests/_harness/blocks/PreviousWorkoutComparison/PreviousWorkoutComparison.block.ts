@@ -61,4 +61,27 @@ export class PreviousWorkoutComparisonBlock extends Block {
     await expect(row).toContainText('Δ объём');
     await expect(row).toContainText(delta);
   }
+
+  async expectRowAt(
+    rowPosition: number,
+    exerciseName: string,
+    previousText: string,
+    currentText: string
+  ): Promise<void> {
+    const row = this.findBySelector('row').nth(rowPosition);
+    await expect(row).toContainText(exerciseName);
+
+    const values = row.locator('.PreviousWorkoutComparison-LineValue');
+    await expect(values.nth(0)).toHaveText(previousText);
+    await expect(values.nth(1)).toHaveText(currentText);
+  }
+
+  async expectRowCount(count: number): Promise<void> {
+    await expect(this.findBySelector('row')).toHaveCount(count);
+  }
+
+  async expectNoRow(exerciseName: string): Promise<void> {
+    await this.waitForReady();
+    await expect(this.rowByName(exerciseName)).toHaveCount(0);
+  }
 }

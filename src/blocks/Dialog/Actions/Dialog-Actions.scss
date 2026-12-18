@@ -4,4 +4,9 @@
   gap: var(--space-sm);
 
   padding: 0 var(--space-xl) var(--space-xl);
+
+  &_vertical {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
 }

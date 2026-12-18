@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WorkoutSessionSetStatus, WorkoutSetMark } from './workoutSessions.models.ts';
-import { countPendingSets, isExercisePlanClosed, skipPendingSets } from './workoutSets.utils.ts';
+import { countPendingSets, isExercisePlanClosed, isUnmarkedExercise, skipPendingSets } from './workoutSets.utils.ts';
 
 const target = { reps: 8, weightKg: 80 };
 
@@ -64,6 +64,34 @@ describe('isExercisePlanClosed', () => {
 
   it('пустой список — не закрыт', () => {
     expect(isExercisePlanClosed([])).toBe(false);
+  });
+});
+
+describe('isUnmarkedExercise', () => {
+  it('неотмеченные подходы без выполненных — не отмечено', () => {
+    expect(isUnmarkedExercise([planned('pending')])).toBe(true);
+    expect(isUnmarkedExercise([planned('pending'), planned('pending')])).toBe(true);
+  });
+
+  it('часть подходов пропущена, часть не отмечена, выполненных нет — не отмечено', () => {
+    expect(isUnmarkedExercise([planned('skipped'), planned('pending')])).toBe(true);
+    expect(isUnmarkedExercise([planned('pending'), planned('skipped')])).toBe(true);
+  });
+
+  it('есть выполненный подход — отмечено', () => {
+    expect(isUnmarkedExercise([planned('done'), planned('pending')])).toBe(false);
+    expect(isUnmarkedExercise([planned('pending'), added()])).toBe(false);
+    expect(isUnmarkedExercise([planned('pending'), planned('skipped'), planned('done')])).toBe(false);
+  });
+
+  it('без неотмеченных подходов — отмечено', () => {
+    expect(isUnmarkedExercise([planned('skipped'), planned('skipped')])).toBe(false);
+    expect(isUnmarkedExercise([planned('done')])).toBe(false);
+    expect(isUnmarkedExercise([planned('done'), planned('skipped')])).toBe(false);
+  });
+
+  it('пустой список — отмечено', () => {
+    expect(isUnmarkedExercise([])).toBe(false);
   });
 });
 

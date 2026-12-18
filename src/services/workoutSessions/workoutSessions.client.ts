@@ -6,6 +6,7 @@ import { ApiClient } from '../api/ApiClient';
 import type {
   ActiveWorkoutSessionsResponse,
   CompletedWorkoutSessionsResponse,
+  CompleteWorkoutSessionRequest,
   CreateWorkoutSessionRequest,
   UpdateWorkoutSessionRequest,
   WorkoutSessionActiveResponse,
@@ -87,8 +88,15 @@ class WorkoutSessionsClient extends ApiClient {
     return await api.patch<WorkoutSessionResponse>(this.getWorkoutSessionUrl(clientId, sessionId), payload, config);
   }
 
-  async complete(clientId: string, sessionId: string): Promise<WorkoutSessionResponse> {
-    return await api.post<WorkoutSessionResponse>(`${this.getWorkoutSessionUrl(clientId, sessionId)}/complete`);
+  async complete(
+    clientId: string,
+    sessionId: string,
+    payload?: CompleteWorkoutSessionRequest
+  ): Promise<WorkoutSessionResponse> {
+    return await api.post<WorkoutSessionResponse>(
+      `${this.getWorkoutSessionUrl(clientId, sessionId)}/complete`,
+      payload
+    );
   }
 
   async cancel(clientId: string, sessionId: string): Promise<void> {

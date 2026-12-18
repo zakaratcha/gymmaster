@@ -14,6 +14,15 @@ export type SetMarkAction = 'Отметить выполненным' | 'Про�
 
 export type SaveStatusAction = 'Повторить' | 'Перезагрузить тренировку' | 'Закрыть вкладку' | 'Войти снова';
 
+export type CompleteDialogAction =
+  | 'Отмена'
+  | 'Завершить и сохранить'
+  | 'Удалить неотмеченные и завершить'
+  | 'Оставить и завершить';
+
+/** Действия, которые завершают тренировку, ничего не убирая: в окне завершения всегда ровно одно из них. */
+const COMPLETE_KEEPING_EXERCISES = /^(?:Завершить и сохранить|Оставить и завершить)$/;
+
 export type SetInputField = 'reps' | 'weightKg';
 
 export type NewExerciseAction =
@@ -717,15 +726,24 @@ export class WorkoutSessionBlock extends Block {
     const [savedResponse, completedResponse] = await Promise.all([
       patchResponse,
       completeResponse,
-      this.completeDialogButton('Завершить и сохранить').click()
+      this.completeKeepingExercisesButton.click()
     ]);
     expect(savedResponse.status()).toBe(200);
     expect(completedResponse.status()).toBe(200);
     await expect(this.page).not.toHaveURL(/\/workouts\/[^/]+\/[^/]+$/);
   }
 
-  private completeDialogButton(name: 'Отмена' | 'Завершить и сохранить'): Locator {
+  private completeDialogButton(name: CompleteDialogAction): Locator {
     return this.findBySelector('completeDialog').getByRole('button', { name, exact: true });
+  }
+
+  private get completeKeepingExercisesButton(): Locator {
+    return this.findBySelector('completeDialog').getByRole('button', { name: COMPLETE_KEEPING_EXERCISES });
+  }
+
+  /** Кнопки действий окна завершения, без крестика в шапке. */
+  private get completeDialogActions(): Locator {
+    return this.findBySelector('completeDialog').locator('.Dialog-Actions').getByRole('button');
   }
 
   private summaryValue(label: string): Locator {
@@ -749,13 +767,13 @@ export class WorkoutSessionBlock extends Block {
     await this.expectCompleteDialogClosed();
   }
 
-  async clickConfirmCompleteDialog(): Promise<void> {
-    await this.completeDialogButton('Завершить и сохранить').click();
+  async clickCompleteDialogAction(name: CompleteDialogAction): Promise<void> {
+    await this.completeDialogButton(name).click();
   }
 
   async confirmCompleteDialog(): Promise<void> {
     const dialog = this.findBySelector('completeDialog');
-    await this.clickConfirmCompleteDialog();
+    await this.completeKeepingExercisesButton.click();
     await expect
       .poll(async () => (await dialog.count()) === 0 || (await dialog.locator(this.getSelector('error')).count()) > 0)
       .toBe(true);
@@ -776,8 +794,30 @@ export class WorkoutSessionBlock extends Block {
   }
 
   async expectCompleteDialogButtonsDisabled(): Promise<void> {
+    const buttons = this.findBySelector('completeDialog').getByRole('button');
     await expect(this.completeDialogButton('Отмена')).toBeDisabled();
-    await expect(this.completeDialogButton('Завершить и сохранить')).toBeDisabled();
+    for (const button of await buttons.all()) {
+      await expect(button).toBeDisabled();
+    }
+  }
+
+  async expectCompleteDialogActions(names: readonly string[]): Promise<void> {
+    await expect(this.completeDialogActions).toHaveText([...names]);
+  }
+
+  async expectCompleteDialogActionsFullyVisible(): Promise<void> {
+    await expect(this.completeDialogButton('Отмена')).toBeVisible();
+    for (const button of await this.completeDialogActions.all()) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+  }
+
+  async expectCompleteDialogNoHorizontalScroll(): Promise<void> {
+    const metrics = await this.findBySelector('completeDialog').evaluate(element => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth
+    }));
+    expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth);
   }
 
   async expectSummaryDuration(): Promise<void> {
@@ -1026,6 +1066,12 @@ export class WorkoutSessionBlock extends Block {
   async markSet(exerciseName: string, setPosition: number, action: SetMarkAction): Promise<void> {
     const row = await this.focusSetRow(exerciseName, setPosition);
     await row.getByRole('button', { name: action, exact: true }).click();
+  }
+
+  /** Для повторяющихся упражнений: упражнение задаётся номером, а не названием. */
+  async markSetAt(exercisePosition: number, setPosition: number, action: SetMarkAction): Promise<void> {
+    await this.focusExercise(exercisePosition);
+    await this.currentSetRow(setPosition).getByRole('button', { name: action, exact: true }).click();
   }
 
   async skipCurrentExercise(): Promise<void> {

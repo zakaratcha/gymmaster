@@ -7,6 +7,11 @@ export type WorkoutSessionSetStatus = 'pending' | 'done' | 'skipped';
 
 export const WORKOUT_SESSION_SET_STATUSES: readonly WorkoutSessionSetStatus[] = ['pending', 'done', 'skipped'];
 
+/** Выбор при завершении: убрать упражнения с неотмеченными подходами без выполненных или оставить их пустыми. */
+export type UnmarkedSetsChoice = 'delete' | 'keep';
+
+export const UNMARKED_SETS_CHOICES: readonly UnmarkedSetsChoice[] = ['delete', 'keep'];
+
 /** Цель плана: снимок подхода плана на момент старта тренировки. */
 export type WorkoutSessionSetTarget = {
   readonly reps: number;
@@ -43,6 +48,8 @@ export type WorkoutSessionExercise = {
   readonly exerciseId: string;
   readonly exerciseName: string;
   readonly sets: readonly WorkoutSessionSet[];
+  /** Сколько вхождений этого упражнения перед этим убрано при завершении; не убирали — поля нет. */
+  readonly removedBefore?: number;
 };
 
 export type WorkoutSession = {
@@ -69,6 +76,11 @@ export type CreateWorkoutSessionRequest = {
 
 export type UpdateWorkoutSessionRequest = {
   readonly exercises: readonly WorkoutSessionExerciseInput[];
+};
+
+/** Без `unmarkedSets` завершение работает как `keep`. */
+export type CompleteWorkoutSessionRequest = {
+  readonly unmarkedSets?: UnmarkedSetsChoice;
 };
 
 export type WorkoutSessionResponse = {

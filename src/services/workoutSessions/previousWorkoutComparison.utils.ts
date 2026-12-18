@@ -1,6 +1,7 @@
 import { formatSetsText } from '../util/format.utils.ts';
 import type { PreviousWorkoutComparison, PreviousWorkoutComparisonRow } from './previousWorkoutComparison.models.ts';
-import { calculateVolumeKg } from './workoutComparison.utils.ts';
+import type { WorkoutExercisePlace } from './workoutComparison.models.ts';
+import { calculateVolumeKg, restoreRemovedExercises } from './workoutComparison.utils.ts';
 import type { WorkoutSession, WorkoutSessionExercise, WorkoutSessionSet } from './workoutSessions.models.ts';
 
 const EMPTY_VALUE = '—';
@@ -28,25 +29,30 @@ function totalVolumeKg(exercises: readonly WorkoutSessionExercise[]): number {
 }
 
 function isSameUnusedExercise(
-  previousExercise: WorkoutSessionExercise,
+  previousPlace: WorkoutExercisePlace,
   index: number,
   usedIndexes: ReadonlySet<number>,
-  currentExercise: WorkoutSessionExercise
+  currentPlace: WorkoutExercisePlace
 ): boolean {
-  return !usedIndexes.has(index) && previousExercise.exerciseId === currentExercise.exerciseId;
+  return !usedIndexes.has(index) && previousPlace.exerciseId === currentPlace.exerciseId;
 }
 
 function findExactPreviousIndex(
-  previousExercises: readonly WorkoutSessionExercise[],
+  previousPlaces: readonly WorkoutExercisePlace[],
   usedIndexes: ReadonlySet<number>,
-  currentExercise: WorkoutSessionExercise
+  currentPlace: WorkoutExercisePlace
 ): number {
-  for (const [index, previousExercise] of previousExercises.entries()) {
-    if (!isSameUnusedExercise(previousExercise, index, usedIndexes, currentExercise)) {
+  for (const [index, previousPlace] of previousPlaces.entries()) {
+    if (!isSameUnusedExercise(previousPlace, index, usedIndexes, currentPlace)) {
       continue;
     }
 
-    if (areSetsEqual(previousExercise.sets, currentExercise.sets)) {
+    // Места убранных вхождений в точном совпадении не участвуют: они встали бы в пару с упражнением без подходов.
+    if (
+      previousPlace.exercise !== undefined &&
+      currentPlace.exercise !== undefined &&
+      areSetsEqual(previousPlace.exercise.sets, currentPlace.exercise.sets)
+    ) {
       return index;
     }
   }
@@ -55,12 +61,12 @@ function findExactPreviousIndex(
 }
 
 function findFirstUnusedPreviousIndex(
-  previousExercises: readonly WorkoutSessionExercise[],
+  previousPlaces: readonly WorkoutExercisePlace[],
   usedIndexes: ReadonlySet<number>,
-  currentExercise: WorkoutSessionExercise
+  currentPlace: WorkoutExercisePlace
 ): number {
-  for (const [index, previousExercise] of previousExercises.entries()) {
-    if (isSameUnusedExercise(previousExercise, index, usedIndexes, currentExercise)) {
+  for (const [index, previousPlace] of previousPlaces.entries()) {
+    if (isSameUnusedExercise(previousPlace, index, usedIndexes, currentPlace)) {
       return index;
     }
   }
@@ -97,13 +103,13 @@ export function buildPreviousWorkoutComparison(
   previous: WorkoutSession,
   current: WorkoutSession
 ): PreviousWorkoutComparison {
-  const previousExercises = previous.exercises;
-  const currentExercises = current.exercises;
+  const previousPlaces = restoreRemovedExercises(previous.exercises);
+  const currentPlaces = restoreRemovedExercises(current.exercises);
   const usedPreviousIndexes = new Set<number>();
   const exactPreviousIndexByCurrentIndex = new Map<number, number>();
 
-  for (const [currentIndex, currentExercise] of currentExercises.entries()) {
-    const previousIndex = findExactPreviousIndex(previousExercises, usedPreviousIndexes, currentExercise);
+  for (const [currentIndex, currentPlace] of currentPlaces.entries()) {
+    const previousIndex = findExactPreviousIndex(previousPlaces, usedPreviousIndexes, currentPlace);
     if (previousIndex === -1) {
       continue;
     }
@@ -113,28 +119,36 @@ export function buildPreviousWorkoutComparison(
   }
 
   const rows: PreviousWorkoutComparisonRow[] = [];
+  const unpairedPreviousIndexes = new Set(previousPlaces.keys());
 
-  for (const [currentIndex, currentExercise] of currentExercises.entries()) {
+  for (const [currentIndex, currentPlace] of currentPlaces.entries()) {
     let previousIndex = exactPreviousIndexByCurrentIndex.get(currentIndex) ?? -1;
     if (previousIndex === -1) {
-      previousIndex = findFirstUnusedPreviousIndex(previousExercises, usedPreviousIndexes, currentExercise);
+      previousIndex = findFirstUnusedPreviousIndex(previousPlaces, usedPreviousIndexes, currentPlace);
       if (previousIndex !== -1) {
         usedPreviousIndexes.add(previousIndex);
       }
     }
 
-    rows.push(buildCurrentRow(currentExercise, previousIndex === -1 ? undefined : previousExercises[previousIndex]));
+    // Место убранного вхождения строки не даёт, а вхождение прошлой тренировки напротив него остаётся без пары.
+    if (currentPlace.exercise === undefined) {
+      continue;
+    }
+
+    unpairedPreviousIndexes.delete(previousIndex);
+    rows.push(buildCurrentRow(currentPlace.exercise, previousPlaces[previousIndex]?.exercise));
   }
 
-  for (const [index, previousExercise] of previousExercises.entries()) {
-    if (!usedPreviousIndexes.has(index)) {
+  for (const index of unpairedPreviousIndexes) {
+    const previousExercise = previousPlaces[index]?.exercise;
+    if (previousExercise !== undefined) {
       rows.push(buildPreviousOnlyRow(previousExercise));
     }
   }
 
   return {
     rows,
-    previousVolumeKg: totalVolumeKg(previousExercises),
-    currentVolumeKg: totalVolumeKg(currentExercises)
+    previousVolumeKg: totalVolumeKg(previous.exercises),
+    currentVolumeKg: totalVolumeKg(current.exercises)
   };
 }

@@ -4,7 +4,9 @@ import { expect } from '@playwright/test';
 import { ApiError } from '../../../src/services/api/api.models';
 import type {
   CompletedWorkoutSessionsResponse,
+  CompleteWorkoutSessionRequest,
   CreateWorkoutSessionRequest,
+  UnmarkedSetsChoice,
   UpdateWorkoutSessionRequest,
   WorkoutSession,
   WorkoutSessionSet,
@@ -383,7 +385,7 @@ When('я обновляю тренировку через API с телом JSON
   }
 });
 
-When('я завершаю тренировку через API', async function (this: ApiWorld) {
+async function completeCurrentSession(this: ApiWorld, payload?: CompleteWorkoutSessionRequest): Promise<void> {
   const currentId = this.workoutSession?.id;
   const hasEarlierCompleted = (this.workoutSessions ?? []).some(
     session => session.status === 'completed' && session.id !== currentId
@@ -395,7 +397,7 @@ When('я завершаю тренировку через API', async function (
   }
 
   try {
-    const response = await completeWorkoutSession(requireClient.call(this), requireSessionId.call(this));
+    const response = await completeWorkoutSession(requireClient.call(this), requireSessionId.call(this), payload);
     const completedSession = response.workoutSession;
     this.workoutSession = completedSession;
     this.workoutSessions = (this.workoutSessions ?? []).map(session =>
@@ -406,6 +408,15 @@ When('я завершаю тренировку через API', async function (
   } catch (error) {
     setApiError.call(this, error);
   }
+}
+
+When('я завершаю тренировку через API', async function (this: ApiWorld) {
+  await completeCurrentSession.call(this);
+});
+
+// Строка уходит как есть, чтобы проверять и неизвестные значения.
+When('я завершаю тренировку через API с выбором {string}', async function (this: ApiWorld, unmarkedSets: string) {
+  await completeCurrentSession.call(this, { unmarkedSets: unmarkedSets as UnmarkedSetsChoice });
 });
 
 When('я запрашиваю тренировку через API от имени другого тренера', async function (this: ApiWorld) {
@@ -1133,6 +1144,24 @@ When('я сохраняю через API состояния подходов:', 
 });
 
 When(
+  'я сохраняю через API состояния подходов по номеру упражнения:',
+  async function (this: ApiWorld, table: DataTable) {
+    const statuses = new Map(
+      table.hashes().map(row => [`${row['номер'] ?? ''}/${row['подход'] ?? ''}`, row['состояние'] ?? ''])
+    );
+    const payload = toUpdateWorkoutSessionRequest(
+      requireWorkoutSession.call(this),
+      (set, _exerciseName, setPosition, exercisePosition) => {
+        const status = statuses.get(`${exercisePosition + 1}/${setPosition + 1}`);
+        return status === undefined ? set : { ...set, status: status as WorkoutSessionSetStatus };
+      }
+    );
+
+    await saveFacts.call(this, payload);
+  }
+);
+
+When(
   'я сохраняю через API подход {int} упражнения {string} как {string} в состоянии {string}',
   async function (this: ApiWorld, setPosition: number, exerciseName: string, setText: string, status: string) {
     const values = parseSetText(setText);
@@ -1249,6 +1278,12 @@ Then('подходы тренировки через API не изменилис
   expect(response.workoutSession.exercises).toEqual(before.exercises);
 });
 
+Then('тренировка через API в процессе', async function (this: ApiWorld) {
+  const response = await getWorkoutSession(requireClient.call(this), requireSessionId.call(this));
+  expect(response.workoutSession.status).toBe('in_progress');
+  expect(response.workoutSession.completedAt).toBeUndefined();
+});
+
 async function readCompletedSessions(this: ApiWorld): Promise<readonly WorkoutSession[]> {
   const clientId = requireClient.call(this);
   const byId = await getWorkoutSession(clientId, requireSessionId.call(this));
@@ -1280,3 +1315,27 @@ Then(
     }
   }
 );
+
+Then(
+  'в завершённой тренировке через API нет упражнения {string}',
+  async function (this: ApiWorld, exerciseName: string) {
+    for (const session of await readCompletedSessions.call(this)) {
+      expect(session.status).toBe('completed');
+      expect(session.exercises.map(item => item.exerciseName)).not.toContain(exerciseName);
+    }
+  }
+);
+
+// Упражнения по порядку; «—» в «убрано раньше» — поля `removedBefore` в ответе нет.
+Then('завершённая тренировка через API содержит упражнения:', async function (this: ApiWorld, table: DataTable) {
+  for (const session of await readCompletedSessions.call(this)) {
+    expect(session.status).toBe('completed');
+    expect(
+      session.exercises.map(exercise => ({
+        упражнение: exercise.exerciseName,
+        подходы: exercise.sets.map(set => formatSetText(set)).join(', '),
+        'убрано раньше': exercise.removedBefore === undefined ? '—' : String(exercise.removedBefore)
+      }))
+    ).toEqual(table.hashes());
+  }
+});

@@ -1,7 +1,8 @@
-import { type FC } from 'react';
+import { type FC, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { CompletionSummary } from '../../../services/workoutSessions/completionSummary.models';
+import type { UnmarkedSetsChoice } from '../../../services/workoutSessions/workoutSessions.models';
 import { Button } from '../../Button/Button';
 import { DialogActions } from '../../Dialog/Actions/Dialog-Actions';
 import { DialogContent } from '../../Dialog/Content/Dialog-Content';
@@ -21,7 +22,8 @@ type WorkoutSessionCompleteDialogProps = {
   readonly error?: string;
   readonly errorDetail?: string;
   onCancel(): void;
-  onConfirm(): void;
+  /** Без выбора — когда неотмеченных подходов нет. */
+  onConfirm(unmarkedSets?: UnmarkedSetsChoice): void;
 };
 
 export const WorkoutSessionCompleteDialog: FC<WorkoutSessionCompleteDialogProps> = ({
@@ -32,6 +34,20 @@ export const WorkoutSessionCompleteDialog: FC<WorkoutSessionCompleteDialogProps>
   onCancel,
   onConfirm
 }) => {
+  const handleConfirm = useCallback(() => {
+    onConfirm();
+  }, [onConfirm]);
+
+  const handleDelete = useCallback(() => {
+    onConfirm('delete');
+  }, [onConfirm]);
+
+  const handleKeep = useCallback(() => {
+    onConfirm('keep');
+  }, [onConfirm]);
+
+  const unmarked = summary.unmarked;
+
   return (
     <Dialog
       ariaLabel='Завершение тренировки'
@@ -55,17 +71,33 @@ export const WorkoutSessionCompleteDialog: FC<WorkoutSessionCompleteDialogProps>
           <span>{summary.volume}</span>
         </WorkoutSessionMetaRow>
         {summary.phrase !== undefined && <p>{summary.phrase}</p>}
-        {summary.unmarked !== undefined && <p>{summary.unmarked}</p>}
+        {unmarked !== undefined && (
+          <>
+            <p>{unmarked.text}</p>
+            <p>{unmarked.hint}</p>
+          </>
+        )}
         {error !== undefined && <WorkoutSessionError error={error} />}
         {errorDetail !== undefined && <WorkoutSessionError error={errorDetail} />}
       </DialogContent>
-      <DialogActions>
+      <DialogActions vertical={unmarked !== undefined}>
         <Button disabled={completing} onClick={onCancel} type='button'>
           Отмена
         </Button>
-        <Button color='primary' disabled={completing} onClick={onConfirm} type='button'>
-          Завершить и сохранить
-        </Button>
+        {unmarked === undefined ? (
+          <Button color='primary' disabled={completing} onClick={handleConfirm} type='button'>
+            Завершить и сохранить
+          </Button>
+        ) : (
+          <>
+            <Button disabled={completing} onClick={handleDelete} type='button'>
+              Удалить неотмеченные и завершить
+            </Button>
+            <Button color='primary' disabled={completing} onClick={handleKeep} type='button'>
+              Оставить и завершить
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   );

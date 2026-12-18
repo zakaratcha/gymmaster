@@ -26,6 +26,7 @@ import {
   resolveFocusPosition
 } from '../../services/workoutSessions/workoutFocus.utils';
 import type {
+  UnmarkedSetsChoice,
   WorkoutFocus,
   WorkoutSession as WorkoutSessionModel,
   WorkoutSessionSetStatus
@@ -39,7 +40,11 @@ import {
   readWorkoutFocus,
   saveWorkoutFocus
 } from '../../services/workoutSessions/workoutSessions.service';
-import { isExercisePlanClosed, skipPendingSets } from '../../services/workoutSessions/workoutSets.utils';
+import {
+  isExercisePlanClosed,
+  isUnmarkedExercise,
+  skipPendingSets
+} from '../../services/workoutSessions/workoutSets.utils';
 import { TransientNoticeStore } from '../../stores/transientNotice.store';
 import { type WorkoutFactStore, workoutFactStores } from '../../stores/workoutFact.store';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
@@ -427,6 +432,9 @@ export const WorkoutSession: FC = observer(() => {
           now: Date.now(),
           plan: currentSession.plan,
           exercises: validation.payload.exercises,
+          unmarkedExerciseNames: state.drafts
+            .filter(draft => isUnmarkedExercise(draft.sets))
+            .map(draft => draft.exerciseName),
           units: COMPLETION_SUMMARY_UNITS,
           random: Math.random()
         })
@@ -673,41 +681,44 @@ export const WorkoutSession: FC = observer(() => {
   }, [state]);
 
   // Завершение дожидается идущего автосохранения и само сохраняет текущий факт перед complete.
-  const handleConfirmComplete = useCallback(async () => {
-    const fact = state.fact;
-    if (clientId === undefined || sessionId === undefined || fact === undefined || state.completing) {
-      return;
-    }
-
-    state.setCompleting(true);
-    state.setCompletionError(undefined);
-    state.setCompletionErrorDetail(undefined);
-    try {
-      await fact.stop();
-      const validation = validateDrafts(fact.drafts);
-      if (!validation.ok) {
-        state.setCurrentPosition(validation.exercisePosition);
-        state.setFormError(validation.error);
-        throw new Error(validation.error);
+  const handleConfirmComplete = useCallback(
+    async (unmarkedSets?: UnmarkedSetsChoice) => {
+      const fact = state.fact;
+      if (clientId === undefined || sessionId === undefined || fact === undefined || state.completing) {
+        return;
       }
 
+      state.setCompleting(true);
+      state.setCompletionError(undefined);
+      state.setCompletionErrorDetail(undefined);
       try {
-        await fact.saveNow(validation);
-      } catch (error) {
-        state.setCompletionErrorDetail(getRejectedFactsMessage(error));
-        throw error;
+        await fact.stop();
+        const validation = validateDrafts(fact.drafts);
+        if (!validation.ok) {
+          state.setCurrentPosition(validation.exercisePosition);
+          state.setFormError(validation.error);
+          throw new Error(validation.error);
+        }
+
+        try {
+          await fact.saveNow(validation);
+        } catch (error) {
+          state.setCompletionErrorDetail(getRejectedFactsMessage(error));
+          throw error;
+        }
+        const homePath = workoutTabsStore.homePath;
+        await completeWorkoutSession(clientId, sessionId, unmarkedSets === undefined ? undefined : { unmarkedSets });
+        workoutFactStores.dispose(sessionId);
+        await navigate(homePath);
+      } catch {
+        fact.resume();
+        state.setCompletionError('Не удалось завершить тренировку');
+      } finally {
+        state.setCompleting(false);
       }
-      const homePath = workoutTabsStore.homePath;
-      await completeWorkoutSession(clientId, sessionId);
-      workoutFactStores.dispose(sessionId);
-      await navigate(homePath);
-    } catch {
-      fact.resume();
-      state.setCompletionError('Не удалось завершить тренировку');
-    } finally {
-      state.setCompleting(false);
-    }
-  }, [clientId, navigate, sessionId, state]);
+    },
+    [clientId, navigate, sessionId, state]
+  );
 
   const handleCancelWorkout = useCallback(() => {
     if (state.completing || state.cancelling) {

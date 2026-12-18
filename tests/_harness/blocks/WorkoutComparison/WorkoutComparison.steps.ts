@@ -10,6 +10,21 @@ Then(
   }
 );
 
+// Строка по номеру — для повторяющихся упражнений.
+Then(
+  'строка {int} сравнения показывает {string}, план {string} и факт {string}',
+  async function (this: CustomWorld, rowPosition: number, exerciseName: string, planText: string, factText: string) {
+    await new WorkoutComparisonBlock(this.page).expectRowAt(rowPosition - 1, exerciseName, planText, factText);
+  }
+);
+
+Then(
+  'строка {int} сравнения отмечена {string}',
+  async function (this: CustomWorld, rowPosition: number, status: string) {
+    await new WorkoutComparisonBlock(this.page).expectStatusAt(rowPosition - 1, status);
+  }
+);
+
 Then(
   'сравнение отмечает упражнение {string} как {string}',
   async function (this: CustomWorld, exerciseName: string, status: string) {

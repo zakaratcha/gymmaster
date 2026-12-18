@@ -52,6 +52,7 @@ export function migrate(): void {
   runSqlMigration('0006_client_split_tags.sql');
   runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
   runSqlMigrationIfColumn('0009_drop_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
+  runSqlMigrationUnlessColumn('0010_session_exercise_removed_before.sql', 'session_exercises', 'removed_before');
   normalizeStoredExerciseNames();
 }
 

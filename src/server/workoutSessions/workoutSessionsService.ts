@@ -6,6 +6,7 @@ import { toSplitTagKey } from '../../services/splitTags/splitTags.utils.ts';
 import type {
   ActiveWorkoutSessionsResponse,
   CompletedWorkoutSessionsResponse,
+  UnmarkedSetsChoice,
   WorkoutSession,
   WorkoutSessionActiveResponse,
   WorkoutSessionExercise,
@@ -16,6 +17,7 @@ import type {
   WorkoutSessionSetStatus,
   WorkoutSessionSetTarget
 } from '../../services/workoutSessions/workoutSessions.models.ts';
+import { isUnmarkedExercise } from '../../services/workoutSessions/workoutSets.utils.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import type { SessionExerciseRow, SessionSetRow, WorkoutSessionRow } from '../db/schema.ts';
@@ -91,7 +93,8 @@ function toPublicWorkoutSession(
     return {
       exerciseId: sessionExerciseRow.exerciseId,
       exerciseName,
-      sets: setsByExercise.get(sessionExerciseRow.id) ?? []
+      sets: setsByExercise.get(sessionExerciseRow.id) ?? [],
+      ...(sessionExerciseRow.removedBefore > 0 ? { removedBefore: sessionExerciseRow.removedBefore } : {})
     };
   });
 
@@ -671,10 +674,75 @@ export async function updateWorkoutSession(
   return { workoutSession: await loadWorkoutSession(auth, updatedRow) };
 }
 
+/** Упражнения, которые убирает завершение, и число убранных перед каждым оставшимся вхождением. */
+type UnmarkedExercises = {
+  readonly removedIds: readonly string[];
+  readonly removedBeforeById: ReadonlyMap<string, number>;
+};
+
+/** Неотмеченные упражнения тренировки. Читать до удаления подходов: после него их не отличить от пропущенных. */
+function readUnmarkedExercises(auth: AuthContext, sessionId: string): UnmarkedExercises {
+  const rows = getDb()
+    .select({ id: sessionExercises.id, exerciseId: sessionExercises.exerciseId, status: sessionSets.status })
+    .from(sessionExercises)
+    .leftJoin(
+      sessionSets,
+      and(eq(sessionSets.sessionExerciseId, sessionExercises.id), eq(sessionSets.trainerId, auth.trainerId))
+    )
+    .where(and(eq(sessionExercises.trainerId, auth.trainerId), eq(sessionExercises.workoutSessionId, sessionId)))
+    .orderBy(asc(sessionExercises.position))
+    .all();
+
+  const occurrences = new Map<
+    string,
+    { readonly exerciseId: string; readonly sets: Pick<SessionSetRow, 'status'>[] }
+  >();
+  for (const { id, exerciseId, status } of rows) {
+    const occurrence = occurrences.get(id) ?? { exerciseId, sets: [] };
+    if (status !== null) {
+      occurrence.sets.push({ status });
+    }
+
+    occurrences.set(id, occurrence);
+  }
+
+  const removedIds: string[] = [];
+  const removedBeforeById = new Map<string, number>();
+  const removedCounts = new Map<string, number>();
+  for (const [id, { exerciseId, sets }] of occurrences) {
+    const removedCount = removedCounts.get(exerciseId) ?? 0;
+    if (isUnmarkedExercise(sets)) {
+      removedIds.push(id);
+      removedCounts.set(exerciseId, removedCount + 1);
+    } else if (removedCount > 0) {
+      removedBeforeById.set(id, removedCount);
+    }
+  }
+
+  return { removedIds, removedBeforeById };
+}
+
+function removeUnmarkedExercises(auth: AuthContext, { removedIds, removedBeforeById }: UnmarkedExercises): void {
+  const db = getDb();
+  if (removedIds.length > 0) {
+    db.delete(sessionExercises)
+      .where(and(eq(sessionExercises.trainerId, auth.trainerId), inArray(sessionExercises.id, [...removedIds])))
+      .run();
+  }
+
+  for (const [id, removedBefore] of removedBeforeById) {
+    db.update(sessionExercises)
+      .set({ removedBefore })
+      .where(and(eq(sessionExercises.trainerId, auth.trainerId), eq(sessionExercises.id, id)))
+      .run();
+  }
+}
+
 export async function completeWorkoutSession(
   auth: AuthContext,
   clientId: string,
-  sessionId: string
+  sessionId: string,
+  unmarkedSets: UnmarkedSetsChoice
 ): Promise<WorkoutSessionResponse | undefined> {
   const existingRow = await getWorkoutSessionRow(auth, clientId, sessionId);
   if (existingRow === undefined) {
@@ -702,6 +770,7 @@ export async function completeWorkoutSession(
         return;
       }
 
+      const unmarkedExercises = unmarkedSets === 'delete' ? readUnmarkedExercises(auth, sessionId) : undefined;
       const sessionExerciseIds = db
         .select({ id: sessionExercises.id })
         .from(sessionExercises)
@@ -715,6 +784,9 @@ export async function completeWorkoutSession(
           )
         )
         .run();
+      if (unmarkedExercises !== undefined) {
+        removeUnmarkedExercises(auth, unmarkedExercises);
+      }
     })();
   }
 

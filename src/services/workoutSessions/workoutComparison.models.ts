@@ -1,3 +1,11 @@
+import type { WorkoutSessionExercise } from './workoutSessions.models.ts';
+
+/** Место упражнения в порядке тренировки; без `exercise` — место вхождения, убранного при завершении. */
+export type WorkoutExercisePlace = {
+  readonly exerciseId: string;
+  readonly exercise?: WorkoutSessionExercise;
+};
+
 export type WorkoutComparisonStatus = 'matched' | 'deviated' | 'not_done' | 'extra';
 
 export type WorkoutComparisonRow = {

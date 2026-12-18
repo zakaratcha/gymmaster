@@ -234,6 +234,14 @@ Then('экран последних тренировок показывает т
   await new RecentWorkoutsBlock(this.page).expectRowDates(parseList(dates));
 });
 
+// Тренировка завершена в браузере: её дата сценарию неизвестна.
+Then(
+  'экран последних тренировок показывает одну тренировку {string} со сводкой {string}',
+  async function (this: CustomWorld, splitTag: string, summary: string) {
+    await new RecentWorkoutsBlock(this.page).expectRowSummary(splitTag, summary);
+  }
+);
+
 Then(
   'экран последних тренировок показывает строку тренировки {string} со сводкой {string}',
   async function (this: CustomWorld, splitTag: string, summary: string) {

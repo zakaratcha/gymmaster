@@ -1,0 +1,36 @@
+meta {
+  name: complete
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/clients/{{clientId}}/workout-sessions/{{sessionId}}/complete
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  { "unmarkedSets": "delete" }
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId своего клиента и sessionId тренировки в процессе. Ожидается 200 и workoutSession в состоянии completed, как в get. Подходы pending и skipped удаляются при любом выборе: факт — только выполненные подходы.
+
+  unmarkedSets необязателен — что делать с упражнениями, у которых есть подход pending и нет ни одного done:
+  - delete — убрать их из тренировки. Упражнение, все подходы которого skipped, остаётся с sets: []. У оставшегося вхождения того же упражнения removedBefore — сколько его вхождений убрано перед ним;
+  - keep — оставить их с sets: [].
+  Без тела или без поля unmarkedSets завершение работает как keep.
+
+  Повторное завершение уже завершённой тренировки с любым допустимым выбором — 200 с этой тренировкой: упражнения, подходы и completedAt не меняются.
+
+  Ошибки 400 (тренировка остаётся в процессе):
+  - «Некорректный выбор для неотмеченных подходов» — unmarkedSets не delete и не keep;
+  - «Некорректное тело запроса» — тело не объект.
+
+  Для чужой или несуществующей тренировки — 404 not_found, без логина — 403 forbidden.
+}

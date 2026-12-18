@@ -1,7 +1,11 @@
 import express, { type Request, type Response, type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { validateCreateWorkoutSessionInput, validateUpdateWorkoutSessionInput } from './workoutSessionsMapper.ts';
+import {
+  validateCompleteWorkoutSessionInput,
+  validateCreateWorkoutSessionInput,
+  validateUpdateWorkoutSessionInput
+} from './workoutSessionsMapper.ts';
 import {
   cancelWorkoutSession,
   completeWorkoutSession,
@@ -219,8 +223,14 @@ workoutSessionsRouter.post('/:sessionId/complete', async (req, res) => {
     return;
   }
 
+  const validation = validateCompleteWorkoutSessionInput(req.body);
+  if (!validation.ok) {
+    res.status(400).json({ error: validation.error });
+    return;
+  }
+
   try {
-    const result = await completeWorkoutSession(req.auth!, clientId, sessionId);
+    const result = await completeWorkoutSession(req.auth!, clientId, sessionId, validation.value);
     if (result === undefined) {
       res.status(404).json({ error: 'not_found' });
       return;
