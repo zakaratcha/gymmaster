@@ -241,6 +241,8 @@ export const WorkoutSessionExercisePicker: FC<WorkoutSessionExercisePickerProps>
       <Dialog
         ariaLabel={creating ? 'Новое упражнение' : 'Другое упражнение'}
         className={cnWorkoutSession('ExercisePicker')}
+        closable
+        closeDisabled={state.submitting}
         onCancel={handleCancel}
       >
         {/* У пустой тренировки первым фокусируемым был бы поиск, и клавиатура телефона открылась бы сама. */}

@@ -117,7 +117,13 @@ export const AdminTrainersPasswordDialog: FC<AdminTrainersPasswordDialogProps> =
     const revealed = state.revealedPassword !== undefined;
 
     return (
-      <Dialog ariaLabel='Сброс пароля' className={cnAdminTrainersPasswordDialog()} onCancel={handleClose}>
+      <Dialog
+        ariaLabel='Сброс пароля'
+        className={cnAdminTrainersPasswordDialog()}
+        closable
+        closeDisabled={state.submitting}
+        onCancel={handleClose}
+      >
         <DialogTitle>Сбросить пароль</DialogTitle>
         <DialogContent>
           <p>Новый временный пароль для {target.email}</p>

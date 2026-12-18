@@ -439,8 +439,9 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.searchInput).not.toBeFocused();
   }
 
+  /** Кнопки окна выбора, без крестика «Закрыть» в шапке. */
   private pickerButton(name: string): Locator {
-    return this.picker.getByRole('button', { name, exact: true });
+    return this.picker.getByRole('button', { name, exact: true }).and(this.page.locator(':not(.Dialog-Close)'));
   }
 
   async expectPickerAction(name: string): Promise<void> {

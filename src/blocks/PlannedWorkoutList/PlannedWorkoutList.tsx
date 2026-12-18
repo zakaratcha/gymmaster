@@ -250,6 +250,8 @@ export const PlannedWorkoutList: FC = observer(() => {
         <Dialog
           ariaLabel='Удалить план тренировки?'
           className={cnPlannedWorkoutList('DeleteDialog')}
+          closable
+          closeDisabled={state.deleteSubmitting}
           onCancel={state.closeDeleteDialog}
         >
           <DialogTitle>Удалить план тренировки?</DialogTitle>

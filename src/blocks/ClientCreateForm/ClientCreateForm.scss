@@ -2,19 +2,6 @@
   width: calc(100% - 2 * var(--space-xl));
   max-width: 24rem;
   max-height: calc(100% - 2 * var(--space-xl));
-  padding: 0;
-
-  color: var(--color-text);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-lg);
-
-  &::backdrop {
-    background-color: rgb(0 0 0 / 60%);
-
-    backdrop-filter: blur(2px);
-  }
 
   &-Card {
     position: relative;
@@ -25,21 +12,10 @@
 
     width: 100%;
     max-width: 24rem;
-    padding: var(--space-xl);
+    padding: var(--space-lg) var(--space-xl) var(--space-xl);
 
     border-radius: var(--radius-lg);
     background-color: var(--color-surface);
-  }
-
-  &-Title {
-    margin: 0;
-
-    letter-spacing: -0.01em;
-
-    color: var(--color-text);
-
-    font-size: var(--font-size-lg);
-    font-weight: 700;
   }
 
   &-NotesField {

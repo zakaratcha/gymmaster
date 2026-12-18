@@ -46,7 +46,13 @@ export const ExerciseFormDialog: FC<ExerciseFormDialogProps> = ({
   );
 
   return (
-    <Dialog ariaLabel={title} className={cnExerciseFormDialog()} onCancel={onCancel}>
+    <Dialog
+      ariaLabel={title}
+      className={cnExerciseFormDialog()}
+      closable
+      closeDisabled={submitting}
+      onCancel={onCancel}
+    >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
         <form className={cnExerciseFormDialog('Form')} id='exercise-form' onSubmit={onSubmit}>

@@ -1,0 +1,12 @@
+.Dialog-Close {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+
+  width: var(--tap-target);
+  min-width: auto;
+  height: var(--tap-target);
+  padding: 0;
+
+  font-size: var(--font-size-lg);
+}

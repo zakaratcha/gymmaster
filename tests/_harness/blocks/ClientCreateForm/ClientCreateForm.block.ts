@@ -3,6 +3,8 @@ import type { Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
 
+const CLIENTS_PATH = /\/api\/clients(?:\?[^/]*)?$/;
+
 type FillAndSubmitOptions = {
   readonly name: string;
   readonly notes?: string;
@@ -62,6 +64,15 @@ export class ClientCreateFormBlock extends Block {
     if (options.weight !== undefined) {
       await this.findBySelector('weightInput').fill(String(options.weight));
     }
+  }
+
+  /** Ответ на создание клиента не приходит до конца сценария: форма остаётся в состоянии сохранения. */
+  async delayCreation(): Promise<void> {
+    await this.page.route(CLIENTS_PATH, async route => {
+      if (route.request().method() !== 'POST') {
+        await route.fallback();
+      }
+    });
   }
 
   async fillAndSubmit(options: FillAndSubmitOptions): Promise<void> {

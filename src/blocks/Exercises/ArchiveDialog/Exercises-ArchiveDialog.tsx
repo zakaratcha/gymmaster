@@ -27,7 +27,13 @@ export const ExercisesArchiveDialog: FC<ExercisesArchiveDialogProps> = ({
   onConfirm
 }) => {
   return (
-    <Dialog ariaLabel='Архивировать упражнение?' className={cnExercisesArchiveDialog()} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Архивировать упражнение?'
+      className={cnExercisesArchiveDialog()}
+      closable
+      closeDisabled={submitting}
+      onCancel={onCancel}
+    >
       <DialogTitle>Архивировать упражнение?</DialogTitle>
       <DialogContent>
         <p>«{exercise.name}» скроется из справочника, но сохранится в истории.</p>

@@ -26,7 +26,13 @@ export const WorkoutSessionCancelDialog: FC<WorkoutSessionCancelDialogProps> = (
   onConfirm
 }) => {
   return (
-    <Dialog ariaLabel='Отмена тренировки' className={cnWorkoutSession('CancelDialog')} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Отмена тренировки'
+      className={cnWorkoutSession('CancelDialog')}
+      closable
+      closeDisabled={cancelling}
+      onCancel={onCancel}
+    >
       <DialogTitle>Отменить тренировку?</DialogTitle>
       <DialogContent>
         <p>Тренировка и введённые данные будут удалены без сохранения в историю.</p>

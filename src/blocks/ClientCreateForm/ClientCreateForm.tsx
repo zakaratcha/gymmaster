@@ -1,7 +1,9 @@
-import { type ChangeEvent, type FC, type SyntheticEvent, useCallback, useEffect, useRef } from 'react';
+import { type ChangeEvent, type FC, type SyntheticEvent, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
 import { Button } from '../Button/Button';
+import { Dialog } from '../Dialog/Dialog';
+import { DialogTitle } from '../Dialog/Title/Dialog-Title';
 import { Input } from '../Input/Input';
 import { Loading } from '../Loading/Loading';
 
@@ -36,23 +38,14 @@ export const ClientCreateForm: FC<ClientCreateFormProps> = ({
   onSubmit,
   onCancel
 }) => {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const title = mode === 'edit' ? 'Редактирование клиента' : 'Новый клиент';
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-
-  const handleCancel = useCallback(
-    (event: SyntheticEvent<HTMLDialogElement>) => {
-      event.preventDefault();
-      if (!submitting) {
-        onCancel();
-      }
-    },
-    [onCancel, submitting]
-  );
+  // Escape во время сохранения окно не закрывает.
+  const handleCancel = useCallback(() => {
+    if (!submitting) {
+      onCancel();
+    }
+  }, [onCancel, submitting]);
 
   const handleNameChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -76,17 +69,16 @@ export const ClientCreateForm: FC<ClientCreateFormProps> = ({
   );
 
   return (
-    <dialog
-      aria-labelledby='client-form-title'
+    <Dialog
+      ariaLabel={title}
       className={cnClientCreateForm()}
+      closable
+      closeDisabled={submitting}
       onCancel={handleCancel}
-      ref={dialogRef}
     >
+      <DialogTitle>{title}</DialogTitle>
       <form className={cnClientCreateForm('Card')} onSubmit={onSubmit}>
         <Loading visible={submitting} />
-        <h2 className={cnClientCreateForm('Title')} id='client-form-title'>
-          {mode === 'edit' ? 'Редактирование клиента' : 'Новый клиент'}
-        </h2>
         <Input
           className={cnClientCreateForm('NameField')}
           disabled={submitting}
@@ -138,6 +130,6 @@ export const ClientCreateForm: FC<ClientCreateFormProps> = ({
           </Button>
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 };

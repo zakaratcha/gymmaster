@@ -6,4 +6,6 @@
 
   font-size: var(--font-size-lg);
   font-weight: 700;
+
+  padding-inline-end: max(var(--space-xl), var(--dialog-title-inset-end, 0px));
 }

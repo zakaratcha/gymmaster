@@ -94,7 +94,13 @@ export const AdminTrainersStatusDialog: FC<AdminTrainersStatusDialogProps> = obs
     const label = actionLabel(target.nextStatus);
 
     return (
-      <Dialog ariaLabel='Подтверждение смены статуса' className={cnAdminTrainersStatusDialog()} onCancel={handleClose}>
+      <Dialog
+        ariaLabel='Подтверждение смены статуса'
+        className={cnAdminTrainersStatusDialog()}
+        closable
+        closeDisabled={state.submitting}
+        onCancel={handleClose}
+      >
         <DialogTitle>{label} учётку?</DialogTitle>
         <DialogContent>
           <p>

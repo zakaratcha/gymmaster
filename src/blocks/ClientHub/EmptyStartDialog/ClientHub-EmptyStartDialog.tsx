@@ -33,7 +33,13 @@ export const ClientHubEmptyStartDialog: FC<ClientHubEmptyStartDialogProps> = ({
   onSubmit
 }) => {
   return (
-    <Dialog ariaLabel='Пустая сессия' className={cnClientHub('EmptyStartDialog')} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Пустая сессия'
+      className={cnClientHub('EmptyStartDialog')}
+      closable
+      closeDisabled={starting}
+      onCancel={onCancel}
+    >
       <DialogTitle>Пустая сессия</DialogTitle>
       <DialogContent>
         {error !== undefined && <ClientHubStartError>{error}</ClientHubStartError>}

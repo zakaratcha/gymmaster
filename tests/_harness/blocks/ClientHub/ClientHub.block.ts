@@ -383,6 +383,10 @@ export class ClientHubBlock extends Block {
     await expect(dialog.getByRole('button', { name: exerciseName, exact: true }).first()).toBeVisible();
   }
 
+  async expectExerciseHistoryDialogClosed(): Promise<void> {
+    await expect(this.page.getByRole('dialog', { name: 'Выбор упражнения' })).toHaveCount(0);
+  }
+
   async expectExerciseHistoryChoiceAbsent(exerciseName: string): Promise<void> {
     const dialog = this.page.getByRole('dialog', { name: 'Выбор упражнения' });
     await expect(dialog.getByRole('button', { name: exerciseName, exact: true })).toHaveCount(0);
@@ -619,8 +623,13 @@ export class ClientHubBlock extends Block {
     return this.findBySelector('conflictDialog');
   }
 
+  /** Кнопки действий окна, без крестика «Закрыть» в шапке. */
+  private get conflictActionButtons(): Locator {
+    return this.conflictDialog.getByRole('button').and(this.page.locator(':not(.Dialog-Close)'));
+  }
+
   private conflictButton(name: ConflictButton): Locator {
-    return this.conflictDialog.getByRole('button', { name, exact: true });
+    return this.conflictDialog.getByRole('button', { name, exact: true }).and(this.page.locator(':not(.Dialog-Close)'));
   }
 
   async expectConflictDialog(open: boolean): Promise<void> {
@@ -636,7 +645,7 @@ export class ClientHubBlock extends Block {
   }
 
   async expectConflictButtons(names: readonly ConflictButton[]): Promise<void> {
-    await expect(this.conflictDialog.getByRole('button')).toHaveText([...names]);
+    await expect(this.conflictActionButtons).toHaveText([...names]);
   }
 
   async expectConflictButtonsDisabled(names: readonly ConflictButton[]): Promise<void> {

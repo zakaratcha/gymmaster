@@ -30,7 +30,13 @@ export const ClientHubDeleteDialog: FC<ClientHubDeleteDialogProps> = ({
   onConfirm
 }) => {
   return (
-    <Dialog ariaLabel='Удаление клиента' className={cnClientHub('DeleteDialog')} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Удаление клиента'
+      className={cnClientHub('DeleteDialog')}
+      closable
+      closeDisabled={submitting}
+      onCancel={onCancel}
+    >
       <DialogTitle>Удалить клиента?</DialogTitle>
       <DialogContent>
         <p>Клиент «{client?.name}» будет удалён. Это действие нельзя отменить.</p>

@@ -37,7 +37,13 @@ export const ClientHubSplitTagDialog: FC<ClientHubSplitTagDialogProps> = ({
   );
 
   return (
-    <Dialog ariaLabel='Новый тег сплита' className={cnClientHub('SplitTagDialog')} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Новый тег сплита'
+      className={cnClientHub('SplitTagDialog')}
+      closable
+      closeDisabled={submitting}
+      onCancel={onCancel}
+    >
       <DialogTitle>Новый тег</DialogTitle>
       <DialogContent>
         <form id={FORM_ID} noValidate onSubmit={onSubmit}>

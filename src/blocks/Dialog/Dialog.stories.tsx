@@ -48,3 +48,43 @@ export const WithError: Story = {
     </Dialog>
   )
 };
+
+export const WithClose: Story = {
+  args: {
+    closable: true,
+    closeDisabled: false
+  },
+  render: args => (
+    <Dialog {...args}>
+      <DialogTitle>Переименовать тег «верх тела и плечевой пояс»</DialogTitle>
+      <DialogContent>
+        <p>Крестик в шапке закрывает окно, как «Отмена». Длинный заголовок переносится и не заходит под крестик.</p>
+      </DialogContent>
+      <DialogActions>
+        <Button>Отмена</Button>
+        <Button color='primary'>Сохранить</Button>
+      </DialogActions>
+    </Dialog>
+  )
+};
+
+export const WithCloseDisabled: Story = {
+  args: {
+    closable: true,
+    closeDisabled: true
+  },
+  render: args => (
+    <Dialog {...args}>
+      <DialogTitle>Новое упражнение</DialogTitle>
+      <DialogContent>
+        <p>Идёт сохранение: крестик недоступен, как и «Отмена».</p>
+      </DialogContent>
+      <DialogActions>
+        <Button disabled>Отмена</Button>
+        <Button color='primary' disabled>
+          Сохранить
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+};

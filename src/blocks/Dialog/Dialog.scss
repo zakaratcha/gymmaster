@@ -15,4 +15,8 @@
 
     backdrop-filter: blur(2px);
   }
+
+  &_closable {
+    --dialog-title-inset-end: calc(var(--tap-target) + var(--space-sm));
+  }
 }

@@ -292,6 +292,17 @@ Then('на карточке клиента нет тренировки в про
   await new ClientHubBlock(this.page).expectNoActiveWorkout();
 });
 
+Then(
+  'на карточке клиента есть тренировка в процессе с тегом {string}',
+  async function (this: CustomWorld, tag: string) {
+    await new ClientHubBlock(this.page).expectActiveWorkout(tag);
+  }
+);
+
+Then('окно выбора истории упражнения закрыто', async function (this: CustomWorld) {
+  await new ClientHubBlock(this.page).expectExerciseHistoryDialogClosed();
+});
+
 Then('на карточке клиента нет последней завершённой тренировки', async function (this: CustomWorld) {
   await new ClientHubBlock(this.page).expectNoLatestCompleted();
 });
@@ -472,7 +483,7 @@ Then('окно показывает кнопки «Назад» и «Отмен�
   await new ClientHubBlock(this.page).expectConflictButtons(['Назад', 'Отменить тренировку']);
 });
 
-Then('окно показывает только кнопку «Закрыть»', async function (this: CustomWorld) {
+Then('из кнопок действий окно показывает только «Закрыть»', async function (this: CustomWorld) {
   await new ClientHubBlock(this.page).expectConflictButtons(['Закрыть']);
 });
 

@@ -46,7 +46,13 @@ export const ClientHubConflictDialog: FC<ClientHubConflictDialogProps> = ({
   onOpen
 }) => {
   return (
-    <Dialog ariaLabel='У клиента уже идёт тренировка' className={cnClientHub('ConflictDialog')} onCancel={onClose}>
+    <Dialog
+      ariaLabel='У клиента уже идёт тренировка'
+      className={cnClientHub('ConflictDialog')}
+      closable
+      closeDisabled={busy}
+      onCancel={onClose}
+    >
       <DialogTitle>У клиента уже идёт тренировка</DialogTitle>
       <DialogContent>
         {step === 'choice' && (

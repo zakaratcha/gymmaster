@@ -194,7 +194,13 @@ export const SplitTagManager: FC<SplitTagManagerProps> = observer(
     }, [clientId, onTagsChange, state]);
 
     return (
-      <Dialog ariaLabel='Управление тегами' className={cnSplitTagManager()} onCancel={handleCancel}>
+      <Dialog
+        ariaLabel='Управление тегами'
+        className={cnSplitTagManager()}
+        closable
+        closeDisabled={state.busy}
+        onCancel={handleCancel}
+      >
         {state.mode === 'list' && (
           <>
             <DialogTitle>Управление тегами</DialogTitle>

@@ -42,7 +42,13 @@ export const ClientHubStartDialog: FC<ClientHubStartDialogProps> = ({
   );
 
   return (
-    <Dialog ariaLabel='Выбор плана тренировки' className={cnClientHub('StartDialog')} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Выбор плана тренировки'
+      className={cnClientHub('StartDialog')}
+      closable
+      closeDisabled={starting}
+      onCancel={onCancel}
+    >
       <DialogTitle>Начать тренировку с плана</DialogTitle>
       <DialogContent>
         {error !== undefined && <ClientHubStartError>{error}</ClientHubStartError>}

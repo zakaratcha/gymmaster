@@ -69,7 +69,13 @@ export const ClientHubExerciseHistoryDialog: FC<ClientHubExerciseHistoryDialogPr
     const ready = !state.loading && state.error === undefined;
 
     return (
-      <Dialog ariaLabel='Выбор упражнения' className={cnClientHub('ExerciseHistoryDialog')} onCancel={onCancel}>
+      <Dialog
+        ariaLabel='Выбор упражнения'
+        className={cnClientHub('ExerciseHistoryDialog')}
+        closable
+        closeDisabled={false}
+        onCancel={onCancel}
+      >
         <DialogTitle>История упражнения</DialogTitle>
         <DialogContent>
           {state.loading && <ClientHubExerciseHistoryLoading />}

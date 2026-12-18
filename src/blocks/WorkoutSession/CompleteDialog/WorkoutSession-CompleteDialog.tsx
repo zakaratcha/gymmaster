@@ -33,7 +33,13 @@ export const WorkoutSessionCompleteDialog: FC<WorkoutSessionCompleteDialogProps>
   onConfirm
 }) => {
   return (
-    <Dialog ariaLabel='Завершение тренировки' className={cnWorkoutSession('CompleteDialog')} onCancel={onCancel}>
+    <Dialog
+      ariaLabel='Завершение тренировки'
+      className={cnWorkoutSession('CompleteDialog')}
+      closable
+      closeDisabled={completing}
+      onCancel={onCancel}
+    >
       <DialogTitle>Завершить тренировку?</DialogTitle>
       <DialogContent>
         <WorkoutSessionMetaRow>

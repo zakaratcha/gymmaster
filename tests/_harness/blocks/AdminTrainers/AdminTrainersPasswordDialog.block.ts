@@ -35,6 +35,9 @@ export class AdminTrainersPasswordDialogBlock extends Block {
   }
 
   async close(): Promise<void> {
-    await this.findBySelector('root').getByRole('button', { name: 'Закрыть', exact: true }).click();
+    await this.findBySelector('root')
+      .getByRole('button', { name: 'Закрыть', exact: true })
+      .and(this.page.locator(':not(.Dialog-Close)'))
+      .click();
   }
 }
