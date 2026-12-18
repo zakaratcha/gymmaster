@@ -9,6 +9,7 @@ import {
   isExerciseFilterActive,
   keepOfferedCustomTags
 } from './exerciseFilter.utils.ts';
+import { defaultMeasures } from './exerciseMeasures.models.ts';
 import type { Exercise } from './exercises.models.ts';
 import { type ExerciseTags, noExerciseTags } from './exerciseTags.models.ts';
 
@@ -17,6 +18,7 @@ function exercise(name: string, tags: Partial<ExerciseTags> = {}, archivedAt?: s
     id: name,
     name,
     used: false,
+    measures: defaultMeasures,
     ...noExerciseTags,
     ...tags,
     ...(archivedAt === undefined ? {} : { archivedAt })

@@ -1,15 +1,31 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 
+import { defaultMeasures } from '../../services/exercises/exerciseMeasures.models';
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { noExerciseTags } from '../../services/exercises/exerciseTags.models';
 import { ExerciseCatalogStore } from '../../stores/exerciseCatalog.store';
 import { ExercisePicker } from './ExercisePicker';
 
 const exercises: readonly Exercise[] = [
-  { id: '1', name: 'Жим лёжа', used: true, ...noExerciseTags, muscleGroups: ['chest'] },
-  { id: '2', name: 'Присед', used: true, ...noExerciseTags, muscleGroups: ['legs'], customTags: ['дом'] },
-  { id: '3', name: 'Становая тяга', used: true, ...noExerciseTags, archivedAt: '2026-01-01T00:00:00.000Z' }
+  { id: '1', name: 'Жим лёжа', used: true, measures: defaultMeasures, ...noExerciseTags, muscleGroups: ['chest'] },
+  {
+    id: '2',
+    name: 'Присед',
+    used: true,
+    measures: defaultMeasures,
+    ...noExerciseTags,
+    muscleGroups: ['legs'],
+    customTags: ['дом']
+  },
+  {
+    id: '3',
+    name: 'Становая тяга',
+    used: true,
+    measures: defaultMeasures,
+    ...noExerciseTags,
+    archivedAt: '2026-01-01T00:00:00.000Z'
+  }
 ];
 
 function createCatalog(): ExerciseCatalogStore {
@@ -77,6 +93,7 @@ export const NewExercise: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Новое упражнение' }));
     await expect(canvas.getByRole('dialog', { name: 'Новое упражнение' })).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: 'Название' })).toHaveValue('Тяга сумо');
+    await expect(canvas.getByRole('group', { name: 'Меры подхода' })).toHaveTextContent('Вес, кг · Повторы');
     await expect(canvas.getByRole('checkbox', { name: 'дом' })).not.toBeChecked();
     await expect(canvas.queryByRole('region', { name: 'В этой тренировке' })).not.toBeInTheDocument();
   }

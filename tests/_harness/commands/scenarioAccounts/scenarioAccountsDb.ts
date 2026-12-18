@@ -4,6 +4,8 @@ import { getDb } from '../../../../src/server/db/client';
 import {
   clients,
   clientSplitTags,
+  customMeasures,
+  exerciseMeasures,
   exercises,
   exerciseTags,
   plannedExercises,
@@ -23,6 +25,8 @@ export const SCENARIO_EMAIL_DOMAIN = '@scenario.test';
 const trainerDataTables = [
   clients,
   clientSplitTags,
+  customMeasures,
+  exerciseMeasures,
   exercises,
   exerciseTags,
   plannedExercises,

@@ -1,3 +1,5 @@
+import { ApiError } from './api.models.ts';
+
 export function stringifyParams(params: Record<string, string | number | undefined>): Record<string, string> {
   const stringParams: Record<string, string> = {};
   for (const [key, value] of Object.entries(params)) {
@@ -73,4 +75,11 @@ export function readApiErrorMessage(body: unknown): string | undefined {
 
   const message: unknown = Reflect.get(body, 'error');
   return typeof message === 'string' && message.length > 0 ? message : undefined;
+}
+
+/** Текст сервера об отказе из-за данных запроса или состояния записи; у остальных ошибок его нет. */
+export function readRejectionMessage(error: unknown): string | undefined {
+  return error instanceof ApiError && (error.status === 400 || error.status === 409)
+    ? readApiErrorMessage(error.body)
+    : undefined;
 }

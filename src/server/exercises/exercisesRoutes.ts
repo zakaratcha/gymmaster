@@ -1,12 +1,14 @@
 import express, { type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { validateCreateExerciseInput, validateUpdateExerciseInput } from './exerciseMapper.ts';
+import { formatMeasureInUseError, validateCreateExerciseInput, validateUpdateExerciseInput } from './exerciseMapper.ts';
 import {
   createExercise,
   deleteExercise,
+  deleteTrainerCustomMeasure,
   getExerciseById,
   listExercises,
+  listTrainerCustomMeasures,
   listTrainerCustomTags,
   updateExercise
 } from './exercisesService.ts';
@@ -34,12 +36,35 @@ exercisesRouter.post('/', (req, res) => {
   }
 
   const result = createExercise(req.auth!, validation.value);
-  res.status(201).json(result);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+
+  res.status(201).json(result.value);
 });
 
-// До `/:id`: иначе `custom-tags` считался бы id упражнения.
+// До `/:id`: иначе `custom-tags` и `custom-measures` считались бы id упражнения.
 exercisesRouter.get('/custom-tags', (req, res) => {
   res.json(listTrainerCustomTags(req.auth!));
+});
+
+exercisesRouter.get('/custom-measures', (req, res) => {
+  res.json(listTrainerCustomMeasures(req.auth!));
+});
+
+exercisesRouter.delete('/custom-measures/:id', (req, res) => {
+  const deletion = deleteTrainerCustomMeasure(req.auth!, req.params.id);
+  if (deletion.result === 'not_found') {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+  if (deletion.result === 'used') {
+    res.status(409).json({ error: formatMeasureInUseError(deletion.name, deletion.exercises) });
+    return;
+  }
+
+  res.status(204).end();
 });
 
 exercisesRouter.get('/:id', (req, res) => {
@@ -77,7 +102,12 @@ exercisesRouter.patch('/:id', (req, res) => {
     return;
   }
 
-  res.json(result);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+
+  res.json(result.value);
 });
 
 exercisesRouter.delete('/:id', (req, res) => {

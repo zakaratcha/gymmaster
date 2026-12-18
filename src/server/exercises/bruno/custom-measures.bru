@@ -1,0 +1,15 @@
+meta {
+  name: custom-measures
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/exercises/custom-measures
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Ожидается 200 и { "customMeasures": [...] }: все свои меры тренера по алфавиту по-русски, в том числе те, что не стоят ни в одном упражнении. У меры id, name, kind (integer, decimal или time) и, если есть, unit. Готовых мер и мер других тренеров в списке нет. Без авторизации — 403.
+}

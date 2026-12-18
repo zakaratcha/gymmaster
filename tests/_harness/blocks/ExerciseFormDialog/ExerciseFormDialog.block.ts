@@ -10,7 +10,10 @@ import {
   selectTags,
   unselectTag
 } from '../../utils/exerciseTagFields';
+import { expectFullyVisible } from '../../utils/expectFullyVisible';
+import { MeasureField } from '../../utils/measureField';
 
+const EXERCISE_PATH = /\/api\/exercises\/[^/?]+$/;
 const CUSTOM_TAGS_URL = '**/api/exercises/custom-tags';
 
 export class ExerciseFormDialogBlock extends Block {
@@ -25,6 +28,10 @@ export class ExerciseFormDialogBlock extends Block {
 
   constructor(page: PlaywrightPage) {
     super(page, null);
+  }
+
+  get measureField(): MeasureField {
+    return new MeasureField(this.findBySelector('root'));
   }
 
   async expectCreateDialog(): Promise<void> {
@@ -59,6 +66,54 @@ export class ExerciseFormDialogBlock extends Block {
 
   async cancel(): Promise<void> {
     await this.findBySelector('cancelButton').click();
+  }
+
+  /** Прокручивает форму до последнего поля; сообщение об ошибке, если оно есть, при этом за краем экрана. */
+  async scrollToEnd(): Promise<void> {
+    await this.findBySelector('root').evaluate(root => {
+      for (const element of [root, ...root.querySelectorAll('*')]) {
+        element.scrollTop = element.scrollHeight;
+      }
+    });
+    await expect(this.customTagInput()).toBeInViewport({ ratio: 1 });
+    await expect(this.findBySelector('nameInput')).not.toBeInViewport();
+  }
+
+  async expectErrorOutOfViewport(text: string): Promise<void> {
+    await expect(this.findBySelector('error')).toHaveText(text);
+    await expect(this.findBySelector('error')).not.toBeInViewport();
+  }
+
+  async expectErrorFullyVisible(text: string): Promise<void> {
+    await expect(this.findBySelector('error')).toHaveText(text);
+    await expect(this.findBySelector('error')).toBeInViewport({ ratio: 1 });
+    await expectFullyVisible(this.findBySelector('error'));
+  }
+
+  async expectError(text: string): Promise<void> {
+    await expect(this.findBySelector('error')).toHaveText(text);
+  }
+
+  async expectActionsDisabled(): Promise<void> {
+    await expect(this.findBySelector('submitButton')).toBeDisabled();
+    await expect(this.findBySelector('cancelButton')).toBeDisabled();
+    await expect(this.findBySelector('nameInput')).toBeDisabled();
+  }
+
+  /** Сервер выполняет первую правку, а страница получает обрыв связи вместо ответа. */
+  async loseFirstUpdateResponse(): Promise<void> {
+    let lost = false;
+    await this.page.route(EXERCISE_PATH, async route => {
+      if (route.request().method() !== 'PATCH' || lost) {
+        await route.fallback();
+        return;
+      }
+
+      lost = true;
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      await route.abort('internetdisconnected');
+    });
   }
 
   async selectTags(field: ExerciseTagField, names: readonly string[]): Promise<void> {

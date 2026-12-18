@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizeStoredExerciseNames } from '../exercises/exerciseNames.ts';
+import { setExistingExerciseMeasures } from '../exercises/exerciseSeedMeasures.ts';
 import { tagExistingSeedExercises } from '../exercises/exerciseSeedTags.ts';
 import { getSqlite } from './client.ts';
 
@@ -75,6 +76,7 @@ export function migrate(): void {
   runSqlMigrationIfColumn('0009_drop_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
   runSqlMigrationUnlessColumn('0010_session_exercise_removed_before.sql', 'session_exercises', 'removed_before');
   runSqlMigrationUnlessTable('0011_exercise_tags.sql', 'exercise_tags', tagExistingSeedExercises);
+  runSqlMigrationUnlessTable('0012_exercise_measures.sql', 'exercise_measures', setExistingExerciseMeasures);
   normalizeStoredExerciseNames();
 }
 

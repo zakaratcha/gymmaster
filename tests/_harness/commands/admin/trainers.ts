@@ -141,6 +141,10 @@ export async function ensureScenarioTrainerSession(): Promise<string> {
   return await ensureTrainerSession(requireScenarioTrainer());
 }
 
+export async function ensureSecondScenarioTrainerSession(): Promise<string> {
+  return await ensureTrainerSession(requireSecondScenarioTrainer());
+}
+
 export async function listScenarioTrainerExercises(includeArchived = false): Promise<readonly Exercise[]> {
   const email = await ensureScenarioTrainerSession();
   const response = await requestWithEmailSession(email, exercisesClient.list, includeArchived);
@@ -158,7 +162,7 @@ export async function createScenarioTrainerExercise(payload: CreateExerciseReque
 }
 
 export async function createSecondScenarioTrainerExercise(payload: CreateExerciseRequest): Promise<Exercise> {
-  const email = await ensureTrainerSession(requireSecondScenarioTrainer());
+  const email = await ensureSecondScenarioTrainerSession();
   const response = await requestWithEmailSession<ExerciseResponse, [CreateExerciseRequest]>(
     email,
     exercisesClient.create,
@@ -207,6 +211,12 @@ export async function createScenarioTrainerPlan(
     payload
   );
   return response.plan;
+}
+
+export async function listScenarioTrainerPlans(clientId: string): Promise<readonly PlannedWorkout[]> {
+  const email = await ensureScenarioTrainerSession();
+  const response = await requestWithEmailSession(email, plansClient.list, clientId);
+  return response.plans;
 }
 
 export async function createScenarioTrainerClient(payload: CreateClientRequest): Promise<Client> {

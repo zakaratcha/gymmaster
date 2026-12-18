@@ -43,6 +43,8 @@ async function loadDbApi(): Promise<DbApi> {
   const {
     clients,
     clientSplitTags,
+    customMeasures,
+    exerciseMeasures,
     exercises,
     exerciseTags,
     plannedExercises,
@@ -57,6 +59,8 @@ async function loadDbApi(): Promise<DbApi> {
   const dataTables = [
     clients,
     clientSplitTags,
+    customMeasures,
+    exerciseMeasures,
     exercises,
     exerciseTags,
     plannedExercises,
@@ -147,6 +151,24 @@ async function loadDbApi(): Promise<DbApi> {
           createdAt: at
         })
         .run();
+      const customMeasureId = randomUUID();
+      db.insert(customMeasures)
+        .values({
+          id: customMeasureId,
+          trainerId,
+          name: 'Амплитуда',
+          nameKey: 'амплитуда',
+          unit: 'см',
+          kind: 'decimal',
+          createdAt: at
+        })
+        .run();
+      db.insert(exerciseMeasures)
+        .values([
+          { id: randomUUID(), trainerId, exerciseId, position: 0, readyMeasure: 'weight', createdAt: at },
+          { id: randomUUID(), trainerId, exerciseId, position: 1, customMeasureId, createdAt: at }
+        ])
+        .run();
       const plannedWorkoutId = randomUUID();
       db.insert(plannedWorkouts)
         .values({
@@ -223,10 +245,12 @@ let api: DbApi;
 /** Учётки фикстуры: id по email. */
 type Accounts = Readonly<Record<string, string>>;
 
-/** Строки данных одной учётки фикстуры по таблицам: сессия, клиент, сплит-тег, упражнение с тегом, план, две тренировки. */
+/** Строки данных одной учётки фикстуры по таблицам: сессия, клиент, сплит-тег, упражнение с тегом и двумя мерами, одна из них своя, план, две тренировки. */
 const ROWS_PER_ACCOUNT = {
   client_split_tags: 1,
   clients: 1,
+  custom_measures: 1,
+  exercise_measures: 2,
   exercise_tags: 1,
   exercises: 1,
   planned_exercises: 1,

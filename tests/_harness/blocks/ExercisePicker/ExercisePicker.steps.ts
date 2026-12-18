@@ -140,6 +140,14 @@ Given('возврат упражнения из архива завершитс�
   await new ExercisePickerBlock(this.page).failExerciseUpdate();
 });
 
+Then('окно выбора открыто', async function (this: CustomWorld) {
+  await new ExercisePickerBlock(this.page).expectOpen();
+});
+
+Then('поля, «Создать и добавить», «Назад» и «Закрыть» окна выбора недоступны', async function (this: CustomWorld) {
+  await new ExercisePickerBlock(this.page).expectLocked();
+});
+
 Then('раздел «Из справочника» содержит {string}', async function (this: CustomWorld, exerciseName: string) {
   await new ExercisePickerBlock(this.page).expectCatalogContains(exerciseName);
 });

@@ -1,3 +1,6 @@
+import { MAX_MEASURES, type Measure, type MeasureInput } from '../../services/exercises/exerciseMeasures.models.ts';
+import { isMeasureKind } from '../../services/exercises/exerciseMeasures.typeguards.ts';
+import { buildNewMeasure, toMeasureNameKey } from '../../services/exercises/exerciseMeasures.utils.ts';
 import type { Exercise } from '../../services/exercises/exercises.models.ts';
 import { cleanExerciseName } from '../../services/exercises/exercises.utils.ts';
 import type { ExerciseTags } from '../../services/exercises/exerciseTags.models.ts';
@@ -6,7 +9,12 @@ import { isEquipmentAllowed } from '../../services/exercises/exerciseTags.utils.
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
 import type { ExerciseRow } from '../db/schema.ts';
 
-export function toPublicExercise(row: ExerciseRow, used: boolean, tags: ExerciseTags): Exercise {
+export function toPublicExercise(
+  row: ExerciseRow,
+  used: boolean,
+  tags: ExerciseTags,
+  measures: readonly Measure[]
+): Exercise {
   return {
     id: row.id,
     name: row.name,
@@ -15,22 +23,42 @@ export function toPublicExercise(row: ExerciseRow, used: boolean, tags: Exercise
     used,
     muscleGroups: tags.muscleGroups,
     equipment: tags.equipment,
-    customTags: tags.customTags
+    customTags: tags.customTags,
+    measures
   };
+}
+
+/** Отказ в удалении своей меры: где она стоит и что сделать. Правки в архиве нет, поэтому про него сказано отдельно. */
+export function formatMeasureInUseError(
+  measureName: string,
+  exercises: readonly Pick<ExerciseRow, 'archivedAt' | 'name'>[]
+): string {
+  const names = exercises.map(({ name, archivedAt }) => `«${name}»${archivedAt === null ? '' : ' (в архиве)'}`);
+  const archivedHint = exercises.some(({ archivedAt }) => archivedAt !== null)
+    ? ', архивные для этого верните из архива'
+    : '';
+  return (
+    `Мера «${measureName}» стоит в упражнениях: ${names.join(', ')}. ` +
+    `Сначала уберите её из них и сохраните упражнения${archivedHint}`
+  );
 }
 
 export type ValidatedCreateExerciseInput = Partial<ExerciseTags> & {
   readonly name: string;
   readonly notes?: string;
+  readonly measures?: readonly MeasureInput[];
 };
 
 export type ValidatedUpdateExerciseInput = Partial<ExerciseTags> & {
   readonly name?: string;
   readonly notes?: string | null;
   readonly archived?: boolean;
+  readonly measures?: readonly MeasureInput[];
 };
 
-type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
+export type ValidationResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: string };
 
 function readRecordField(record: object, key: string): unknown {
   if (!Object.hasOwn(record, key)) {
@@ -152,6 +180,91 @@ function parseTags(body: object): ValidationResult<Partial<ExerciseTags>> {
   return { ok: true, value: tags };
 }
 
+function parseNewMeasure(measure: object): ValidationResult<MeasureInput> {
+  const name = readRecordField(measure, 'name');
+  if (typeof name !== 'string' || name.trim().length === 0) {
+    return { ok: false, error: 'Укажите название меры' };
+  }
+
+  const kind = readRecordField(measure, 'kind');
+  if (typeof kind !== 'string' || !isMeasureKind(kind)) {
+    return { ok: false, error: 'Вид меры — integer, decimal или time' };
+  }
+
+  const unit = readRecordField(measure, 'unit');
+  if (unit !== undefined && typeof unit !== 'string') {
+    return { ok: false, error: 'Единица меры должна быть строкой' };
+  }
+  if (kind === 'time' && unit !== undefined && unit.trim().length > 0) {
+    return { ok: false, error: 'У меры вида time нет единицы' };
+  }
+
+  return { ok: true, value: buildNewMeasure({ name, unit, kind }) };
+}
+
+const MEASURE_LIST_ERROR = 'Поле measures должно быть списком мер';
+
+/** У меры с `id` остальные поля не читаются. */
+function parseMeasure(value: unknown): ValidationResult<MeasureInput> {
+  if (typeof value !== 'object' || value === null || isArray(value)) {
+    return { ok: false, error: MEASURE_LIST_ERROR };
+  }
+
+  const id = readRecordField(value, 'id');
+  if (id === undefined) {
+    return parseNewMeasure(value);
+  }
+
+  return typeof id === 'string' ? { ok: true, value: { id } } : { ok: false, error: MEASURE_LIST_ERROR };
+}
+
+/** Меры с `id` и новые меры по порядку. Есть ли такие `id` и свободны ли названия, проверяет `resolveMeasures`. */
+function parseMeasures(value: unknown): ValidationResult<readonly MeasureInput[]> {
+  if (!isArray(value)) {
+    return { ok: false, error: MEASURE_LIST_ERROR };
+  }
+  if (value.length === 0) {
+    return { ok: false, error: 'Укажите хотя бы одну меру' };
+  }
+  if (value.length > MAX_MEASURES) {
+    return { ok: false, error: `У упражнения может быть не больше ${MAX_MEASURES} мер` };
+  }
+
+  const measures = new Map<string, MeasureInput>();
+  for (const item of value) {
+    const result = parseMeasure(item);
+    if (!result.ok) {
+      return result;
+    }
+
+    const measure = result.value;
+    const key = 'id' in measure ? `id:${measure.id}` : `name:${toMeasureNameKey(measure.name)}`;
+    if (measures.has(key)) {
+      return { ok: false, error: 'Одна мера не может стоять в упражнении дважды' };
+    }
+    measures.set(key, measure);
+  }
+
+  return { ok: true, value: [...measures.values()] };
+}
+
+/** Переданные теги и меры; не переданных полей в результате нет. */
+function parseTagsAndMeasures(
+  body: object
+): ValidationResult<Partial<ExerciseTags> & { readonly measures?: readonly MeasureInput[] }> {
+  const tagsResult = parseTags(body);
+  if (!tagsResult.ok || !Object.hasOwn(body, 'measures')) {
+    return tagsResult;
+  }
+
+  const measuresResult = parseMeasures(readRecordField(body, 'measures'));
+  if (!measuresResult.ok) {
+    return measuresResult;
+  }
+
+  return { ok: true, value: { ...tagsResult.value, measures: measuresResult.value } };
+}
+
 export function validateCreateExerciseInput(body: unknown): ValidationResult<ValidatedCreateExerciseInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: 'Некорректное тело запроса' };
@@ -167,9 +280,9 @@ export function validateCreateExerciseInput(body: unknown): ValidationResult<Val
     return notesResult;
   }
 
-  const tagsResult = parseTags(body);
-  if (!tagsResult.ok) {
-    return tagsResult;
+  const settingsResult = parseTagsAndMeasures(body);
+  if (!settingsResult.ok) {
+    return settingsResult;
   }
 
   return {
@@ -177,7 +290,7 @@ export function validateCreateExerciseInput(body: unknown): ValidationResult<Val
     value: {
       name: nameResult.value,
       ...(notesResult.value === undefined ? {} : { notes: notesResult.value }),
-      ...tagsResult.value
+      ...settingsResult.value
     }
   };
 }
@@ -220,14 +333,14 @@ export function validateUpdateExerciseInput(body: unknown): ValidationResult<Val
     value.archived = archivedResult.value;
   }
 
-  const tagsResult = parseTags(body);
-  if (!tagsResult.ok) {
-    return tagsResult;
+  const settingsResult = parseTagsAndMeasures(body);
+  if (!settingsResult.ok) {
+    return settingsResult;
   }
 
-  if (!hasName && !hasNotes && !hasArchived && Object.keys(tagsResult.value).length === 0) {
+  if (!hasName && !hasNotes && !hasArchived && Object.keys(settingsResult.value).length === 0) {
     return { ok: false, error: 'Нет полей для обновления' };
   }
 
-  return { ok: true, value: { ...value, ...tagsResult.value } };
+  return { ok: true, value: { ...value, ...settingsResult.value } };
 }

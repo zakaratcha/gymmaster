@@ -4,6 +4,7 @@ import { api } from '../api/api.service';
 import { ApiClient } from '../api/ApiClient';
 import type {
   CreateExerciseRequest,
+  CustomMeasuresResponse,
   CustomTagsResponse,
   DeleteExerciseResponse,
   ExerciseResponse,
@@ -27,6 +28,10 @@ class ExercisesClient extends ApiClient {
     return `${this.getExercisesUrl()}/${id}`;
   }
 
+  private getCustomMeasuresUrl(): string {
+    return `${this.getExercisesUrl()}/custom-measures`;
+  }
+
   async list(includeArchived = false): Promise<ExercisesListResponse> {
     return await api.get<ExercisesListResponse>(this.getExercisesUrl(), {
       cache: { disabled: true },
@@ -36,6 +41,14 @@ class ExercisesClient extends ApiClient {
 
   async listCustomTags(): Promise<CustomTagsResponse> {
     return await api.get<CustomTagsResponse>(`${this.getExercisesUrl()}/custom-tags`, { cache: { disabled: true } });
+  }
+
+  async listCustomMeasures(): Promise<CustomMeasuresResponse> {
+    return await api.get<CustomMeasuresResponse>(this.getCustomMeasuresUrl(), { cache: { disabled: true } });
+  }
+
+  async deleteCustomMeasure(id: string): Promise<void> {
+    await api.delete<undefined>(`${this.getCustomMeasuresUrl()}/${id}`);
   }
 
   async create(payload: CreateExerciseRequest): Promise<ExerciseResponse> {

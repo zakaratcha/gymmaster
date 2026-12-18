@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
+import type { MeasureKind } from '../../services/exercises/exerciseMeasures.models.ts';
 import type { TrainerStatus } from '../../services/trainers/trainers.models.ts';
 import type {
   WorkoutSessionSetStatus,
@@ -89,6 +90,53 @@ export const exerciseTags = sqliteTable(
     unique().on(table.exerciseId, table.kind, table.tagKey),
     check('chk_exercise_tags_kind', sql`${table.kind} in ('muscle_group', 'equipment', 'custom')`),
     check('chk_exercise_tags_tag', sql`length(trim(${table.tag})) > 0`)
+  ]
+);
+
+/** Свои меры тренера. Готовых мер здесь нет: они в каталоге `readyMeasures`. */
+export const customMeasures = sqliteTable(
+  'custom_measures',
+  {
+    id: text('id').primaryKey(),
+    trainerId: text('trainer_id')
+      .notNull()
+      .references(() => trainers.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    nameKey: text('name_key').notNull(),
+    unit: text('unit'),
+    kind: text('kind').$type<MeasureKind>().notNull(),
+    createdAt: text('created_at').notNull()
+  },
+  table => [
+    unique().on(table.trainerId, table.nameKey),
+    check('chk_custom_measures_name', sql`length(trim(${table.name})) > 0`),
+    check('chk_custom_measures_kind', sql`${table.kind} in ('integer', 'decimal', 'time')`)
+  ]
+);
+
+/** Меры упражнения по порядку: в строке либо код готовой меры, либо своя мера тренера. */
+export const exerciseMeasures = sqliteTable(
+  'exercise_measures',
+  {
+    id: text('id').primaryKey(),
+    trainerId: text('trainer_id')
+      .notNull()
+      .references(() => trainers.id, { onDelete: 'cascade' }),
+    exerciseId: text('exercise_id')
+      .notNull()
+      .references(() => exercises.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    readyMeasure: text('ready_measure'),
+    customMeasureId: text('custom_measure_id').references(() => customMeasures.id),
+    createdAt: text('created_at').notNull()
+  },
+  table => [
+    index('idx_exercise_measures_trainer_exercise').on(table.trainerId, table.exerciseId),
+    unique().on(table.exerciseId, table.position),
+    unique().on(table.exerciseId, table.readyMeasure),
+    unique().on(table.exerciseId, table.customMeasureId),
+    check('chk_exercise_measures_position', sql`${table.position} >= 0`),
+    check('chk_exercise_measures_measure', sql`(${table.readyMeasure} is null) <> (${table.customMeasureId} is null)`)
   ]
 );
 
@@ -271,6 +319,7 @@ export type SessionRow = typeof sessions.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
 export type ExerciseTagRow = typeof exerciseTags.$inferSelect;
+export type CustomMeasureRow = typeof customMeasures.$inferSelect;
 export type PlannedWorkoutRow = typeof plannedWorkouts.$inferSelect;
 export type PlannedExerciseRow = typeof plannedExercises.$inferSelect;
 export type PlannedSetRow = typeof plannedSets.$inferSelect;

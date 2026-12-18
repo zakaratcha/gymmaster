@@ -1,7 +1,12 @@
 import type { APIResponse, Page } from 'playwright';
 
 import type { ClientsListResponse } from '../../../../src/services/clients/clients.models';
-import type { Exercise, ExercisesListResponse } from '../../../../src/services/exercises/exercises.models';
+import type { MeasureKind } from '../../../../src/services/exercises/exerciseMeasures.models';
+import type {
+  Exercise,
+  ExerciseResponse,
+  ExercisesListResponse
+} from '../../../../src/services/exercises/exercises.models';
 import type { PlansListResponse } from '../../../../src/services/plans/plans.models';
 
 /**
@@ -88,4 +93,22 @@ export async function deleteOnlyPlanInOtherTab(page: Page, clientName: string): 
   }
 
   await expectOk(await page.request.delete(apiUrl(page, `/clients/${clientId}/plans/${plan.id}`)));
+}
+
+const MEASURE_KINDS: Readonly<Record<string, MeasureKind>> = {
+  Целое: 'integer',
+  Дробное: 'decimal',
+  'Время, мм:сс': 'time'
+};
+
+/** Своя мера заводится только вместе с упражнением: оно удаляется сразу, мера остаётся. */
+export async function createCustomMeasureInOtherTab(page: Page, name: string, kindName: string): Promise<void> {
+  const kind = MEASURE_KINDS[kindName];
+  const response = await expectOk(
+    await page.request.post(apiUrl(page, '/exercises'), {
+      data: { name: 'Упражнение другой вкладки', measures: [{ name, kind }] }
+    })
+  );
+  const { exercise } = (await response.json()) as ExerciseResponse;
+  await expectOk(await page.request.delete(apiUrl(page, `/exercises/${exercise.id}`)));
 }

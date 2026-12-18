@@ -1,14 +1,15 @@
 import { isObservableProp } from 'mobx';
 import { describe, expect, it } from 'vitest';
 
+import { defaultMeasures } from '../services/exercises/exerciseMeasures.models.ts';
 import type { Exercise } from '../services/exercises/exercises.models.ts';
 import { noExerciseTags } from '../services/exercises/exerciseTags.models.ts';
 import { ExerciseCatalogStore } from './exerciseCatalog.store.ts';
 
-const bench: Exercise = { id: '1', name: 'Жим', used: false, ...noExerciseTags };
-const row: Exercise = { id: '2', name: 'Тяга', used: false, ...noExerciseTags };
-const squat: Exercise = { id: '3', name: 'Присед', used: false, ...noExerciseTags };
-const tree: Exercise = { id: '4', name: 'Ёлочка', used: false, ...noExerciseTags };
+const bench: Exercise = { id: '1', name: 'Жим', used: false, measures: defaultMeasures, ...noExerciseTags };
+const row: Exercise = { id: '2', name: 'Тяга', used: false, measures: defaultMeasures, ...noExerciseTags };
+const squat: Exercise = { id: '3', name: 'Присед', used: false, measures: defaultMeasures, ...noExerciseTags };
+const tree: Exercise = { id: '4', name: 'Ёлочка', used: false, measures: defaultMeasures, ...noExerciseTags };
 
 function createStore(...exercises: readonly Exercise[]): ExerciseCatalogStore {
   const store = new ExerciseCatalogStore();

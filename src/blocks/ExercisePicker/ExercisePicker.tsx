@@ -2,6 +2,7 @@ import { type FC, useCallback, useEffect, useRef } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 
+import { readRejectionMessage } from '../../services/api/api.utils';
 import {
   type ExerciseFilter as ExerciseFilterValue,
   noExerciseFilter
@@ -12,8 +13,15 @@ import {
   isExerciseFilterActive,
   keepOfferedCustomTags
 } from '../../services/exercises/exerciseFilter.utils';
+import type { Measure } from '../../services/exercises/exerciseMeasures.models';
 import type { Exercise } from '../../services/exercises/exercises.models';
-import { createExercise, listExercises, updateExercise } from '../../services/exercises/exercises.service';
+import {
+  createExercise,
+  deleteCustomMeasure,
+  listCustomMeasures,
+  listExercises,
+  updateExercise
+} from '../../services/exercises/exercises.service';
 import { buildCreateExerciseRequest, findExerciseByName } from '../../services/exercises/exercises.utils';
 import type { ExerciseCatalogStore } from '../../stores/exerciseCatalog.store';
 import { ExerciseFormStore } from '../../stores/exerciseForm.store';
@@ -76,6 +84,8 @@ type ExercisePickerState = {
   setSubmitting(value: boolean): void;
   showNotice(value: string): void;
   clearNotice(): void;
+  /** Идёт запрос формы или удаление своей меры: окно нельзя ни править, ни закрыть. */
+  get busy(): boolean;
 };
 
 /** Окно выбора упражнения из справочника: поиск, фильтр и создание нового. */
@@ -126,6 +136,9 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
       },
       clearNotice() {
         this.notice = undefined;
+      },
+      get busy() {
+        return this.submitting || this.form.deletingMeasure;
       }
     }));
 
@@ -137,6 +150,37 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
         mountedRef.current = false;
       };
     }, []);
+
+    useEffect(() => {
+      if (state.mode !== 'create') {
+        return;
+      }
+
+      let formClosed = false;
+      const offerTrainerMeasures = async (): Promise<void> => {
+        try {
+          const trainerMeasures = await listCustomMeasures();
+          if (!formClosed) {
+            state.form.offerCustomMeasures(trainerMeasures);
+          }
+        } catch {
+          // Без списка форма предлагает готовые меры, а занятое название новой меры проверит сервер.
+        }
+      };
+      void offerTrainerMeasures();
+
+      return () => {
+        formClosed = true;
+      };
+    }, [state, state.mode]);
+
+    const refreshCustomMeasures = useCallback(async () => {
+      try {
+        state.form.offerCustomMeasures(await listCustomMeasures());
+      } catch {
+        // Остаются меры, известные форме.
+      }
+    }, [state]);
 
     const pick = useCallback(
       (exercise: Exercise) => {
@@ -157,15 +201,18 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
           catalog.upsert(created);
           pick(created);
         }
-      } catch {
+      } catch (error) {
         if (mountedRef.current) {
           catalog.markStale();
-          state.showError(CREATE_ERROR);
+          // Ответ мог потеряться, а мера — завестись: повтор передаст её по id. Ошибка показывается после списка мер,
+          // иначе новые пилюли сдвинули бы её за край экрана.
+          await refreshCustomMeasures();
+          state.showError(readRejectionMessage(error) ?? CREATE_ERROR);
         }
       } finally {
         state.setSubmitting(false);
       }
-    }, [catalog, pick, state]);
+    }, [catalog, pick, refreshCustomMeasures, state]);
 
     // После ошибки создания упражнение могло появиться на сервере: справочник перечитывается до сверки названия.
     const refreshCatalog = useCallback(async (): Promise<boolean> => {
@@ -187,7 +234,7 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
     }, [catalog, state]);
 
     const checkAndCreate = useCallback(async () => {
-      if (state.submitting) {
+      if (state.busy) {
         return;
       }
 
@@ -195,6 +242,9 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
       state.clearMessages();
       if (state.form.name.trim().length === 0) {
         state.showError('Укажите название упражнения');
+        return;
+      }
+      if (!state.form.commitMeasureEntry()) {
         return;
       }
 
@@ -216,13 +266,15 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
     }, [checkAndCreate]);
 
     const handleCreateAnyway = useCallback(() => {
-      if (state.submitting) {
+      if (state.busy) {
         return;
       }
 
       state.form.addCustomTag();
       state.clearMessages();
-      void createAndPick();
+      if (state.form.commitMeasureEntry()) {
+        void createAndPick();
+      }
     }, [createAndPick, state]);
 
     const restoreAndPick = useCallback(
@@ -246,7 +298,7 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
 
     const handleUseMatch = useCallback(() => {
       const match = state.match;
-      if (match === undefined || state.submitting) {
+      if (match === undefined || state.busy) {
         return;
       }
 
@@ -258,8 +310,21 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
       void restoreAndPick(match.id);
     }, [pick, restoreAndPick, state]);
 
+    const handleDeleteMeasure = useCallback(
+      async (measure: Measure) => {
+        state.form.startMeasureDeletion(measure);
+        const error = await deleteCustomMeasure(measure.id);
+        if (error === undefined) {
+          state.form.removeCustomMeasure(measure.id);
+        } else {
+          state.form.failMeasureDeletion(measure, error);
+        }
+      },
+      [state]
+    );
+
     const handleCancel = useCallback(() => {
-      if (!state.submitting) {
+      if (!state.busy) {
         onClose();
       }
     }, [onClose, state]);
@@ -296,7 +361,7 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
         ariaLabel={currentTitle}
         className={cnExercisePicker()}
         closable
-        closeDisabled={state.submitting}
+        closeDisabled={state.busy}
         onCancel={handleCancel}
       >
         {/* Без раздела добавленных первым фокусируемым был бы поиск, и клавиатура телефона открылась бы сама. */}
@@ -309,14 +374,15 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
                   error={state.error}
                   match={state.match}
                   messageCount={state.messageCount}
-                  submitting={state.submitting}
+                  submitting={state.busy}
                   onBack={state.closeCreate}
                   onCreateAnyway={handleCreateAnyway}
                   onUseMatch={handleUseMatch}
                 />
               }
               form={state.form}
-              submitting={state.submitting}
+              submitting={state.busy}
+              onDeleteMeasure={handleDeleteMeasure}
               onNameChange={state.clearMessages}
               onSubmit={handleSubmit}
             />
@@ -357,7 +423,7 @@ export const ExercisePicker: FC<ExercisePickerProps> = observer(
           )}
         </DialogContent>
         <DialogActions>
-          <Button disabled={state.submitting} onClick={onClose} type='button'>
+          <Button disabled={state.busy} onClick={onClose} type='button'>
             Закрыть
           </Button>
         </DialogActions>

@@ -3,6 +3,7 @@ import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 import { PlusIcon } from '@radix-ui/react-icons';
 
+import { readRejectionMessage } from '../../services/api/api.utils';
 import {
   type ExerciseFilter as ExerciseFilterValue,
   noExerciseFilter
@@ -13,10 +14,14 @@ import {
   isExerciseFilterActive,
   keepOfferedCustomTags
 } from '../../services/exercises/exerciseFilter.utils';
+import type { Measure } from '../../services/exercises/exerciseMeasures.models';
+import { toMeasureInputs } from '../../services/exercises/exerciseMeasures.utils';
 import type { Exercise } from '../../services/exercises/exercises.models';
 import {
   createExercise,
+  deleteCustomMeasure,
   deleteExercise,
+  listCustomMeasures,
   listCustomTags,
   listExercises,
   updateExercise
@@ -55,6 +60,8 @@ type ExercisesState = {
   readonly form: ExerciseFormStore;
   submitting: boolean;
   formError?: string;
+  /** Сколько раз открытая форма показала ошибку. */
+  formErrorCount: number;
   deleteTarget?: Exercise;
   deleteSubmitting: boolean;
   deleteError?: string;
@@ -77,7 +84,8 @@ type ExercisesState = {
   openEditForm(exercise: Exercise): void;
   closeEditForm(): void;
   setSubmitting(value: boolean): void;
-  setFormError(value: string | undefined): void;
+  showFormError(value: string): void;
+  clearFormError(): void;
   openDeleteDialog(exercise: Exercise): void;
   closeDeleteDialog(): void;
   setDeleteSubmitting(value: boolean): void;
@@ -86,6 +94,8 @@ type ExercisesState = {
   setRestoring(value: boolean): void;
   setRestoreError(value: string | undefined): void;
   setRevealExerciseId(value: string | undefined): void;
+  /** Идёт сохранение упражнения или удаление своей меры: форму нельзя ни править, ни закрыть. */
+  get formBusy(): boolean;
   /** Свои теги всех упражнений, рабочих и архивных. */
   get customTags(): string[];
   get filteredExercises(): Exercise[];
@@ -124,6 +134,7 @@ export const Exercises: FC = observer(() => {
     createFormOpen: false,
     form: new ExerciseFormStore(),
     submitting: false,
+    formErrorCount: 0,
     deleteSubmitting: false,
     restoring: false,
     setView(value) {
@@ -162,12 +173,14 @@ export const Exercises: FC = observer(() => {
     resetForm() {
       this.editExercise = undefined;
       this.form.reset();
-      this.formError = undefined;
+      this.clearFormError();
+      this.formErrorCount = 0;
     },
     openEditForm(exercise) {
       this.editExercise = exercise;
       this.form.reset(exercise);
-      this.formError = undefined;
+      this.clearFormError();
+      this.formErrorCount = 0;
       this.notice = undefined;
       this.createFormOpen = true;
     },
@@ -178,8 +191,12 @@ export const Exercises: FC = observer(() => {
     setSubmitting(value) {
       this.submitting = value;
     },
-    setFormError(value) {
+    showFormError(value) {
       this.formError = value;
+      this.formErrorCount += 1;
+    },
+    clearFormError() {
+      this.formError = undefined;
     },
     openDeleteDialog(exercise) {
       this.deleteTarget = exercise;
@@ -206,6 +223,9 @@ export const Exercises: FC = observer(() => {
     },
     setRevealExerciseId(value) {
       this.revealExerciseId = value;
+    },
+    get formBusy() {
+      return this.submitting || this.form.deletingMeasure;
     },
     get customTags() {
       return collectCustomTags(this.exercises);
@@ -255,7 +275,19 @@ export const Exercises: FC = observer(() => {
         // Без списка форма работает с тегами упражнения, а прежнее написание тега выберет сервер.
       }
     };
+    // Без списка форма предлагает готовые меры и меры упражнения, а свои заводит.
+    const offerTrainerMeasures = async (): Promise<void> => {
+      try {
+        const trainerMeasures = await listCustomMeasures();
+        if (!formClosed) {
+          state.form.offerCustomMeasures(trainerMeasures);
+        }
+      } catch {
+        // Занятое название новой меры проверит сервер.
+      }
+    };
     void offerTrainerTags();
+    void offerTrainerMeasures();
 
     return () => {
       formClosed = true;
@@ -263,7 +295,7 @@ export const Exercises: FC = observer(() => {
   }, [state, state.createFormOpen]);
 
   const handleCreateCancel = useCallback(() => {
-    if (state.submitting) {
+    if (state.formBusy) {
       return;
     }
     state.closeCreateForm();
@@ -271,31 +303,60 @@ export const Exercises: FC = observer(() => {
   }, [state]);
 
   const handleEditCancel = useCallback(() => {
-    if (state.submitting) {
+    if (state.formBusy) {
       return;
     }
     state.closeEditForm();
     state.resetForm();
   }, [state]);
 
+  const refreshCustomMeasures = useCallback(async () => {
+    try {
+      state.form.offerCustomMeasures(await listCustomMeasures());
+    } catch {
+      // Остаются меры, известные форме.
+    }
+  }, [state]);
+
+  const handleDeleteMeasure = useCallback(
+    async (measure: Measure) => {
+      state.form.startMeasureDeletion(measure);
+      const error = await deleteCustomMeasure(measure.id);
+      if (error === undefined) {
+        state.form.removeCustomMeasure(measure.id);
+      } else {
+        state.form.failMeasureDeletion(measure, error);
+      }
+    },
+    [state]
+  );
+
   const saveExercise = useCallback(
     async (event: SyntheticEvent<HTMLFormElement>) => {
       event.preventDefault();
-      state.setFormError(undefined);
+      state.clearFormError();
 
       const payload = buildUpdatePayload(state.form.name, state.form.notes);
       if (payload.name.length === 0) {
-        state.setFormError('Укажите название упражнения');
+        state.showFormError('Укажите название упражнения');
         return;
       }
 
       state.form.addCustomTag();
+      if (!state.form.commitMeasureEntry()) {
+        return;
+      }
+
       state.setSubmitting(true);
       try {
         const savedExercise =
           state.editExercise === undefined
             ? await createExercise(buildCreateExerciseRequest(state.form))
-            : await updateExercise(state.editExercise.id, { ...payload, ...state.form.tags });
+            : await updateExercise(state.editExercise.id, {
+                ...payload,
+                ...state.form.tags,
+                measures: toMeasureInputs(state.form.measures)
+              });
         if (state.editExercise === undefined) {
           state.setExercises(sortByName([...state.exercises, savedExercise]));
         } else {
@@ -308,13 +369,16 @@ export const Exercises: FC = observer(() => {
         state.closeCreateForm();
         state.closeEditForm();
         state.resetForm();
-      } catch {
-        state.setFormError('Не удалось сохранить упражнение');
+      } catch (error) {
+        // Ответ мог потеряться, а мера — завестись: повтор передаст её по id. Ошибка показывается после списка мер,
+        // иначе новые пилюли сдвинули бы её за край экрана.
+        await refreshCustomMeasures();
+        state.showFormError(readRejectionMessage(error) ?? 'Не удалось сохранить упражнение');
       } finally {
         state.setSubmitting(false);
       }
     },
-    [state]
+    [refreshCustomMeasures, state]
   );
 
   const handleDeleteCancel = useCallback(() => {
@@ -436,11 +500,13 @@ export const Exercises: FC = observer(() => {
       {state.createFormOpen && (
         <ExerciseFormDialog
           error={state.formError}
+          errorCount={state.formErrorCount}
           form={state.form}
           mode={state.editExercise === undefined ? 'create' : 'edit'}
           onCancel={state.editExercise === undefined ? handleCreateCancel : handleEditCancel}
+          onDeleteMeasure={handleDeleteMeasure}
           onSubmit={saveExercise}
-          submitting={state.submitting}
+          submitting={state.formBusy}
         />
       )}
 

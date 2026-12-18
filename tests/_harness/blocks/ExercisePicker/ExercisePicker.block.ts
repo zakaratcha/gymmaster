@@ -4,6 +4,7 @@ import type { Locator, Page as PlaywrightPage, Route } from 'playwright';
 import { Block } from '../../classes/Block';
 import { type ExerciseTagField, expectSelectedTags, findTagField, selectTags } from '../../utils/exerciseTagFields';
 import { expectFullyVisible } from '../../utils/expectFullyVisible';
+import { MeasureField, openFormAndWaitForMeasures } from '../../utils/measureField';
 
 const EXERCISES_PATH = /\/api\/exercises(?:\?[^/]*)?$/;
 const EXERCISE_PATH = /\/api\/exercises\/[^/?]+$/;
@@ -35,6 +36,10 @@ export class ExercisePickerBlock extends Block {
 
   constructor(page: PlaywrightPage) {
     super(page, null);
+  }
+
+  get measureField(): MeasureField {
+    return new MeasureField(this.newExerciseForm);
   }
 
   async isOpen(): Promise<boolean> {
@@ -157,7 +162,9 @@ export class ExercisePickerBlock extends Block {
   }
 
   async openNewExercise(): Promise<void> {
-    await this.button('Новое упражнение').click();
+    await openFormAndWaitForMeasures(this.page, async () => {
+      await this.button('Новое упражнение').click();
+    });
     await expect(this.newExerciseForm).toBeVisible();
   }
 
@@ -243,6 +250,13 @@ export class ExercisePickerBlock extends Block {
 
   async expectActionDisabled(action: NewExerciseAction): Promise<void> {
     await expect(this.button(action)).toBeDisabled();
+  }
+
+  async expectLocked(): Promise<void> {
+    await expect(this.nameInput).toBeDisabled();
+    await this.expectActionDisabled('Создать и добавить');
+    await expect(this.button('Назад')).toBeDisabled();
+    await expect(this.button('Закрыть')).toBeDisabled();
   }
 
   async failCreation(times?: number): Promise<void> {

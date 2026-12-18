@@ -1,0 +1,15 @@
+meta {
+  name: delete-custom-measure
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{baseUrl}}/api/exercises/custom-measures/{{customMeasureId}}
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте customMeasureId из ответа custom-measures. Ожидается 204, если мера не стоит ни в одном упражнении тренера, рабочем или архивном; её название снова свободно. Если стоит — 409, ничего не меняется, а error называет эти упражнения. Чтобы удалить такую меру, уберите её из них запросом update. Готовая, чужая или несуществующая мера — 404 not_found. Без авторизации — 403.
+}

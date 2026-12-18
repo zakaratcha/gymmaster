@@ -1,3 +1,5 @@
+import { collapseSpaces } from '../util/text.utils.ts';
+import { toMeasureInputs } from './exerciseMeasures.utils.ts';
 import type { CreateExerciseRequest, Exercise, ExerciseDraft } from './exercises.models.ts';
 
 export function filterExercisesBySearch(exercises: readonly Exercise[], query: string): Exercise[] {
@@ -11,7 +13,7 @@ export function filterExercisesBySearch(exercises: readonly Exercise[], query: s
 
 /** Название в сохраняемом виде: без пробелов по краям, идущие подряд пробельные символы — одним пробелом. */
 export function cleanExerciseName(name: string): string {
-  return name.trim().replaceAll(/\s+/g, ' ');
+  return collapseSpaces(name);
 }
 
 /** Название для правила совпадения: без различия регистра, лишних пробелов и «ё» / «е». */
@@ -30,13 +32,14 @@ export function findExerciseByName(exercises: readonly Exercise[], name: string)
   return matches.find(exercise => exercise.archivedAt === undefined) ?? matches[0];
 }
 
-/** Тело запроса создания: пустые заметки не передаются, теги передаются всегда. */
+/** Тело запроса создания: пустые заметки не передаются, теги и меры передаются всегда. */
 export function buildCreateExerciseRequest({
   name,
   notes,
   muscleGroups,
   equipment,
-  customTags
+  customTags,
+  measures
 }: ExerciseDraft): CreateExerciseRequest {
   const trimmedNotes = notes.trim();
   return {
@@ -44,7 +47,8 @@ export function buildCreateExerciseRequest({
     ...(trimmedNotes.length > 0 && { notes: trimmedNotes }),
     muscleGroups,
     equipment,
-    customTags
+    customTags,
+    measures: toMeasureInputs(measures)
   };
 }
 

@@ -1,6 +1,6 @@
 import { cn } from '@bem-react/classname';
 import * as Label from '@radix-ui/react-label';
-import type { FC, InputHTMLAttributes } from 'react';
+import type { FC, InputHTMLAttributes, Ref } from 'react';
 
 import './Input.scss';
 
@@ -15,6 +15,8 @@ export type InputProps = {
   readonly invalid?: boolean;
   /** Поле для узкой колонки: малый горизонтальный отступ, у числа нет спиннера. */
   readonly compact?: boolean;
+  /** Ссылка на само поле ввода: например, чтобы вернуть в него фокус. */
+  readonly inputRef?: Ref<HTMLInputElement>;
 } & Pick<
   InputHTMLAttributes<HTMLInputElement>,
   | 'aria-label'
@@ -41,6 +43,7 @@ export const Input: FC<InputProps> = ({
   error,
   invalid = false,
   compact = false,
+  inputRef,
   value,
   defaultValue,
   onBlur,
@@ -78,6 +81,7 @@ export const Input: FC<InputProps> = ({
         onChange={onChange}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
+        ref={inputRef}
         step={step}
         type={type}
         value={value}

@@ -20,6 +20,35 @@ Then('поле заметок в форме упражнения содержи�
   await new ExerciseFormDialogBlock(this.page).expectNotes(notes);
 });
 
+// Только нажатие: закроется форма или покажет ошибку, проверяют следующие шаги.
+When('я нажимаю «Создать»/«Сохранить» в форме упражнения', async function (this: CustomWorld) {
+  await new ExerciseFormDialogBlock(this.page).submit();
+});
+
+When('я прокручиваю форму упражнения до конца', async function (this: CustomWorld) {
+  await new ExerciseFormDialogBlock(this.page).scrollToEnd();
+});
+
+Given('ошибка формы упражнения {string} за краем экрана', async function (this: CustomWorld, text: string) {
+  await new ExerciseFormDialogBlock(this.page).expectErrorOutOfViewport(text);
+});
+
+Given('форма упражнения показала ошибку {string}', async function (this: CustomWorld, text: string) {
+  await new ExerciseFormDialogBlock(this.page).expectError(text);
+});
+
+Given('первая правка упражнения дойдёт до сервера, но ответ не придёт', async function (this: CustomWorld) {
+  await new ExerciseFormDialogBlock(this.page).loseFirstUpdateResponse();
+});
+
+Then('в форме упражнения на экране видно {string}', async function (this: CustomWorld, text: string) {
+  await new ExerciseFormDialogBlock(this.page).expectErrorFullyVisible(text);
+});
+
+Then('поля, отправка и «Отмена» в форме упражнения недоступны', async function (this: CustomWorld) {
+  await new ExerciseFormDialogBlock(this.page).expectActionsDisabled();
+});
+
 Then('форма упражнения закрыта', async function (this: CustomWorld) {
   await new ExerciseFormDialogBlock(this.page).waitForHidden();
 });

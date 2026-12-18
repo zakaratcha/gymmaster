@@ -4,8 +4,10 @@ import { expect } from '@playwright/test';
 import {
   addArchivedExerciseToPlanInOtherTab,
   addExerciseToPlanInOtherTab,
+  createCustomMeasureInOtherTab,
   deleteOnlyPlanInOtherTab
 } from '../../commands/exercises/otherTabExercises';
+import { openFormAndWaitForMeasures } from '../../utils/measureField';
 import type { CustomWorld } from '../../world';
 import { ExerciseFormDialogBlock } from '../ExerciseFormDialog/ExerciseFormDialog.block';
 import { ExerciseListBlock } from '../ExerciseList/ExerciseList.block';
@@ -21,7 +23,9 @@ When('я ищу упражнение {string}', async function (this: CustomWorl
 When('я открываю форму добавления упражнения', async function (this: CustomWorld) {
   const block = new ExercisesBlock(this.page);
   await block.waitForListReady();
-  await block.clickFab();
+  await openFormAndWaitForMeasures(this.page, async () => {
+    await block.clickFab();
+  });
   const form = new ExerciseFormDialogBlock(this.page);
   await form.expectCreateDialog();
 });
@@ -45,7 +49,9 @@ When(
 
 When('я открываю редактирование упражнения {string}', async function (this: CustomWorld, name: string) {
   const list = new ExerciseListBlock(this.page);
-  await list.clickExerciseByName(name);
+  await openFormAndWaitForMeasures(this.page, async () => {
+    await list.clickExerciseByName(name);
+  });
   const form = new ExerciseFormDialogBlock(this.page);
   await form.expectEditDialog();
 });
@@ -96,6 +102,13 @@ When(
   'я в другой вкладке возвращаю упражнение {string} из архива, добавляю его в план клиента {string} и снова архивирую',
   async function (this: CustomWorld, exerciseName: string, clientName: string) {
     await addArchivedExerciseToPlanInOtherTab(this.page, exerciseName, clientName);
+  }
+);
+
+When(
+  /^я в другой вкладке завожу свою меру "([^"]*)" вида «(Целое|Дробное|Время, мм:сс)»$/,
+  async function (this: CustomWorld, name: string, kind: string) {
+    await createCustomMeasureInOtherTab(this.page, name, kind);
   }
 );
 

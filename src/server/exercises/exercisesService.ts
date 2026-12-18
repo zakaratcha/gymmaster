@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 
+import { defaultMeasures, type Measure } from '../../services/exercises/exerciseMeasures.models.ts';
 import type {
+  CustomMeasuresResponse,
   CustomTagsResponse,
   DeleteExerciseResponse,
   ExerciseResponse,
@@ -15,8 +17,17 @@ import { type ExerciseRow, exercises } from '../db/schema.ts';
 import {
   toPublicExercise,
   type ValidatedCreateExerciseInput,
-  type ValidatedUpdateExerciseInput
+  type ValidatedUpdateExerciseInput,
+  type ValidationResult
 } from './exerciseMapper.ts';
+import {
+  deleteCustomMeasure,
+  type DeleteCustomMeasureResult,
+  listCustomMeasures,
+  readExerciseMeasures,
+  replaceExerciseMeasures,
+  resolveMeasures
+} from './exerciseMeasuresStore.ts';
 import { listCustomTags, readExerciseTags, replaceExerciseTags } from './exerciseTagsStore.ts';
 import { findUsedExerciseIds } from './exerciseUsage.ts';
 
@@ -31,10 +42,18 @@ export async function listExercises(auth: AuthContext, includeArchived: boolean)
 
   const usedIds = findUsedExerciseIds(auth.trainerId);
   const tagsById = readExerciseTags(auth.trainerId);
+  const measuresById = readExerciseMeasures(auth.trainerId);
 
   return {
     exercises: sortByName(
-      rows.map(row => toPublicExercise(row, usedIds.has(row.id), tagsById.get(row.id) ?? noExerciseTags))
+      rows.map(row =>
+        toPublicExercise(
+          row,
+          usedIds.has(row.id),
+          tagsById.get(row.id) ?? noExerciseTags,
+          measuresById.get(row.id) ?? defaultMeasures
+        )
+      )
     )
   };
 }
@@ -43,12 +62,31 @@ function readTags(auth: AuthContext, id: string): ExerciseTags {
   return readExerciseTags(auth.trainerId, id).get(id) ?? noExerciseTags;
 }
 
+/** Упражнение без записанных мер создала прежняя версия сервера после отката: у него меры по умолчанию. */
+function readMeasures(auth: AuthContext, id: string): readonly Measure[] {
+  return readExerciseMeasures(auth.trainerId, id).get(id) ?? defaultMeasures;
+}
+
 export function listTrainerCustomTags(auth: AuthContext): CustomTagsResponse {
   return { customTags: listCustomTags(auth.trainerId) };
 }
 
-/** Упражнение и его теги пишутся в одной синхронной транзакции: части тегов после сбоя не остаётся. */
-export function createExercise(auth: AuthContext, input: ValidatedCreateExerciseInput): ExerciseResponse {
+export function listTrainerCustomMeasures(auth: AuthContext): CustomMeasuresResponse {
+  return { customMeasures: listCustomMeasures(auth.trainerId) };
+}
+
+export function deleteTrainerCustomMeasure(auth: AuthContext, id: string): DeleteCustomMeasureResult {
+  return deleteCustomMeasure(auth.trainerId, id);
+}
+
+/**
+ * Упражнение, его теги и меры пишутся в одной синхронной транзакции: их части после сбоя не остаётся.
+ * Отказ из-за мер происходит до первой записи.
+ */
+export function createExercise(
+  auth: AuthContext,
+  input: ValidatedCreateExerciseInput
+): ValidationResult<ExerciseResponse> {
   const now = new Date().toISOString();
   const row: ExerciseRow = {
     id: randomUUID(),
@@ -60,11 +98,24 @@ export function createExercise(auth: AuthContext, input: ValidatedCreateExercise
     updatedAt: now
   };
 
-  return getSqlite().transaction((): ExerciseResponse => {
-    getDb().insert(exercises).values(row).run();
-    replaceExerciseTags(auth.trainerId, row.id, input, now);
-    return { exercise: toPublicExercise(row, false, readTags(auth, row.id)) };
-  })();
+  // Транзакция начинается с чтения, поэтому блокировку записи берёт сразу: иначе запись другого процесса между чтением
+  // и записью не ждала бы, а отвечала ошибкой.
+  return getSqlite()
+    .transaction((): ValidationResult<ExerciseResponse> => {
+      const measures = resolveMeasures(auth.trainerId, input.measures ?? defaultMeasures);
+      if (!measures.ok) {
+        return measures;
+      }
+
+      getDb().insert(exercises).values(row).run();
+      replaceExerciseTags(auth.trainerId, row.id, input, now);
+      replaceExerciseMeasures(auth.trainerId, row.id, measures.value, now);
+      return {
+        ok: true,
+        value: { exercise: toPublicExercise(row, false, readTags(auth, row.id), readMeasures(auth, row.id)) }
+      };
+    })
+    .immediate();
 }
 
 export function getExerciseById(auth: AuthContext, id: string): ExerciseResponse | undefined {
@@ -78,16 +129,24 @@ export function getExerciseById(auth: AuthContext, id: string): ExerciseResponse
   }
 
   return {
-    exercise: toPublicExercise(row, findUsedExerciseIds(auth.trainerId, id).has(id), readTags(auth, id))
+    exercise: toPublicExercise(
+      row,
+      findUsedExerciseIds(auth.trainerId, id).has(id),
+      readTags(auth, id),
+      readMeasures(auth, id)
+    )
   };
 }
 
-/** Упражнение и его теги меняются в одной синхронной транзакции. */
+/**
+ * Упражнение, его теги и меры меняются в одной синхронной транзакции. Чужое или отсутствующее упражнение — `undefined`,
+ * даже если меры неверны; отказ из-за мер происходит до первой записи.
+ */
 export function updateExercise(
   auth: AuthContext,
   id: string,
   input: ValidatedUpdateExerciseInput
-): ExerciseResponse | undefined {
+): ValidationResult<ExerciseResponse> | undefined {
   const now = new Date().toISOString();
   const patch: {
     name?: string;
@@ -106,19 +165,31 @@ export function updateExercise(
     patch.archivedAt = input.archived ? now : null;
   }
 
-  return getSqlite().transaction((): ExerciseResponse | undefined => {
-    const updated = getDb()
-      .update(exercises)
-      .set(patch)
-      .where(and(eq(exercises.id, id), eq(exercises.trainerId, auth.trainerId)))
-      .run();
-    if (updated.changes === 0) {
-      return undefined;
-    }
+  const db = getDb();
+  const ownExercise = and(eq(exercises.id, id), eq(exercises.trainerId, auth.trainerId));
 
-    replaceExerciseTags(auth.trainerId, id, input, now);
-    return getExerciseById(auth, id);
-  })();
+  // Блокировка записи — сразу, как в `createExercise`.
+  return getSqlite()
+    .transaction((): ValidationResult<ExerciseResponse> | undefined => {
+      if (db.select({ id: exercises.id }).from(exercises).where(ownExercise).get() === undefined) {
+        return undefined;
+      }
+
+      const measures = input.measures === undefined ? undefined : resolveMeasures(auth.trainerId, input.measures);
+      if (measures?.ok === false) {
+        return measures;
+      }
+
+      db.update(exercises).set(patch).where(ownExercise).run();
+      replaceExerciseTags(auth.trainerId, id, input, now);
+      if (measures !== undefined) {
+        replaceExerciseMeasures(auth.trainerId, id, measures.value, now);
+      }
+
+      const updated = getExerciseById(auth, id);
+      return updated === undefined ? undefined : { ok: true, value: updated };
+    })
+    .immediate();
 }
 
 /**
@@ -141,12 +212,15 @@ export function deleteExercise(auth: AuthContext, id: string): DeleteExerciseRes
     }
 
     if (row.archivedAt !== null) {
-      return { result: 'archived', exercise: toPublicExercise(row, true, readTags(auth, id)) };
+      return { result: 'archived', exercise: toPublicExercise(row, true, readTags(auth, id), readMeasures(auth, id)) };
     }
 
     const now = new Date().toISOString();
     const archived = { archivedAt: now, updatedAt: now };
     db.update(exercises).set(archived).where(ownExercise).run();
-    return { result: 'archived', exercise: toPublicExercise({ ...row, ...archived }, true, readTags(auth, id)) };
+    return {
+      result: 'archived',
+      exercise: toPublicExercise({ ...row, ...archived }, true, readTags(auth, id), readMeasures(auth, id))
+    };
   })();
 }

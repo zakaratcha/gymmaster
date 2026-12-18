@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { defaultMeasures, type Measure, type NewMeasure } from './exerciseMeasures.models.ts';
 import type { Exercise, ExerciseDraft } from './exercises.models.ts';
 import {
   buildCreateExerciseRequest,
@@ -11,14 +12,28 @@ import {
 } from './exercises.utils.ts';
 import { noExerciseTags } from './exerciseTags.models.ts';
 
-const squat: Exercise = { id: '1', name: 'Присед', used: false, ...noExerciseTags };
-const bench: Exercise = { id: '2', name: 'Жим лёжа', notes: 'после тяги', used: false, ...noExerciseTags };
-const deadlift: Exercise = { id: '3', name: 'Тяга становая', used: false, ...noExerciseTags };
+const squat: Exercise = { id: '1', name: 'Присед', used: false, measures: defaultMeasures, ...noExerciseTags };
+const bench: Exercise = {
+  id: '2',
+  name: 'Жим лёжа',
+  notes: 'после тяги',
+  used: false,
+  measures: defaultMeasures,
+  ...noExerciseTags
+};
+const deadlift: Exercise = {
+  id: '3',
+  name: 'Тяга становая',
+  used: false,
+  measures: defaultMeasures,
+  ...noExerciseTags
+};
 const romanian: Exercise = {
   id: '4',
   name: 'Тяга румынская',
   archivedAt: '2026-01-01T00:00:00.000Z',
   used: false,
+  measures: defaultMeasures,
   ...noExerciseTags
 };
 
@@ -47,7 +62,13 @@ describe('filterExercisesBySearch', () => {
   });
 
   it('does not distinguish «ё» in the query from «е» in the name', () => {
-    const extension: Exercise = { id: '10', name: 'Разгибания лежа', used: false, ...noExerciseTags };
+    const extension: Exercise = {
+      id: '10',
+      name: 'Разгибания лежа',
+      used: false,
+      measures: defaultMeasures,
+      ...noExerciseTags
+    };
 
     expect(filterExercisesBySearch([squat, extension], 'лёжа')).toEqual([extension]);
     expect(filterExercisesBySearch([squat, extension], 'ЛЁЖА')).toEqual([extension]);
@@ -59,7 +80,13 @@ describe('filterExercisesBySearch', () => {
   });
 
   it('ignores extra whitespace in the name', () => {
-    const spaced: Exercise = { id: '11', name: '  Тяга \t  сумо ', used: false, ...noExerciseTags };
+    const spaced: Exercise = {
+      id: '11',
+      name: '  Тяга \t  сумо ',
+      used: false,
+      measures: defaultMeasures,
+      ...noExerciseTags
+    };
 
     expect(filterExercisesBySearch([squat, spaced], 'тяга сумо')).toEqual([spaced]);
   });
@@ -126,15 +153,22 @@ describe('findExerciseByName', () => {
       name: 'Гакк-присед',
       archivedAt: '2026-01-01T00:00:00.000Z',
       used: false,
+      measures: defaultMeasures,
       ...noExerciseTags
     };
-    const working: Exercise = { id: '6', name: 'гакк-присед', used: false, ...noExerciseTags };
+    const working: Exercise = {
+      id: '6',
+      name: 'гакк-присед',
+      used: false,
+      measures: defaultMeasures,
+      ...noExerciseTags
+    };
 
     expect(findExerciseByName([archived, working], 'Гакк-присед')).toBe(working);
   });
 
   it('returns the first of several working matches', () => {
-    const twin: Exercise = { id: '7', name: 'присед', used: false, ...noExerciseTags };
+    const twin: Exercise = { id: '7', name: 'присед', used: false, measures: defaultMeasures, ...noExerciseTags };
 
     expect(findExerciseByName([squat, twin], 'Присед')).toBe(squat);
   });
@@ -145,6 +179,7 @@ describe('findExerciseByName', () => {
       name: 'тяга румынская',
       archivedAt: '2026-02-01T00:00:00.000Z',
       used: false,
+      measures: defaultMeasures,
       ...noExerciseTags
     };
 
@@ -152,18 +187,21 @@ describe('findExerciseByName', () => {
   });
 
   it.each(['', ' '.repeat(3)])('returns nothing for a blank name %j', name => {
-    expect(findExerciseByName([{ id: '9', name: ' ', used: false, ...noExerciseTags }], name)).toBeUndefined();
+    expect(
+      findExerciseByName([{ id: '9', name: ' ', used: false, measures: defaultMeasures, ...noExerciseTags }], name)
+    ).toBeUndefined();
   });
 });
 
 describe('buildCreateExerciseRequest', () => {
-  const draft: ExerciseDraft = { name: 'Тяга сумо', notes: '', ...noExerciseTags };
+  const draft: ExerciseDraft = { name: 'Тяга сумо', notes: '', ...noExerciseTags, measures: defaultMeasures };
 
   it('trims the name and the notes and keeps inner whitespace', () => {
     expect(buildCreateExerciseRequest({ ...draft, name: ' Тяга  сумо ', notes: '\n Пятки\n вместе ' })).toEqual({
       name: 'Тяга  сумо',
       notes: 'Пятки\n вместе',
-      ...noExerciseTags
+      ...noExerciseTags,
+      measures: [{ id: 'weight' }, { id: 'reps' }]
     });
   });
 
@@ -176,7 +214,8 @@ describe('buildCreateExerciseRequest', () => {
       name: 'Тяга сумо',
       muscleGroups: [],
       equipment: [],
-      customTags: []
+      customTags: [],
+      measures: [{ id: 'weight' }, { id: 'reps' }]
     });
     expect(
       buildCreateExerciseRequest({
@@ -189,14 +228,31 @@ describe('buildCreateExerciseRequest', () => {
       name: 'Тяга сумо',
       muscleGroups: ['glutes'],
       equipment: ['free_weight'],
-      customTags: ['Дом', 'Резинка']
+      customTags: ['Дом', 'Резинка'],
+      measures: [{ id: 'weight' }, { id: 'reps' }]
     });
+  });
+
+  it('sends existing measures by id, new ones by fields, in the form order', () => {
+    const tilt: NewMeasure = { name: 'Наклон', unit: '°', kind: 'decimal' };
+    const leftReps: Measure = { id: 'custom-1', name: 'Повторы левой', kind: 'integer' };
+
+    expect(buildCreateExerciseRequest({ ...draft, measures: [leftReps, tilt, ...defaultMeasures] }).measures).toEqual([
+      { id: 'custom-1' },
+      tilt,
+      { id: 'weight' },
+      { id: 'reps' }
+    ]);
   });
 
   it('takes only the form fields', () => {
     const form = { ...draft, customTagInput: 'рез' };
 
-    expect(buildCreateExerciseRequest(form)).toEqual({ name: 'Тяга сумо', ...noExerciseTags });
+    expect(buildCreateExerciseRequest(form)).toEqual({
+      name: 'Тяга сумо',
+      ...noExerciseTags,
+      measures: [{ id: 'weight' }, { id: 'reps' }]
+    });
   });
 });
 
