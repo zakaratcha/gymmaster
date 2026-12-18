@@ -15,6 +15,7 @@ export class PlannedWorkoutEditorBlock extends Block {
     root: '.PlannedWorkoutEditor',
     form: '.PlannedWorkoutEditor-Form',
     date: '.PlannedWorkoutEditor-Form #planned-date',
+    dateWarning: '.PlannedWorkoutEditor-DateWarning',
     tag: '.PlannedWorkoutEditor-Form #split-tag',
     exerciseSelect: '.PlannedWorkoutEditor-ExerciseSelect',
     addExercise: '.PlannedWorkoutEditor-AddExercise button',
@@ -36,6 +37,23 @@ export class PlannedWorkoutEditorBlock extends Block {
   async fillPlanFields(plannedDate: string, splitTag: string): Promise<void> {
     await this.findBySelector('date').fill(plannedDate);
     await this.findBySelector('tag').fill(splitTag);
+  }
+
+  async fillDate(plannedDate: string): Promise<void> {
+    await this.findBySelector('date').fill(plannedDate);
+  }
+
+  async expectDate(plannedDate: string): Promise<void> {
+    await expect(this.findBySelector('date')).toHaveValue(plannedDate);
+  }
+
+  async expectDateWarning(): Promise<void> {
+    await expect(this.findBySelector('dateWarning')).toHaveText('Дата в прошлом');
+  }
+
+  async expectNoDateWarning(): Promise<void> {
+    await expect(this.findBySelector('form')).toBeVisible();
+    await expect(this.findBySelector('dateWarning')).toHaveCount(0);
   }
 
   async expectPlanFields(plannedDate: string, splitTag: string): Promise<void> {

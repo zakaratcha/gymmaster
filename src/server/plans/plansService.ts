@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gte, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, notExists } from 'drizzle-orm';
 
-import type { PlannedSet, PlannedWorkout, PlanResponse, PlansListResponse } from '../../services/plans/plans.models.ts';
+import type {
+  PlannedSet,
+  PlannedWorkout,
+  PlanResponse,
+  PlansListPeriod,
+  PlansListResponse
+} from '../../services/plans/plans.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import type { PlannedExerciseRow, PlannedSetRow, PlannedWorkoutRow } from '../db/schema.ts';
-import { clients, exercises, plannedExercises, plannedSets, plannedWorkouts } from '../db/schema.ts';
+import { clients, exercises, plannedExercises, plannedSets, plannedWorkouts, workoutSessions } from '../db/schema.ts';
 import { ensureSplitTag } from '../splitTags/splitTagsService.ts';
 import {
   type ValidatedCreatePlanInput,
@@ -138,12 +144,8 @@ async function assertExercisesAvailable(
   }
 }
 
-export async function listPlans(auth: AuthContext, clientId: string): Promise<PlansListResponse | undefined> {
-  if (!(await hasClient(auth, clientId))) {
-    return undefined;
-  }
-
-  const rows = await getDb()
+async function listUpcomingPlanRows(auth: AuthContext, clientId: string): Promise<readonly PlannedWorkoutRow[]> {
+  return await getDb()
     .select()
     .from(plannedWorkouts)
     .where(
@@ -154,7 +156,45 @@ export async function listPlans(auth: AuthContext, clientId: string): Promise<Pl
       )
     )
     .orderBy(asc(plannedWorkouts.plannedDate), asc(plannedWorkouts.createdAt), asc(plannedWorkouts.id));
+}
 
+/** Планы с датой раньше сегодняшней, по которым нет ни идущей, ни завершённой тренировки. */
+async function listPastPlanRows(auth: AuthContext, clientId: string): Promise<readonly PlannedWorkoutRow[]> {
+  const db = getDb();
+  return await db
+    .select()
+    .from(plannedWorkouts)
+    .where(
+      and(
+        eq(plannedWorkouts.trainerId, auth.trainerId),
+        eq(plannedWorkouts.clientId, clientId),
+        lt(plannedWorkouts.plannedDate, formatLocalDate(new Date())),
+        notExists(
+          db
+            .select({ id: workoutSessions.id })
+            .from(workoutSessions)
+            .where(
+              and(
+                eq(workoutSessions.plannedWorkoutId, plannedWorkouts.id),
+                eq(workoutSessions.trainerId, auth.trainerId)
+              )
+            )
+        )
+      )
+    )
+    .orderBy(desc(plannedWorkouts.plannedDate), desc(plannedWorkouts.createdAt), desc(plannedWorkouts.id));
+}
+
+export async function listPlans(
+  auth: AuthContext,
+  clientId: string,
+  period: PlansListPeriod
+): Promise<PlansListResponse | undefined> {
+  if (!(await hasClient(auth, clientId))) {
+    return undefined;
+  }
+
+  const rows = await (period === 'past' ? listPastPlanRows(auth, clientId) : listUpcomingPlanRows(auth, clientId));
   return { plans: await Promise.all(rows.map(row => loadPlan(auth, row))) };
 }
 

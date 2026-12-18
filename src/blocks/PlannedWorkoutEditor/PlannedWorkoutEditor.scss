@@ -107,6 +107,14 @@
     width: 100%;
   }
 
+  &-DateWarning {
+    margin: calc(var(--space-xs) - var(--space-lg)) 0 0;
+
+    color: var(--color-warning);
+
+    font-size: var(--font-size-sm);
+  }
+
   &-ExercisesSection {
     display: flex;
     flex-direction: column;

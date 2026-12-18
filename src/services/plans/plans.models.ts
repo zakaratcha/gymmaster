@@ -39,6 +39,8 @@ export type UpdatePlannedWorkoutRequest = {
   readonly exercises?: readonly PlannedExerciseInput[];
 };
 
+export type PlansListPeriod = 'upcoming' | 'past';
+
 export type PlansListResponse = {
   readonly plans: readonly PlannedWorkout[];
 };

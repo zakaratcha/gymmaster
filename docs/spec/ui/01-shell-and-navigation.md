@@ -102,7 +102,7 @@
 | `/`                                                    | Редирект на `/clients`                                                                                           |
 | `/clients`                                             | Список клиентов                                                                                                  |
 | `/clients/:id`                                         | Карточка клиента                                                                                                 |
-| `/clients/:id/plans`                                   | Предстоящие планы клиента                                                                                        |
+| `/clients/:id/plans`                                   | Предстоящие и прошедшие планы клиента                                                                            |
 | `/clients/:id/plans/new`, `/clients/:id/plans/:planId` | Редактор плана                                                                                                   |
 | `/clients/:id/workouts`                                | Последние тренировки клиента                                                                                     |
 | `/clients/:id/exercises/:exerciseId/history`           | История упражнения у клиента                                                                                     |

@@ -495,6 +495,13 @@ Then('окно выбора плана открыто', async function (this: Cu
   await new ClientHubBlock(this.page).expectStartDialog(true);
 });
 
+Then(
+  /^окно выбора плана (показывает|не показывает) план "([^"]*)"$/,
+  async function (this: CustomWorld, state: string, splitTag: string) {
+    await new ClientHubBlock(this.page).expectPlanOption(splitTag, state === 'показывает');
+  }
+);
+
 Then(/^окно «Пустая сессия» (открыто|не открыто)$/, async function (this: CustomWorld, state: string) {
   await new ClientHubBlock(this.page).expectEmptyStartDialog(state === 'открыто');
 });

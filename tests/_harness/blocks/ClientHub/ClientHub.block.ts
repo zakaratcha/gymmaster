@@ -680,6 +680,12 @@ export class ClientHubBlock extends Block {
     await (open ? expect(dialog).toBeVisible() : expect(dialog).toHaveCount(0));
   }
 
+  async expectPlanOption(splitTag: string, shown: boolean): Promise<void> {
+    const dialog = this.findBySelector('startDialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('.ClientHub-PlanOption').filter({ hasText: splitTag })).toHaveCount(shown ? 1 : 0);
+  }
+
   async closeStartDialog(): Promise<void> {
     await this.findBySelector('startDialog').getByRole('button', { name: 'Отмена', exact: true }).click();
     await this.expectStartDialog(false);

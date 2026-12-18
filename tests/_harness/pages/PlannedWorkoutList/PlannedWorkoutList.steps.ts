@@ -30,6 +30,38 @@ Then('список планов пуст', async function (this: CustomWorld) {
   await new PlannedWorkoutListPage(this.page).expectEmpty();
 });
 
+Then('экран планов показывает «Нет предстоящих планов»', async function (this: CustomWorld) {
+  await new PlannedWorkoutListPage(this.page).expectEmpty();
+});
+
+Then('экран планов показывает план {string} в предстоящих', async function (this: CustomWorld, splitTag: string) {
+  await new PlannedWorkoutListPage(this.page).expectPlan(splitTag);
+});
+
+Then(
+  'раздел «Прошедшие» содержит план {string} с датой {string}',
+  async function (this: CustomWorld, splitTag: string, date: string) {
+    await new PlannedWorkoutListPage(this.page).expectPastPlan(splitTag, date);
+  }
+);
+
+Then('раздел «Прошедшие» показывает планы по порядку: {string}', async function (this: CustomWorld, tags: string) {
+  await new PlannedWorkoutListPage(this.page).expectPastTags(tags.split(',').map(tag => tag.trim()));
+});
+
+Then('раздела «Прошедшие» нет', async function (this: CustomWorld) {
+  await new PlannedWorkoutListPage(this.page).expectNoPast();
+});
+
+When('я открываю план {string} из раздела «Прошедшие»', async function (this: CustomWorld, splitTag: string) {
+  await new PlannedWorkoutListPage(this.page).openPastPlanByTag(splitTag);
+  await new PlannedWorkoutEditorBlock(this.page).waitForReady();
+});
+
+When('я удаляю план {string} из раздела «Прошедшие»', async function (this: CustomWorld, splitTag: string) {
+  await new PlannedWorkoutListPage(this.page).deletePastPlanByTag(splitTag);
+});
+
 When('я нажимаю стрелку Назад в списке планов', async function (this: CustomWorld) {
   await new PlannedWorkoutListPage(this.page).clickBack();
   await expect(this.page).toHaveURL(/\/clients\/[^/]+$/);

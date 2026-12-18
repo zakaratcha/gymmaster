@@ -5,6 +5,7 @@ import { ApiClient } from '../api/ApiClient';
 import type {
   CreatePlannedWorkoutRequest,
   PlanResponse,
+  PlansListPeriod,
   PlansListResponse,
   UpdatePlannedWorkoutRequest
 } from './plans.models';
@@ -25,8 +26,11 @@ class PlansClient extends ApiClient {
     return `${this.getPlansUrl(clientId)}/${encodeURIComponent(planId)}`;
   }
 
-  async list(clientId: string): Promise<PlansListResponse> {
-    return await api.get<PlansListResponse>(this.getPlansUrl(clientId), { cache: { disabled: true } });
+  async list(clientId: string, period?: PlansListPeriod): Promise<PlansListResponse> {
+    return await api.get<PlansListResponse>(this.getPlansUrl(clientId), {
+      cache: { disabled: true },
+      ...(period !== undefined && { params: { period } })
+    });
   }
 
   async create(clientId: string, payload: CreatePlannedWorkoutRequest): Promise<PlanResponse> {

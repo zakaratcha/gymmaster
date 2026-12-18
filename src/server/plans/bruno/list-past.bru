@@ -1,0 +1,19 @@
+meta {
+  name: list-past
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/clients/{{clientId}}/plans?period=past
+  body: none
+  auth: none
+}
+
+params:query {
+  period: past
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId клиента. Ожидается 200 и массив plans: планы с датой раньше сегодняшней, по которым нет идущей или завершённой тренировки, от новых к старым.
+}

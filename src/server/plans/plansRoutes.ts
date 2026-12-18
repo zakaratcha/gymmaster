@@ -1,7 +1,7 @@
 import express, { type Request, type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { validateCreatePlanInput, validateUpdatePlanInput } from './plansMapper.ts';
+import { validateCreatePlanInput, validateListPlansQuery, validateUpdatePlanInput } from './plansMapper.ts';
 import { createPlan, deletePlan, getPlanById, listPlans, PlanInputError, updatePlan } from './plansService.ts';
 
 import '../auth/authContext.ts';
@@ -30,7 +30,13 @@ plansRouter.get('/', async (req, res) => {
     return;
   }
 
-  const result = await listPlans(req.auth!, clientId);
+  const validation = validateListPlansQuery(req.query);
+  if (!validation.ok) {
+    res.status(400).json({ error: validation.error });
+    return;
+  }
+
+  const result = await listPlans(req.auth!, clientId, validation.value);
   if (result === undefined) {
     res.status(404).json({ error: 'not_found' });
     return;

@@ -1,4 +1,4 @@
-import { type FC, type SyntheticEvent, useCallback, useEffect } from 'react';
+import { type FC, useCallback, useEffect } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 import { TrashIcon } from '@radix-ui/react-icons';
@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Client } from '../../services/clients/clients.models';
 import { getClientById } from '../../services/clients/clients.service';
 import type { PlannedWorkout } from '../../services/plans/plans.models';
-import { deletePlan, listPlans } from '../../services/plans/plans.service';
+import { deletePlan, listPastPlans, listPlans } from '../../services/plans/plans.service';
 import { Button } from '../Button/Button';
 import { DialogActions } from '../Dialog/Actions/Dialog-Actions';
 import { DialogContent } from '../Dialog/Content/Dialog-Content';
@@ -22,6 +22,7 @@ const cnPlannedWorkoutList = cn('PlannedWorkoutList');
 type PlannedWorkoutListState = {
   client?: Client;
   plans: readonly PlannedWorkout[];
+  pastPlans: readonly PlannedWorkout[];
   loading: boolean;
   error?: string;
   deleteTarget?: PlannedWorkout;
@@ -29,6 +30,7 @@ type PlannedWorkoutListState = {
   deleteError?: string;
   setClient(value: Client): void;
   setPlans(value: readonly PlannedWorkout[]): void;
+  setPastPlans(value: readonly PlannedWorkout[]): void;
   setLoading(value: boolean): void;
   setError(value: string | undefined): void;
   openDeleteDialog(plan: PlannedWorkout): void;
@@ -70,11 +72,37 @@ const DeletePlanButton: FC<DeletePlanButtonProps> = ({ plan, onDelete }) => {
   );
 };
 
+type PlanItemProps = {
+  readonly plan: PlannedWorkout;
+  onDelete(plan: PlannedWorkout): void;
+  onOpen(planId: string): void;
+};
+
+const PlanItem: FC<PlanItemProps> = ({ plan, onDelete, onOpen }) => {
+  const handleOpen = useCallback(() => {
+    onOpen(plan.id);
+  }, [onOpen, plan.id]);
+
+  return (
+    <li className={cnPlannedWorkoutList('Item')}>
+      <button className={cnPlannedWorkoutList('Row')} onClick={handleOpen} type='button'>
+        <span className={cnPlannedWorkoutList('Date')}>{formatDate(plan.plannedDate)}</span>
+        <span className={cnPlannedWorkoutList('Details')}>
+          <strong>{plan.splitTag}</strong>
+          <span>{formatPlanSummary(plan)}</span>
+        </span>
+      </button>
+      <DeletePlanButton onDelete={onDelete} plan={plan} />
+    </li>
+  );
+};
+
 export const PlannedWorkoutList: FC = observer(() => {
   const navigate = useNavigate();
   const { id: clientId } = useParams<{ id: string }>();
   const state = useLocalObservable<PlannedWorkoutListState>(() => ({
     plans: [],
+    pastPlans: [],
     loading: true,
     deleteSubmitting: false,
     setClient(value) {
@@ -82,6 +110,9 @@ export const PlannedWorkoutList: FC = observer(() => {
     },
     setPlans(value) {
       this.plans = value;
+    },
+    setPastPlans(value) {
+      this.pastPlans = value;
     },
     setLoading(value) {
       this.loading = value;
@@ -116,9 +147,14 @@ export const PlannedWorkoutList: FC = observer(() => {
     state.setLoading(true);
     state.setError(undefined);
     try {
-      const [client, plans] = await Promise.all([getClientById(clientId), listPlans(clientId)]);
+      const [client, plans, pastPlans] = await Promise.all([
+        getClientById(clientId),
+        listPlans(clientId),
+        listPastPlans(clientId)
+      ]);
       state.setClient(client);
       state.setPlans(plans);
+      state.setPastPlans(pastPlans);
     } catch {
       state.setError('Не удалось загрузить планы');
     } finally {
@@ -145,16 +181,6 @@ export const PlannedWorkoutList: FC = observer(() => {
     [clientId, navigate]
   );
 
-  const handleOpenPlanClick = useCallback(
-    (event: SyntheticEvent<HTMLButtonElement>) => {
-      const planId = event.currentTarget.dataset.planId;
-      if (planId !== undefined) {
-        handleOpenPlan(planId);
-      }
-    },
-    [handleOpenPlan]
-  );
-
   const handleRetry = useCallback(() => {
     void loadPlans();
   }, [loadPlans]);
@@ -169,6 +195,7 @@ export const PlannedWorkoutList: FC = observer(() => {
     try {
       await deletePlan(clientId, state.deleteTarget.id);
       state.setPlans(state.plans.filter(plan => plan.id !== state.deleteTarget?.id));
+      state.setPastPlans(state.pastPlans.filter(plan => plan.id !== state.deleteTarget?.id));
       state.setDeleteSubmitting(false);
       state.closeDeleteDialog();
     } catch {
@@ -225,23 +252,22 @@ export const PlannedWorkoutList: FC = observer(() => {
           {!state.loading && state.error === undefined && state.plans.length > 0 && (
             <ul className={cnPlannedWorkoutList('List')}>
               {state.plans.map(plan => (
-                <li className={cnPlannedWorkoutList('Item')} key={plan.id}>
-                  <button
-                    className={cnPlannedWorkoutList('Row')}
-                    data-plan-id={plan.id}
-                    onClick={handleOpenPlanClick}
-                    type='button'
-                  >
-                    <span className={cnPlannedWorkoutList('Date')}>{formatDate(plan.plannedDate)}</span>
-                    <span className={cnPlannedWorkoutList('Details')}>
-                      <strong>{plan.splitTag}</strong>
-                      <span>{formatPlanSummary(plan)}</span>
-                    </span>
-                  </button>
-                  <DeletePlanButton onDelete={state.openDeleteDialog} plan={plan} />
-                </li>
+                <PlanItem key={plan.id} onDelete={state.openDeleteDialog} onOpen={handleOpenPlan} plan={plan} />
               ))}
             </ul>
+          )}
+
+          {!state.loading && state.error === undefined && state.pastPlans.length > 0 && (
+            <section aria-labelledby='past-plans-title' className={cnPlannedWorkoutList('Past')}>
+              <h2 className={cnPlannedWorkoutList('PastTitle')} id='past-plans-title'>
+                Прошедшие
+              </h2>
+              <ul className={cnPlannedWorkoutList('List')}>
+                {state.pastPlans.map(plan => (
+                  <PlanItem key={plan.id} onDelete={state.openDeleteDialog} onOpen={handleOpenPlan} plan={plan} />
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       </main>

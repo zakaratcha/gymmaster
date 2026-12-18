@@ -131,6 +131,26 @@
     background-color: var(--color-surface);
   }
 
+  &-Past {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+
+    margin-top: var(--space-lg);
+  }
+
+  &-PastTitle {
+    margin: 0;
+
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+
+    color: var(--color-text-muted);
+
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+  }
+
   &-Item {
     display: flex;
     align-items: stretch;

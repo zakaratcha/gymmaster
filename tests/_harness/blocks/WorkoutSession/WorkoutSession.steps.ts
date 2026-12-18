@@ -1,6 +1,7 @@
 import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
+import type { PlannedWorkout } from '../../../../src/services/plans/plans.models';
 import { loginWithCredentials } from '../../commands/auth/apiSession';
 import { findClientByName } from '../../commands/clients/findClientByName';
 import { listExercisesAsAdmin } from '../../commands/exercises/listExercises';
@@ -42,9 +43,9 @@ async function createPlanWithExercise(
   plannedDate: string,
   splitTag: string,
   exerciseName: string
-): Promise<void> {
+): Promise<PlannedWorkout> {
   const client = await findClientByName(clientName);
-  await createPlan(client.id, {
+  return await createPlan(client.id, {
     plannedDate,
     splitTag,
     exercises: [
@@ -70,6 +71,15 @@ Given(
   'для клиента {string} создан план {string} на дату {string} с упражнением {string}',
   async function (this: CustomWorld, clientName: string, splitTag: string, plannedDate: string, exerciseName: string) {
     await createPlanWithExercise(clientName, plannedDate, splitTag, exerciseName);
+  }
+);
+
+Given(
+  'для клиента {string} завершена тренировка по плану {string} на дату {string} с упражнением {string}',
+  async function (this: CustomWorld, clientName: string, splitTag: string, plannedDate: string, exerciseName: string) {
+    const plan = await createPlanWithExercise(clientName, plannedDate, splitTag, exerciseName);
+    const created = await createWorkoutSession(plan.clientId, { plannedWorkoutId: plan.id });
+    await completeWorkoutSession(plan.clientId, created.workoutSession.id);
   }
 );
 

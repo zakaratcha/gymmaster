@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { Page as PlaywrightPage } from 'playwright';
+import type { Locator, Page as PlaywrightPage } from 'playwright';
 
 import { Page } from '../../classes/Page';
 
@@ -9,7 +9,9 @@ export class PlannedWorkoutListPage extends Page {
   readonly selectors = {
     root: '.PlannedWorkoutList',
     title: '.PlannedWorkoutList-Title',
-    list: '.PlannedWorkoutList-List',
+    upcoming: '.PlannedWorkoutList-Content > .PlannedWorkoutList-List',
+    past: '.PlannedWorkoutList-Past',
+    pastTitle: '.PlannedWorkoutList-PastTitle',
     empty: '.PlannedWorkoutList-Empty',
     create: '.PlannedWorkoutList-Create',
     deleteDialog: 'dialog.PlannedWorkoutList-DeleteDialog'
@@ -33,7 +35,25 @@ export class PlannedWorkoutListPage extends Page {
   }
 
   async expectPlan(splitTag: string): Promise<void> {
-    await expect(this.findBySelector('root')).toContainText(splitTag);
+    await expect(this.findPlanRow('upcoming', splitTag)).toHaveCount(1);
+  }
+
+  async expectPastPlan(splitTag: string, date: string): Promise<void> {
+    await this.expectPastTitle();
+    const row = this.findPlanRow('past', splitTag);
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.PlannedWorkoutList-Date')).toHaveText(date);
+  }
+
+  async expectPastTags(splitTags: readonly string[]): Promise<void> {
+    await this.expectPastTitle();
+    await expect(this.findBySelector('past').locator('.PlannedWorkoutList-Details strong')).toHaveText([...splitTags]);
+  }
+
+  /** До конца загрузки раздела нет при любых данных, поэтому сначала ждёт предстоящие планы или пустое состояние. */
+  async expectNoPast(): Promise<void> {
+    await expect(this.findBySelector('upcoming').or(this.findBySelector('empty'))).toBeVisible();
+    await expect(this.findBySelector('past')).toHaveCount(0);
   }
 
   async clickBack(): Promise<void> {
@@ -49,12 +69,39 @@ export class PlannedWorkoutListPage extends Page {
   }
 
   async openPlanByTag(splitTag: string): Promise<void> {
-    await this.findBySelector('root').locator('.PlannedWorkoutList-Row').filter({ hasText: splitTag }).click();
+    await this.findPlanRow('upcoming', splitTag).click();
+  }
+
+  async openPastPlanByTag(splitTag: string): Promise<void> {
+    await this.findPlanRow('past', splitTag).click();
   }
 
   async deletePlanByTag(splitTag: string): Promise<void> {
-    await this.page.getByRole('button', { name: `Удалить план ${splitTag}`, exact: true }).click();
-    await expect(this.findBySelector('deleteDialog')).toBeVisible();
-    await this.page.getByRole('button', { name: 'Удалить', exact: true }).last().click();
+    await this.deletePlan('upcoming', splitTag);
+  }
+
+  async deletePastPlanByTag(splitTag: string): Promise<void> {
+    await this.deletePlan('past', splitTag);
+  }
+
+  private findPlanRow(list: 'upcoming' | 'past', splitTag: string): Locator {
+    return this.findBySelector(list)
+      .locator('.PlannedWorkoutList-Row')
+      .filter({ has: this.page.getByText(splitTag, { exact: true }) });
+  }
+
+  private async expectPastTitle(): Promise<void> {
+    await expect(this.findBySelector('pastTitle')).toHaveText('Прошедшие');
+  }
+
+  /** Окно закрывается только после успешного ответа, поэтому следующий шаг может перезагрузить страницу. */
+  private async deletePlan(list: 'upcoming' | 'past', splitTag: string): Promise<void> {
+    await this.findBySelector(list)
+      .getByRole('button', { name: `Удалить план ${splitTag}`, exact: true })
+      .click();
+    const dialog = this.findBySelector('deleteDialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Удалить', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
   }
 }

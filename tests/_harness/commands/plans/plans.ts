@@ -3,6 +3,7 @@ import type {
   CreatePlannedWorkoutRequest,
   PlannedWorkout,
   PlanResponse,
+  PlansListPeriod,
   PlansListResponse,
   UpdatePlannedWorkoutRequest
 } from '../../../../src/services/plans/plans.models';
@@ -41,18 +42,36 @@ export async function createPlanWithoutAuth(
   return response.plan;
 }
 
-export async function listPlans(clientId: string): Promise<readonly PlannedWorkout[]> {
-  const response = await requestAsAdmin<PlansListResponse, [string]>(plansClient.list, clientId);
+export async function listPlans(clientId: string, period?: PlansListPeriod): Promise<readonly PlannedWorkout[]> {
+  const response = await requestAsAdmin<PlansListResponse, [string, PlansListPeriod | undefined]>(
+    plansClient.list,
+    clientId,
+    period
+  );
   return response.plans;
 }
 
-export async function listPlansForTrainer(clientId: string): Promise<readonly PlannedWorkout[]> {
-  const response = await requestAsTrainer<PlansListResponse, [string]>(plansClient.list, clientId);
+export async function listPlansForTrainer(
+  clientId: string,
+  period?: PlansListPeriod
+): Promise<readonly PlannedWorkout[]> {
+  const response = await requestAsTrainer<PlansListResponse, [string, PlansListPeriod | undefined]>(
+    plansClient.list,
+    clientId,
+    period
+  );
   return response.plans;
 }
 
-export async function listPlansWithoutAuth(clientId: string): Promise<readonly PlannedWorkout[]> {
-  const response = await requestWithoutAuth<PlansListResponse, [string]>(plansClient.list, clientId);
+export async function listPlansWithoutAuth(
+  clientId: string,
+  period?: PlansListPeriod
+): Promise<readonly PlannedWorkout[]> {
+  const response = await requestWithoutAuth<PlansListResponse, [string, PlansListPeriod | undefined]>(
+    plansClient.list,
+    clientId,
+    period
+  );
   return response.plans;
 }
 

@@ -213,6 +213,19 @@ Given('создана тренировка через API', async function (this
   saveWorkoutSession.call(this, response);
 });
 
+Given('тренировка по созданному плану завершена через API', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  const created = await createWorkoutSession(clientId, { plannedWorkoutId: requirePlanId.call(this) });
+  const completed = await completeWorkoutSession(clientId, created.workoutSession.id);
+  expect(completed.workoutSession.status).toBe('completed');
+});
+
+Given('тренировка по созданному плану отменена через API', async function (this: ApiWorld) {
+  const clientId = requireClient.call(this);
+  const created = await createWorkoutSession(clientId, { plannedWorkoutId: requirePlanId.call(this) });
+  await cancelWorkoutSession(clientId, created.workoutSession.id);
+});
+
 When('я начинаю тренировку через API', async function (this: ApiWorld) {
   try {
     const response = await createWorkoutSession(requireClient.call(this), {

@@ -85,6 +85,11 @@ function isValidDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+/** ISO-даты сравниваются как строки. */
+function isPastDate(value: string, today: string): boolean {
+  return isValidDate(value) && value < today;
+}
+
 function buildPayload(
   plannedDate: string,
   splitTag: string,
@@ -539,6 +544,11 @@ export const PlannedWorkoutEditor: FC = observer(() => {
               type='date'
               value={state.plannedDate}
             />
+            {isPastDate(state.plannedDate, formatDateInput(new Date())) && (
+              <p className={cnPlannedWorkoutEditor('DateWarning')} role='status'>
+                Дата в прошлом
+              </p>
+            )}
             <SplitTagField
               className={cnPlannedWorkoutEditor('Field')}
               id='split-tag'

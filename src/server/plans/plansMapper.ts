@@ -1,4 +1,4 @@
-import type { PlannedExerciseInput, PlannedSetInput } from '../../services/plans/plans.models.ts';
+import type { PlannedExerciseInput, PlannedSetInput, PlansListPeriod } from '../../services/plans/plans.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
 
 export type ValidatedPlannedSetInput = PlannedSetInput;
@@ -117,6 +117,19 @@ function parseExercises(value: unknown): ValidationResult<readonly ValidatedPlan
   }
 
   return { ok: true, value: exercises };
+}
+
+export function validateListPlansQuery(query: object): ValidationResult<PlansListPeriod> {
+  const period = readRecordField(query, 'period');
+  if (period === undefined) {
+    return { ok: true, value: 'upcoming' };
+  }
+
+  if (period !== 'upcoming' && period !== 'past') {
+    return { ok: false, error: 'Некорректный период' };
+  }
+
+  return { ok: true, value: period };
 }
 
 export function validateCreatePlanInput(body: unknown): ValidationResult<ValidatedCreatePlanInput> {

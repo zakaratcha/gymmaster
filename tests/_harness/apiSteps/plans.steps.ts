@@ -6,6 +6,7 @@ import type {
   CreatePlannedWorkoutRequest,
   PlannedExercise,
   PlannedWorkout,
+  PlansListPeriod,
   UpdatePlannedWorkoutRequest
 } from '../../../src/services/plans/plans.models';
 import {
@@ -25,6 +26,7 @@ import {
   updatePlanForTrainer,
   updatePlanWithoutAuth
 } from '../commands/plans/plans';
+import { getTodayLocalDate } from '../utils/localDate';
 import type { ApiWorld } from '../world.api';
 
 function setApiError(this: ApiWorld, error: unknown): void {
@@ -97,20 +99,28 @@ Given('существует чужое упражнение для плана {s
   this.foreignExercise = await createExerciseForTrainer({ name });
 });
 
+async function createPlanOnDate(this: ApiWorld, plannedDate: string, splitTag: string): Promise<void> {
+  if (this.exercise === undefined) {
+    throw new Error('Нет упражнения для создания плана');
+  }
+
+  this.plan = await createPlan(requireClient.call(this), {
+    plannedDate,
+    splitTag,
+    exercises: [{ exerciseId: this.exercise.id, sets: [{ reps: 8, weightKg: 80 }] }]
+  });
+}
+
 Given(
   'создан план на дату {string} с тегом {string}',
   async function (this: ApiWorld, plannedDate: string, splitTag: string) {
-    if (this.exercise === undefined) {
-      throw new Error('Нет упражнения для создания плана');
-    }
-
-    this.plan = await createPlan(requireClient.call(this), {
-      plannedDate,
-      splitTag,
-      exercises: [{ exerciseId: this.exercise.id, sets: [{ reps: 8, weightKg: 80 }] }]
-    });
+    await createPlanOnDate.call(this, plannedDate, splitTag);
   }
 );
+
+Given('создан план на сегодняшнюю дату с тегом {string}', async function (this: ApiWorld, splitTag: string) {
+  await createPlanOnDate.call(this, getTodayLocalDate(), splitTag);
+});
 
 When(
   'я создаю план через API на дату {string} с тегом {string}',
@@ -184,6 +194,38 @@ When('я запрашиваю список планов через API без а
     setApiError.call(this, error);
   }
 });
+
+async function requestPlans(this: ApiWorld, request: () => Promise<readonly PlannedWorkout[]>): Promise<void> {
+  try {
+    this.plans = await request();
+    this.lastError = undefined;
+  } catch (error) {
+    this.plans = undefined;
+    setApiError.call(this, error);
+  }
+}
+
+// Период в шагах — любая строка: сценарии проверяют и отказ на неизвестное значение.
+When('я запрашиваю список планов через API с периодом {string}', async function (this: ApiWorld, period: string) {
+  const clientId = requireClient.call(this);
+  await requestPlans.call(this, () => listPlans(clientId, period as PlansListPeriod));
+});
+
+When(
+  'я запрашиваю список планов через API с периодом {string} от имени другого тренера',
+  async function (this: ApiWorld, period: string) {
+    const clientId = requireClient.call(this);
+    await requestPlans.call(this, () => listPlansForTrainer(clientId, period as PlansListPeriod));
+  }
+);
+
+When(
+  'я запрашиваю список планов через API с периодом {string} без авторизации',
+  async function (this: ApiWorld, period: string) {
+    const clientId = requireClient.call(this);
+    await requestPlans.call(this, () => listPlansWithoutAuth(clientId, period as PlansListPeriod));
+  }
+);
 
 When('я запрашиваю созданный план через API', async function (this: ApiWorld) {
   const { clientId, planId } = requirePlan.call(this);
@@ -350,6 +392,21 @@ Then('список планов через API отсортирован по д�
   for (let index = 1; index < dates.length; index += 1) {
     expect((dates[index - 1] ?? '') <= (dates[index] ?? '')).toBe(true);
   }
+});
+
+Then('список планов через API содержит планы на даты {string}', function (this: ApiWorld, dates: string) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.plans?.map(plan => plan.plannedDate)).toEqual(dates.split(',').map(date => date.trim()));
+});
+
+Then('список планов через API содержит только созданный план', function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.plans?.map(plan => plan.id)).toEqual([requirePlan.call(this).planId]);
+});
+
+Then('список планов через API пуст', function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.plans).toEqual([]);
 });
 
 function requirePlanExercise(plan: PlannedWorkout | undefined, exerciseName: string): PlannedExercise {
