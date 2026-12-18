@@ -22,8 +22,8 @@ body:json {
       {
         "exerciseId": "{{exerciseId}}",
         "sets": [
-          { "reps": 8, "weightKg": 80 },
-          { "reps": 8, "weightKg": 80 }
+          { "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] },
+          { "values": [{ "measureId": "weight", "value": null }, { "measureId": "reps", "value": 8 }] }
         ]
       }
     ]
@@ -31,5 +31,16 @@ body:json {
 }
 
 docs {
-  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и exerciseId упражнения справочника. Ожидается 201 и plan с id.
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и exerciseId упражнения с мерами weight и reps. Ожидается 201 и plan с id.
+
+  values подхода в запросе — список { measureId, value } в любом порядке. measureId — id меры упражнения: готовой (weight, reps, time, distance, speed) или своей. Мера, которой нет в списке, и value: null — пустое значение, в плане пустым может быть любое. Время (вид time) — целое число секунд: 1:30 — это 90.
+
+  В ответе у упражнения есть measures — его нынешние меры, а у каждого подхода values — по одному { measure, value } на меру упражнения в их порядке: measure — id, name, kind и, если есть, unit, value — число или null.
+
+  Ошибки 400 (план не создаётся):
+  - «Поле values должно быть списком значений мер» — у подхода нет списка values, в том числе в прежнем виде с полями повторов и веса;
+  - «Мера «…» указана в подходе дважды»;
+  - «Значение меры «…» должно быть …»: положительным целым числом (integer), положительным целым числом секунд (time), положительным числом (decimal), неотрицательным числом (weight);
+  - «У упражнения «…» нет меры «…»» и «Неизвестная мера: …» — мера не стоит у упражнения, неизвестна или чужая;
+  - а также ошибки полей plannedDate, splitTag, exercises, exerciseId, sets и «Упражнение недоступно».
 }

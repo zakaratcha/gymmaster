@@ -1,8 +1,10 @@
 import { expect } from '@playwright/test';
 import type { Locator, Page as PlaywrightPage, Route } from 'playwright';
 
+import type { SetValue, SetValueInput } from '../../../../src/services/setValues/setValues.models';
 import { Block } from '../../classes/Block';
 import { expectFullyVisible } from '../../utils/expectFullyVisible';
+import { findSetField, readSetFields, type SetField } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
@@ -33,8 +35,6 @@ export type CompleteDialogAction =
 
 /** Действия, которые завершают тренировку, ничего не убирая: в окне завершения всегда ровно одно из них. */
 const COMPLETE_KEEPING_EXERCISES = /^(?:Завершить и сохранить|Оставить и завершить)$/;
-
-export type SetInputField = 'reps' | 'weightKg';
 
 /** Карточка при смене упражнения: номер нужен, когда названия карточек совпадают. */
 export type SwitchCard = { readonly name: string; readonly position?: string };
@@ -71,7 +71,7 @@ function workoutSessionPath(page: PlaywrightPage): { readonly origin: string; re
 }
 
 type SavePayload = {
-  readonly exercises: readonly { readonly sets: readonly { readonly reps: number }[] }[];
+  readonly exercises: readonly { readonly sets: readonly { readonly values: readonly SetValueInput[] }[] }[];
 };
 
 /** Тела сохранений факта, отправленных страницей с начала наблюдения. */
@@ -79,8 +79,7 @@ const saveRequestLogs = new WeakMap<PlaywrightPage, SavePayload[]>();
 
 type SessionSetBody = {
   readonly id: string;
-  readonly reps: number;
-  readonly weightKg: number;
+  readonly values: readonly SetValue[];
   readonly status: string;
 };
 
@@ -126,6 +125,7 @@ export class WorkoutSessionBlock extends Block {
     empty: '.WorkoutSession-Empty',
     scrollContainer: '.AppLayout-Content',
     setRow: '.WorkoutSession-SetRow',
+    unsupportedMeasures: '.WorkoutSession-UnsupportedMeasures',
     setTarget: '.WorkoutSession-SetTarget',
     setState: '.WorkoutSession-SetState',
     notice: '.WorkoutSession-Notice',
@@ -326,9 +326,8 @@ export class WorkoutSessionBlock extends Block {
 
   async fillSet(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
     await this.focusExercise(exercisePosition);
-    const inputs = this.currentExercise.locator('.WorkoutSession-SetRow input[type="number"]');
-    await inputs.nth(setPosition * 2).fill(reps);
-    await inputs.nth(setPosition * 2 + 1).fill(weightKg);
+    await this.setInput(setPosition, 'reps').fill(reps);
+    await this.setInput(setPosition, 'weight').fill(weightKg);
   }
 
   async addSet(exercisePosition: number): Promise<void> {
@@ -607,10 +606,7 @@ export class WorkoutSessionBlock extends Block {
   async expectSingleEmptySet(): Promise<void> {
     const rows = this.currentExercise.locator(this.getSelector('setRow'));
     await expect(rows).toHaveCount(1);
-    const inputs = rows.locator('input[type="number"]');
-    await expect(inputs).toHaveCount(2);
-    await expect(inputs.nth(0)).toHaveValue('');
-    await expect(inputs.nth(1)).toHaveValue('');
+    expect(await readSetFields(rows)).toBe('Повторы —, Вес —');
   }
 
   async expectEmptyWorkout(): Promise<void> {
@@ -703,12 +699,8 @@ export class WorkoutSessionBlock extends Block {
 
   async expectSetInputs(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
     await this.focusExercise(exercisePosition);
-    const inputs = this.currentExercise
-      .locator('.WorkoutSession-SetRow')
-      .nth(setPosition)
-      .locator('input[type="number"]');
-    await expect(inputs.nth(0)).toHaveValue(reps);
-    await expect(inputs.nth(1)).toHaveValue(weightKg);
+    await expect(this.setInput(setPosition, 'reps')).toHaveValue(reps);
+    await expect(this.setInput(setPosition, 'weight')).toHaveValue(weightKg);
   }
 
   async completeAndWaitForResult(): Promise<void> {
@@ -1152,7 +1144,7 @@ export class WorkoutSessionBlock extends Block {
   }
 
   /** Обрезанное значение прокручивается внутри поля: его ширина содержимого больше видимой. */
-  async expectSetValueFits(exerciseName: string, setPosition: number, field: SetInputField): Promise<void> {
+  async expectSetValueFits(exerciseName: string, setPosition: number, field: SetField): Promise<void> {
     await this.expectCurrentExercise(exerciseName);
     const input = this.setInput(setPosition, field);
     await expect(input).not.toHaveValue('');
@@ -1255,7 +1247,11 @@ export class WorkoutSessionBlock extends Block {
           exerciseId: item.exerciseId,
           sets: item.sets
             .filter((_, position) => item !== exercise || position !== setPosition)
-            .map(({ id, reps, weightKg, status }) => ({ id, reps, weightKg, status }))
+            .map(({ id, values, status }) => ({
+              id,
+              values: values.map(({ measure, value }) => ({ measureId: measure.id, value })),
+              status
+            }))
         }))
       }
     });
@@ -1346,27 +1342,60 @@ export class WorkoutSessionBlock extends Block {
     }
   }
 
-  private setInput(setPosition: number, field: SetInputField): Locator {
-    return this.currentExercise
-      .locator(this.getSelector('setRow'))
-      .nth(setPosition)
-      .locator('input[type="number"]')
-      .nth(field === 'reps' ? 0 : 1);
+  private setInput(setPosition: number, field: SetField): Locator {
+    return findSetField(this.currentSetRow(setPosition), field);
   }
 
   /** Ввод с клавиатуры: фокус остаётся в поле. */
-  async typeSetValue(exerciseName: string, setPosition: number, field: SetInputField, value: string): Promise<void> {
+  async typeSetValue(exerciseName: string, setPosition: number, field: SetField, value: string): Promise<void> {
     await this.focusSetRow(exerciseName, setPosition);
     await this.setInput(setPosition, field).fill(value);
   }
 
-  async leaveSetField(setPosition: number, field: SetInputField): Promise<void> {
+  async leaveSetField(setPosition: number, field: SetField): Promise<void> {
     await this.setInput(setPosition, field).blur();
   }
 
-  async expectSetValue(exerciseName: string, setPosition: number, field: SetInputField, value: string): Promise<void> {
+  async expectSetValue(exerciseName: string, setPosition: number, field: SetField, value: string): Promise<void> {
     await this.focusSetRow(exerciseName, setPosition);
     await expect(this.setInput(setPosition, field)).toHaveValue(value);
+  }
+
+  /** Поля подхода целиком: «Повторы 15, Вес —», без полей — пустая строка. */
+  async expectSetFields(exerciseName: string, setPosition: number, fields: string): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect.poll(async () => await readSetFields(row)).toBe(fields);
+  }
+
+  async expectSetFieldValid(setPosition: number, field: SetField): Promise<void> {
+    await expect(this.setInput(setPosition, field)).toBeVisible();
+    await expect(this.setInput(setPosition, field)).not.toHaveAttribute('aria-invalid');
+  }
+
+  async expectSetActionEnabled(
+    exerciseName: string,
+    setPosition: number,
+    action: SetMarkAction,
+    enabled: boolean
+  ): Promise<void> {
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    await expect(row.getByRole('button', { name: action, exact: true })).toBeEnabled({ enabled });
+  }
+
+  async expectUnsupportedMeasures(text: string): Promise<void> {
+    await expect(this.currentExercise.locator(this.getSelector('unsupportedMeasures'))).toHaveText(text);
+  }
+
+  async expectNoAddSet(): Promise<void> {
+    await expect(this.currentExercise).toBeVisible();
+    await expect(this.currentExercise.getByRole('button', { name: /^Добавить подход/ })).toHaveCount(0);
+  }
+
+  /** Подход завершённой тренировки без плана: все его значения. */
+  async expectReadonlySet(exerciseName: string, setPosition: number, values: readonly string[]): Promise<void> {
+    const card = this.findBySelector('exerciseCard').filter({ hasText: exerciseName });
+    const row = card.locator(this.getSelector('setRow')).nth(setPosition);
+    await expect(row.locator(this.getSelector('setValue'))).toHaveText([...values]);
   }
 
   async expectSetCount(exerciseName: string, count: number): Promise<void> {
@@ -1376,17 +1405,17 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.currentExercise.locator(this.getSelector('setRow'))).toHaveCount(count);
   }
 
-  async expectSetFieldInvalid(setPosition: number, field: SetInputField): Promise<void> {
+  async expectSetFieldInvalid(setPosition: number, field: SetField): Promise<void> {
     await expect(this.setInput(setPosition, field)).toHaveAttribute('aria-invalid', 'true');
   }
 
   async expectSetFieldsValid(setPosition: number): Promise<void> {
     await expect(this.currentExercise.locator(this.getSelector('setRow')).nth(setPosition)).toBeVisible();
     await expect(this.setInput(setPosition, 'reps')).not.toHaveAttribute('aria-invalid');
-    await expect(this.setInput(setPosition, 'weightKg')).not.toHaveAttribute('aria-invalid');
+    await expect(this.setInput(setPosition, 'weight')).not.toHaveAttribute('aria-invalid');
   }
 
-  async expectSetFieldFocused(setPosition: number, field: SetInputField): Promise<void> {
+  async expectSetFieldFocused(setPosition: number, field: SetField): Promise<void> {
     await expect(this.setInput(setPosition, field)).toBeFocused();
   }
 
@@ -1394,7 +1423,7 @@ export class WorkoutSessionBlock extends Block {
   async expectSetValueAfterReloads(
     exerciseName: string,
     setPosition: number,
-    field: SetInputField,
+    field: SetField,
     value: string,
     timeout: number
   ): Promise<void> {
@@ -1443,18 +1472,22 @@ export class WorkoutSessionBlock extends Block {
   /** Ждёт сохранение с этими повторами, затем убеждается, что второго такого не последовало. */
   async expectSingleSaveWithReps(setPosition: number, reps: number): Promise<void> {
     const log = this.saveLog();
-    const count = (): number => log.filter(payload => payload.exercises[0]?.sets[setPosition]?.reps === reps).length;
+    const count = (): number =>
+      log.filter(payload => {
+        const values = payload.exercises[0]?.sets[setPosition]?.values;
+        return values?.find(({ measureId }) => measureId === 'reps')?.value === reps;
+      }).length;
     await expect.poll(count).toBeGreaterThan(0);
     await this.page.waitForTimeout(2000);
     expect(count()).toBe(1);
   }
 
-  async focusAndLeaveSetField(setPosition: number, field: SetInputField): Promise<void> {
+  async focusAndLeaveSetField(setPosition: number, field: SetField): Promise<void> {
     await this.setInput(setPosition, field).focus();
     await this.setInput(setPosition, field).blur();
   }
 
-  async pressEnterInSetField(setPosition: number, field: SetInputField): Promise<void> {
+  async pressEnterInSetField(setPosition: number, field: SetField): Promise<void> {
     await this.setInput(setPosition, field).press('Enter');
   }
 

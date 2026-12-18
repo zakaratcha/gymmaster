@@ -2,6 +2,7 @@ import { type FC } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { WorkoutSessionSetTarget as SetTarget } from '../../../services/workoutSessions/workoutSessions.models';
+import { formatTargetText } from '../../../services/workoutSessions/workoutSets.utils';
 
 import './WorkoutSession-SetTarget.scss';
 
@@ -12,9 +13,5 @@ type WorkoutSessionSetTargetProps = {
 };
 
 export const WorkoutSessionSetTarget: FC<WorkoutSessionSetTargetProps> = ({ target }) => {
-  return (
-    <span className={cnWorkoutSessionSetTarget()}>
-      Цель {target.reps} × {target.weightKg} кг
-    </span>
-  );
+  return <span className={cnWorkoutSessionSetTarget()}>Цель {formatTargetText(target.values)}</span>;
 };

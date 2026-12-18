@@ -1,6 +1,7 @@
 import { action, computed, makeObservable, observable } from 'mobx';
 
 import type { RequestConfig } from '../services/api/api.models';
+import type { Measure } from '../services/exercises/exerciseMeasures.models';
 import {
   type AutosaveBody,
   type ConfirmedSets,
@@ -13,10 +14,13 @@ import {
   type WorkoutFactBody
 } from '../services/workoutSessions/workoutFact.models';
 import {
+  alignConfirmedMeasures,
+  alignDraftMeasures,
   applySavedIds,
   buildAutosavePayload,
   classifySaveError,
   describeSaveStatus,
+  isBlankNewSet,
   retryDelay,
   stripBlankNewSets,
   toConfirmedSets,
@@ -26,6 +30,7 @@ import {
 import type { UpdateWorkoutSessionRequest, WorkoutSession } from '../services/workoutSessions/workoutSessions.models';
 import {
   clearWorkoutFactBackup,
+  readWorkoutFactBackup,
   saveWorkoutFactBackup,
   updateWorkoutSession
 } from '../services/workoutSessions/workoutSessions.service';
@@ -68,8 +73,8 @@ export class WorkoutFactStore {
   @observable sending = false;
   @observable.ref error?: SaveError;
 
-  @observable.ref private confirmed: ConfirmedSets;
-  @observable private confirmedJson: string;
+  // Последнее подтверждённое сервером состояние тренировки.
+  @observable.ref private confirmedSession: WorkoutSession;
 
   private readonly save: SaveWorkoutFact;
   private readonly onCancelled?: () => void;
@@ -97,12 +102,22 @@ export class WorkoutFactStore {
     this.clientId = clientId;
     this.sessionId = sessionId;
     this.drafts = drafts ?? toDraftExercises(session);
-    this.confirmed = toConfirmedSets(session);
-    this.confirmedJson = JSON.stringify(toSessionPayload(session));
+    this.confirmedSession = session;
     this.save = save;
     this.onCancelled = onCancelled;
     makeObservable(this);
     this.syncBackup();
+  }
+
+  /** Подтверждённые сервером подходы. */
+  @computed
+  get confirmed(): ConfirmedSets {
+    return toConfirmedSets(this.confirmedSession);
+  }
+
+  @computed
+  private get confirmedJson(): string {
+    return JSON.stringify(toSessionPayload(this.confirmedSession));
   }
 
   @computed
@@ -114,6 +129,17 @@ export class WorkoutFactStore {
   @computed
   get pending(): boolean {
     return this.sending || JSON.stringify(this.autosave.payload) !== this.confirmedJson;
+  }
+
+  /** Всё, что есть во вкладке, подтверждено сервером: стор можно пересоздать из свежей тренировки. */
+  @computed
+  get settled(): boolean {
+    return (
+      !this.pending &&
+      this.error === undefined &&
+      this.autosave.firstInvalid === undefined &&
+      !this.drafts.some(draft => draft.sets.some(set => isBlankNewSet(set)))
+    );
   }
 
   @computed
@@ -139,6 +165,22 @@ export class WorkoutFactStore {
     }
 
     this.flush();
+  }
+
+  /**
+   * Приводит черновик и подтверждённую тренировку к мерам свежей тренировки. Если изменился черновик, отказ 400
+   * снимается: приведённое тело может совпасть с подтверждённым, и отправлять станет нечего.
+   */
+  @action
+  alignMeasures(session: WorkoutSession, catalogMeasures: ReadonlyMap<string, readonly Measure[]>): void {
+    const previous = this.drafts;
+    this.confirmedSession = alignConfirmedMeasures(this.confirmedSession, session);
+    this.drafts = alignDraftMeasures(this.drafts, session, catalogMeasures);
+    if (this.drafts !== previous && this.error?.reason === 'rejected' && this.error.reloadable) {
+      this.error = undefined;
+      this.rejectedJson = undefined;
+    }
+    this.syncBackup();
   }
 
   /** Отправляет неподтверждённое сразу, не дожидаясь паузы в наборе. */
@@ -272,9 +314,8 @@ export class WorkoutFactStore {
 
   @action
   private applySaved(session: WorkoutSession, newSetKeys: WorkoutFactBody['newSetKeys']): void {
-    this.confirmed = toConfirmedSets(session);
-    this.confirmedJson = JSON.stringify(toSessionPayload(session));
-    this.drafts = applySavedIds(this.drafts, newSetKeys, session);
+    this.confirmedSession = session;
+    this.drafts = alignDraftMeasures(applySavedIds(this.drafts, newSetKeys, session), session);
     this.error = undefined;
     this.rejectedJson = undefined;
     this.attempt = 0;
@@ -364,6 +405,46 @@ export class WorkoutFactStores {
 
   get(sessionId: string): WorkoutFactStore | undefined {
     return this.stores.get(sessionId);
+  }
+
+  /** Черновик, в котором всё подтверждено; снимается до запроса тренировки для `open`. */
+  getSettledDrafts(sessionId: string): DraftExercise[] | undefined {
+    const store = this.stores.get(sessionId);
+    return store?.settled === true ? store.drafts : undefined;
+  }
+
+  /**
+   * Стор для тренировки, только что прочитанной с сервера. Завершённую не подменяют ни стор, ни копия. Если до запроса
+   * всё было подтверждено и с тех пор ничего не менялось, стор создаётся заново из ответа. Иначе ответ мог быть прочитан
+   * до последнего сохранения: несохранённое и подтверждённое только приводятся к нынешним мерам упражнений.
+   */
+  open(
+    session: WorkoutSession,
+    catalogMeasures: ReadonlyMap<string, readonly Measure[]>,
+    settledDrafts?: DraftExercise[]
+  ): WorkoutFactStore | undefined {
+    const { id, clientId } = session;
+    if (session.status !== 'in_progress') {
+      this.dispose(id);
+      return undefined;
+    }
+
+    const existing = this.stores.get(id);
+    if (existing === undefined) {
+      const backup = readWorkoutFactBackup(id);
+      const drafts = backup === null ? undefined : alignDraftMeasures([...backup.drafts], session, catalogMeasures);
+      const store = this.create(clientId, id, session, drafts);
+      store.flush();
+      return store;
+    }
+
+    if (existing.settled && existing.drafts === settledDrafts) {
+      return this.create(clientId, id, session);
+    }
+
+    existing.alignMeasures(session, catalogMeasures);
+    existing.flush();
+    return existing;
   }
 
   create(clientId: string, sessionId: string, session: WorkoutSession, drafts?: DraftExercise[]): WorkoutFactStore {

@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import { reps, time, weight, weightRepsDraft, weightRepsValues } from '../setValues/setValues.fixtures.ts';
 import type { WorkoutSessionSetStatus, WorkoutSetMark } from './workoutSessions.models.ts';
-import { countPendingSets, isExercisePlanClosed, isUnmarkedExercise, skipPendingSets } from './workoutSets.utils.ts';
+import {
+  countPendingSets,
+  describeFilledValues,
+  describeValues,
+  formatTargetText,
+  isExercisePlanClosed,
+  isUnmarkedExercise,
+  skipPendingSets
+} from './workoutSets.utils.ts';
 
-const target = { reps: 8, weightKg: 80 };
+const target = { values: weightRepsValues(8, 80) };
 
 function planned(status: WorkoutSessionSetStatus): WorkoutSetMark & { readonly id: string } {
   return { id: `planned-${status}`, status, target };
@@ -24,8 +33,8 @@ describe('skipPendingSets', () => {
   });
 
   it('сохраняет остальные поля подхода', () => {
-    expect(skipPendingSets([{ reps: '10', weightKg: '82.5', status: 'pending' as const }])).toEqual([
-      { reps: '10', weightKg: '82.5', status: 'skipped' }
+    expect(skipPendingSets([{ values: weightRepsDraft('10', '82.5'), status: 'pending' as const }])).toEqual([
+      { values: weightRepsDraft('10', '82.5'), status: 'skipped' }
     ]);
   });
 
@@ -113,5 +122,34 @@ describe('countPendingSets', () => {
   it('упражнение без подходов и пустой список — 0', () => {
     expect(countPendingSets([{ sets: [] }])).toBe(0);
     expect(countPendingSets([])).toBe(0);
+  });
+});
+
+describe('formatTargetText', () => {
+  it.each([
+    ['повторы и вес', weightRepsValues(8, 80.5), '8 × 80.5 кг'],
+    ['вес не задан', weightRepsValues(15, null), '15 × — кг'],
+    ['повторы не заданы', weightRepsValues(null, 80), '— × 80 кг'],
+    ['ничего не задано', weightRepsValues(null, null), '— × — кг'],
+    ['только повторы', [{ measure: reps, value: 15 }], '15 повт.'],
+    ['только вес', [{ measure: weight, value: 10 }], '10 кг'],
+    ['только время', [{ measure: time, value: 60 }], '—'],
+    ['нет мер', [], '—']
+  ])('%s', (_name, values, expected) => {
+    expect(formatTargetText(values)).toBe(expected);
+  });
+});
+
+describe('describeValues и describeFilledValues', () => {
+  it.each([
+    ['повторы и вес', weightRepsDraft('8', '80.5'), ['8 повт.', '80.5 кг'], ['8 повт.', '80.5 кг']],
+    ['вес не введён', weightRepsDraft('15', ''), ['15 повт.', '— кг'], ['15 повт.']],
+    ['ничего не введено', weightRepsDraft('', ''), ['— повт.', '— кг'], ['—']],
+    ['только повторы', { reps: '15' }, ['15 повт.'], ['15 повт.']],
+    ['только вес', { weight: '0' }, ['0 кг'], ['0 кг']],
+    ['только время', { time: '60' }, [], ['—']]
+  ])('%s', (_name, values, all, filled) => {
+    expect(describeValues(values)).toEqual(all);
+    expect(describeFilledValues(values)).toEqual(filled);
   });
 });

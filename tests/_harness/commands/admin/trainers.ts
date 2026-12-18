@@ -145,6 +145,14 @@ export async function ensureSecondScenarioTrainerSession(): Promise<string> {
   return await ensureTrainerSession(requireSecondScenarioTrainer());
 }
 
+/** Запрос от созданного тренера сценария; сессия открывается при первом обращении. */
+export async function requestAsScenarioTrainer<R, A extends unknown[]>(
+  clientMethod: (...args: A) => Promise<R>,
+  ...args: A
+): Promise<R> {
+  return await requestWithEmailSession(await ensureScenarioTrainerSession(), clientMethod, ...args);
+}
+
 export async function listScenarioTrainerExercises(includeArchived = false): Promise<readonly Exercise[]> {
   const email = await ensureScenarioTrainerSession();
   const response = await requestWithEmailSession(email, exercisesClient.list, includeArchived);

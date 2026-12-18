@@ -6,6 +6,7 @@ import bcrypt from 'bcrypt';
 import Database from 'better-sqlite3';
 
 import type { ExercisesListResponse } from '../../../../src/services/exercises/exercises.models';
+import type { WeightRepsSet } from '../../../../src/services/setValues/setValues.models';
 import type {
   CompletedWorkoutSessionsResponse,
   WorkoutSessionActiveResponse,
@@ -20,7 +21,7 @@ const MIGRATIONS_DIR = path.resolve(
   '../../../../src/server/db/migrations'
 );
 /** Миграции схемы до появления состояний подходов: так базу создавал сервер прежней версии. */
-const LEGACY_MIGRATIONS = [
+export const LEGACY_MIGRATIONS = [
   '0001_init.sql',
   '0002_clients.sql',
   '0003_exercises.sql',
@@ -30,8 +31,6 @@ const LEGACY_MIGRATIONS = [
 ] as const;
 const LEGACY_PASSWORD = 'legacy-secret-123';
 const BCRYPT_COST = 4;
-
-export type LegacySet = { readonly reps: number; readonly weightKg: number };
 
 /** Данные базы до появления состояний подходов: учётка тренера и созданные тренировки. */
 export type LegacySetsDatabase = {
@@ -43,20 +42,23 @@ export type LegacySetsDatabase = {
   activeSession?: { readonly clientId: string; readonly sessionId: string };
 };
 
-function openDatabase(server: ProductionServer): Database.Database {
+export function openDatabase(server: ProductionServer): Database.Database {
   const db = new Database(server.dbPath);
   db.pragma('foreign_keys = ON');
   return db;
 }
 
-/** Схема `0001…0006` и тренер во временной БД прод-сервера, до его старта. */
-export async function createLegacySetsDatabase(server: ProductionServer): Promise<LegacySetsDatabase> {
+/** Схема из миграций `migrations` (по умолчанию `0001…0006`) и тренер во временной БД прод-сервера, до его старта. */
+export async function createLegacySetsDatabase(
+  server: ProductionServer,
+  migrations: readonly string[] = LEGACY_MIGRATIONS
+): Promise<LegacySetsDatabase> {
   const db = openDatabase(server);
   const now = new Date().toISOString();
   const trainerId = randomUUID();
   const email = `legacy-${trainerId}@local`;
   try {
-    for (const file of LEGACY_MIGRATIONS) {
+    for (const file of migrations) {
       db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
     }
 
@@ -70,7 +72,7 @@ export async function createLegacySetsDatabase(server: ProductionServer): Promis
   return { email, password: LEGACY_PASSWORD, trainerId, exerciseIds: new Map() };
 }
 
-function ensureExercise(db: Database.Database, legacy: LegacySetsDatabase, name: string, now: string): string {
+export function ensureExercise(db: Database.Database, legacy: LegacySetsDatabase, name: string, now: string): string {
   const existing = legacy.exerciseIds.get(name);
   if (existing !== undefined) {
     return existing;
@@ -134,7 +136,7 @@ export function insertLegacyWorkout(
     readonly clientName: string;
     readonly status: 'completed' | 'in_progress';
     readonly exerciseName: string;
-    readonly sets: readonly LegacySet[];
+    readonly sets: readonly WeightRepsSet[];
   }
 ): { readonly clientId: string; readonly sessionId: string } {
   const db = openDatabase(server);
@@ -199,7 +201,7 @@ export async function loginLegacyTrainer(server: ProductionServer, legacy: Legac
   return response.sessionSetCookie.split(';', 1)[0] ?? '';
 }
 
-async function getJson<T>(server: ProductionServer, cookie: string, apiPath: string): Promise<T> {
+export async function getJson<T>(server: ProductionServer, cookie: string, apiPath: string): Promise<T> {
   const response = await fetch(`${productionServerUrl(server)}${apiPath}`, { headers: { Cookie: cookie } });
   if (response.status !== 200) {
     throw new Error(`GET ${apiPath} ответил ${String(response.status)}: ${await response.text()}`);

@@ -15,12 +15,14 @@ type SeededSession = {
   readonly clientId: string;
   readonly sessionId: string;
   readonly exerciseRowIds: readonly string[];
+  readonly setRowIds: readonly string[];
 };
 
 type StoredRows = {
   readonly sessions: number;
   readonly exercises: number;
   readonly sets: number;
+  readonly values: number;
 };
 
 type DbApi = {
@@ -35,7 +37,7 @@ type DbApi = {
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
   const { getDb } = await import('../db/client.ts');
-  const { clients, exercises, sessionExercises, sessionSets, trainers, workoutSessions } =
+  const { clients, exercises, sessionExercises, sessionSets, sessionSetValues, trainers, workoutSessions } =
     await import('../db/schema.ts');
   const { cancelWorkoutSession, WorkoutSessionCompletedError } = await import('./workoutSessionsService.ts');
 
@@ -77,6 +79,7 @@ async function loadDbApi(): Promise<DbApi> {
         })
         .run();
 
+      const setRowIds: string[] = [];
       const exerciseRowIds = ['Присед', 'Жим'].map((name, position) => {
         const exerciseId = randomUUID();
         const sessionExerciseId = randomUUID();
@@ -94,23 +97,23 @@ async function loadDbApi(): Promise<DbApi> {
           })
           .run();
         for (const setPosition of [0, 1]) {
+          const sessionSetId = randomUUID();
+          setRowIds.push(sessionSetId);
           db.insert(sessionSets)
-            .values({
-              id: randomUUID(),
-              trainerId,
-              sessionExerciseId,
-              position: setPosition,
-              reps: 8,
-              weightKg: 80,
-              ...timestamps
-            })
+            .values({ id: sessionSetId, trainerId, sessionExerciseId, position: setPosition, ...timestamps })
+            .run();
+          db.insert(sessionSetValues)
+            .values([
+              { id: randomUUID(), trainerId, sessionSetId, position: 0, readyMeasure: 'weight', value: 80 },
+              { id: randomUUID(), trainerId, sessionSetId, position: 1, readyMeasure: 'reps', value: 8 }
+            ])
             .run();
         }
 
         return sessionExerciseId;
       });
 
-      return { clientId, sessionId, exerciseRowIds };
+      return { clientId, sessionId, exerciseRowIds, setRowIds };
     },
     countRows(session) {
       const db = getDb();
@@ -126,14 +129,19 @@ async function loadDbApi(): Promise<DbApi> {
           .select()
           .from(sessionSets)
           .where(inArray(sessionSets.sessionExerciseId, [...session.exerciseRowIds]))
+          .all().length,
+        values: db
+          .select()
+          .from(sessionSetValues)
+          .where(inArray(sessionSetValues.sessionSetId, [...session.setRowIds]))
           .all().length
       };
     }
   };
 }
 
-const ALL_ROWS: StoredRows = { sessions: 1, exercises: 2, sets: 4 };
-const NO_ROWS: StoredRows = { sessions: 0, exercises: 0, sets: 0 };
+const ALL_ROWS: StoredRows = { sessions: 1, exercises: 2, sets: 4, values: 8 };
+const NO_ROWS: StoredRows = { sessions: 0, exercises: 0, sets: 0, values: 0 };
 
 describe('cancelWorkoutSession', () => {
   let api: DbApi;
@@ -152,7 +160,7 @@ describe('cancelWorkoutSession', () => {
     rmSync(dbDir, { recursive: true, force: true });
   });
 
-  it('удаляет тренировку в процессе вместе с упражнениями и подходами, не трогая другую', async () => {
+  it('удаляет тренировку в процессе вместе с упражнениями, подходами и их значениями, не трогая другую', async () => {
     const cancelled = api.insertSession(auth, 'in_progress');
     const other = api.insertSession(auth, 'in_progress');
     expect(api.countRows(cancelled)).toEqual(ALL_ROWS);

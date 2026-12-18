@@ -1,4 +1,6 @@
 import type { PlannedWorkout } from '../plans/plans.models.ts';
+import type { SetValue, SetValueInput } from '../setValues/setValues.models.ts';
+import { areSetsEqual, toWeightRepsSets } from '../setValues/setValues.utils.ts';
 import { formatSetsText } from '../util/format.utils.ts';
 import type {
   WorkoutComparison,
@@ -8,19 +10,19 @@ import type {
 } from './workoutComparison.models.ts';
 import type { WorkoutSession, WorkoutSessionExercise } from './workoutSessions.models.ts';
 
-type ComparableSet = {
-  readonly reps: number;
-  readonly weightKg: number;
+type SetWithValues = {
+  readonly values: readonly (SetValue | SetValueInput)[];
 };
 
-type ComparableExercise = {
-  readonly sets: readonly ComparableSet[];
+type ExerciseWithSets = {
+  readonly sets: readonly SetWithValues[];
 };
 
 const EMPTY_VALUE = '—';
 
-export function calculateVolumeKg(sets: readonly ComparableSet[]): number {
-  return sets.reduce((total, set) => total + set.reps * set.weightKg, 0);
+/** Объём подходов: у подхода без повторов или веса он нулевой. */
+export function calculateVolumeKg(sets: readonly SetWithValues[]): number {
+  return toWeightRepsSets(sets).reduce((total, set) => total + set.reps * set.weightKg, 0);
 }
 
 /**
@@ -40,18 +42,7 @@ export function restoreRemovedExercises(exercises: readonly WorkoutSessionExerci
   });
 }
 
-function areSetsEqual(planSets: readonly ComparableSet[], factSets: readonly ComparableSet[]): boolean {
-  if (planSets.length !== factSets.length) {
-    return false;
-  }
-
-  return planSets.every((planSet, index) => {
-    const factSet = factSets[index];
-    return factSet !== undefined && factSet.reps === planSet.reps && factSet.weightKg === planSet.weightKg;
-  });
-}
-
-function calculateTotals(exercises: readonly ComparableExercise[]): WorkoutComparisonTotals {
+function calculateTotals(exercises: readonly ExerciseWithSets[]): WorkoutComparisonTotals {
   return {
     exerciseCount: exercises.length,
     setCount: exercises.reduce((total, exercise) => total + exercise.sets.length, 0),
@@ -111,7 +102,7 @@ function buildPlanRow(
     return {
       exerciseId: planExercise.exerciseId,
       exerciseName: planExercise.exerciseName,
-      planText: formatSetsText(planExercise.sets),
+      planText: formatSetsText(toWeightRepsSets(planExercise.sets)),
       factText: EMPTY_VALUE,
       status: 'not_done',
       planVolumeKg,
@@ -122,8 +113,8 @@ function buildPlanRow(
   return {
     exerciseId: planExercise.exerciseId,
     exerciseName: factExercise.exerciseName,
-    planText: formatSetsText(planExercise.sets),
-    factText: formatSetsText(factExercise.sets),
+    planText: formatSetsText(toWeightRepsSets(planExercise.sets)),
+    factText: formatSetsText(toWeightRepsSets(factExercise.sets)),
     status: areSetsEqual(planExercise.sets, factExercise.sets) ? 'matched' : 'deviated',
     planVolumeKg,
     factVolumeKg: calculateVolumeKg(factExercise.sets)
@@ -135,7 +126,7 @@ function buildExtraRow(factExercise: WorkoutSessionExercise): WorkoutComparisonR
     exerciseId: factExercise.exerciseId,
     exerciseName: factExercise.exerciseName,
     planText: EMPTY_VALUE,
-    factText: formatSetsText(factExercise.sets),
+    factText: formatSetsText(toWeightRepsSets(factExercise.sets)),
     status: 'extra',
     planVolumeKg: 0,
     factVolumeKg: calculateVolumeKg(factExercise.sets)

@@ -5,7 +5,12 @@
     grid-column: 2;
   }
 
-  &_field_weightKg {
+  &_field_weight {
     grid-column: 3;
+  }
+
+  // Единственное поле занимает обе колонки значений.
+  &_wide {
+    grid-column: 2 / 4;
   }
 }

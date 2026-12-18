@@ -10,6 +10,7 @@ import {
 } from '../commands/exercises/deleteExercise';
 import { listExercisesAsAdmin } from '../commands/exercises/listExercises';
 import { parsePlanText } from '../utils/planText';
+import { formatSet } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
 
 const MISSING_EXERCISE_ID = '00000000-0000-0000-0000-000000000000';
@@ -130,7 +131,15 @@ Then('список упражнений с архивными через API н�
 
 Then('упражнения созданного плана через API — {string}', function (this: ApiWorld, planText: string) {
   expect(this.lastError).toBeUndefined();
-  expect(this.plan?.exercises.map(({ exerciseName, sets }) => ({ name: exerciseName, sets }))).toEqual(
-    parsePlanText(planText)
+  expect(
+    this.plan?.exercises.map(({ exerciseName, sets }) => ({
+      name: exerciseName,
+      sets: sets.map(set => formatSet(set))
+    }))
+  ).toEqual(
+    parsePlanText(planText).map(({ name, sets }) => ({
+      name,
+      sets: sets.map(({ reps, weightKg }) => `${String(reps)}×${String(weightKg)}`)
+    }))
   );
 });

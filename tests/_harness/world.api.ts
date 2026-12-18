@@ -16,6 +16,7 @@ import type {
 } from '../../src/services/workoutSessions/workoutSessions.models';
 import type { LegacySetsDatabase, LegacySetsResponses } from './commands/productionServer/legacySetsDatabase';
 import type { AddressProbe, ProductionServer } from './commands/productionServer/productionServer';
+import type { SetColumnsDatabase } from './commands/productionServer/setColumnsDatabase';
 
 export class ApiWorld extends World {
   adminTrainer?: AdminTrainer;
@@ -36,6 +37,8 @@ export class ApiWorld extends World {
   legacySetsDatabase?: LegacySetsDatabase;
   /** Ответы прод-сервера на чтение тренировок такой базы. */
   legacySetsResponses?: LegacySetsResponses;
+  /** База прод-сервера со схемой до значений по мерам: повторы и вес — колонки подхода. */
+  setColumnsDatabase?: SetColumnsDatabase;
   /** Прод-точка входа сценария; `After` завершает процесс и удаляет каталог. */
   productionServer?: ProductionServer;
   /** `Set-Cookie` cookie сессии из последнего входа сырым запросом — для выхода. */

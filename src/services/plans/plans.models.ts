@@ -1,11 +1,16 @@
+import type { Measure } from '../exercises/exerciseMeasures.models.ts';
+import type { SetValue, SetValueInput } from '../setValues/setValues.models.ts';
+
 export type PlannedSet = {
-  readonly reps: number;
-  readonly weightKg: number;
+  /** По значению на каждую меру упражнения, в порядке мер. */
+  readonly values: readonly SetValue[];
 };
 
 export type PlannedExercise = {
   readonly exerciseId: string;
   readonly exerciseName: string;
+  /** Нынешние меры упражнения. */
+  readonly measures: readonly Measure[];
   readonly sets: readonly PlannedSet[];
 };
 
@@ -18,8 +23,7 @@ export type PlannedWorkout = {
 };
 
 export type PlannedSetInput = {
-  readonly reps: number;
-  readonly weightKg: number;
+  readonly values: readonly SetValueInput[];
 };
 
 export type PlannedExerciseInput = {

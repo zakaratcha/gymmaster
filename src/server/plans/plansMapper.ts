@@ -1,8 +1,15 @@
-import type { PlannedExerciseInput, PlannedSetInput, PlansListPeriod } from '../../services/plans/plans.models.ts';
+import type { PlansListPeriod } from '../../services/plans/plans.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
+import { parseSetValues, type RawSetValue } from '../setValues/setValuesMapper.ts';
 
-export type ValidatedPlannedSetInput = PlannedSetInput;
-export type ValidatedPlannedExerciseInput = PlannedExerciseInput;
+export type ValidatedPlannedSetInput = {
+  readonly values: readonly RawSetValue[];
+};
+
+export type ValidatedPlannedExerciseInput = {
+  readonly exerciseId: string;
+  readonly sets: readonly ValidatedPlannedSetInput[];
+};
 
 export type ValidatedCreatePlanInput = {
   readonly plannedDate: string;
@@ -60,17 +67,8 @@ function parseSet(value: unknown): ValidationResult<ValidatedPlannedSetInput> {
     return { ok: false, error: 'Некорректный подход' };
   }
 
-  const reps = readRecordField(value, 'reps');
-  if (typeof reps !== 'number' || !Number.isInteger(reps) || reps <= 0) {
-    return { ok: false, error: 'Поле reps должно быть положительным целым числом' };
-  }
-
-  const weightKg = readRecordField(value, 'weightKg');
-  if (typeof weightKg !== 'number' || !Number.isFinite(weightKg) || weightKg < 0) {
-    return { ok: false, error: 'Поле weightKg должно быть неотрицательным числом' };
-  }
-
-  return { ok: true, value: { reps, weightKg } };
+  const values = parseSetValues(readRecordField(value, 'values'));
+  return values.ok ? { ok: true, value: { values: values.value } } : values;
 }
 
 function parseExercise(value: unknown): ValidationResult<ValidatedPlannedExerciseInput> {
@@ -88,7 +86,7 @@ function parseExercise(value: unknown): ValidationResult<ValidatedPlannedExercis
     return { ok: false, error: 'Поле sets должно быть массивом' };
   }
 
-  const sets: PlannedSetInput[] = [];
+  const sets: ValidatedPlannedSetInput[] = [];
   for (const setValue of setsValue) {
     const set = parseSet(setValue);
     if (!set.ok) {

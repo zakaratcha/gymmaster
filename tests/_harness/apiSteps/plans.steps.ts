@@ -27,6 +27,7 @@ import {
   updatePlanWithoutAuth
 } from '../commands/plans/plans';
 import { getTodayLocalDate } from '../utils/localDate';
+import { formatSet, toSetInput } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
 
 function setApiError(this: ApiWorld, error: unknown): void {
@@ -107,7 +108,7 @@ async function createPlanOnDate(this: ApiWorld, plannedDate: string, splitTag: s
   this.plan = await createPlan(requireClient.call(this), {
     plannedDate,
     splitTag,
-    exercises: [{ exerciseId: this.exercise.id, sets: [{ reps: 8, weightKg: 80 }] }]
+    exercises: [{ exerciseId: this.exercise.id, sets: [toSetInput({ reps: 8, weightKg: 80 })] }]
   });
 }
 
@@ -133,7 +134,7 @@ When(
       this.plan = await createPlan(requireClient.call(this), {
         plannedDate,
         splitTag,
-        exercises: [{ exerciseId: this.exercise.id, sets: [{ reps: 8, weightKg: 80.5 }] }]
+        exercises: [{ exerciseId: this.exercise.id, sets: [toSetInput({ reps: 8, weightKg: 80.5 })] }]
       });
       this.lastError = undefined;
     } catch (error) {
@@ -364,7 +365,7 @@ Then(
   'созданный план через API содержит упражнение с подходом {int} и весом {float}',
   function (this: ApiWorld, reps: number, weightKg: number) {
     expect(this.lastError).toBeUndefined();
-    expect(this.plan?.exercises[0]?.sets).toEqual([{ reps, weightKg }]);
+    expect(this.plan?.exercises[0]?.sets.map(set => formatSet(set))).toEqual([`${String(reps)}×${String(weightKg)}`]);
   }
 );
 

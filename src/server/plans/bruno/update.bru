@@ -20,12 +20,12 @@ body:json {
     "exercises": [
       {
         "exerciseId": "{{exerciseId}}",
-        "sets": [{ "reps": 10, "weightKg": 82.5 }]
+        "sets": [{ "values": [{ "measureId": "weight", "value": 82.5 }, { "measureId": "reps", "value": 10 }] }]
       }
     ]
   }
 }
 
 docs {
-  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и planId из ответа create. Ожидается 200. exercises заменяет упражнения целиком; без exercises упражнения не меняются.
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте clientId и planId из ответа create. Ожидается 200. exercises заменяет упражнения целиком; без exercises упражнения не меняются. Значения подходов values, время в секундах, пустые значения и ошибки 400 — как в create; отклонённый запрос план не меняет.
 }

@@ -1,7 +1,12 @@
 import express, { type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { formatMeasureInUseError, validateCreateExerciseInput, validateUpdateExerciseInput } from './exerciseMapper.ts';
+import {
+  formatMeasureInUseError,
+  formatMeasureRecordedError,
+  validateCreateExerciseInput,
+  validateUpdateExerciseInput
+} from './exerciseMapper.ts';
 import {
   createExercise,
   deleteExercise,
@@ -59,8 +64,12 @@ exercisesRouter.delete('/custom-measures/:id', (req, res) => {
     res.status(404).json({ error: 'not_found' });
     return;
   }
+  if (deletion.result === 'recorded') {
+    res.status(409).json({ error: formatMeasureRecordedError(deletion.name, deletion.exerciseNames) });
+    return;
+  }
   if (deletion.result === 'used') {
-    res.status(409).json({ error: formatMeasureInUseError(deletion.name, deletion.exercises) });
+    res.status(409).json({ error: formatMeasureInUseError(deletion.name, deletion.exercises, deletion.recorded) });
     return;
   }
 

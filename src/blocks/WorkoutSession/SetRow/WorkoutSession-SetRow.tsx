@@ -1,6 +1,10 @@
 import { type FC } from 'react';
 import { cn } from '@bem-react/classname';
 
+import type { Measure } from '../../../services/exercises/exerciseMeasures.models';
+import { listFieldMeasures } from '../../../services/setValues/setValues.utils';
+import { hasEmptyUnsupportedMeasure } from '../../../services/workoutSessions/workoutFact.utils';
+import { describeFilledValues } from '../../../services/workoutSessions/workoutSets.utils';
 import { WorkoutSessionRemoveSet } from '../RemoveSet/WorkoutSession-RemoveSet';
 import { WorkoutSessionSetInput } from '../SetInput/WorkoutSession-SetInput';
 import { WorkoutSessionSetLabel } from '../SetLabel/WorkoutSession-SetLabel';
@@ -24,6 +28,8 @@ type WorkoutSessionSetRowProps = {
   | {
       readonly editable: true;
       readonly disabled: boolean;
+      // Меры упражнения, в том числе без поля.
+      readonly measures: readonly Measure[];
       // Поля с некорректным значением.
       readonly invalidFields: readonly SetField[] | undefined;
       onAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
@@ -35,6 +41,7 @@ type WorkoutSessionSetRowProps = {
 
 export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
   const { exercisePosition, set, setPosition } = props;
+  const fieldMeasures = props.editable === true ? listFieldMeasures(props.measures) : [];
 
   return (
     <div className={cnWorkoutSessionSetRow({ editable: props.editable === true })}>
@@ -42,32 +49,26 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
       {props.editable === true ? (
         // Порядок разметки совпадает с визуальным: так же идёт фокус с клавиатуры.
         <>
-          <WorkoutSessionSetInput
-            disabled={props.disabled}
-            exercisePosition={exercisePosition}
-            field='reps'
-            invalid={props.invalidFields?.includes('reps') === true}
-            onBlur={props.onBlur}
-            onChange={props.onChange}
-            setPosition={setPosition}
-            value={set.reps}
-          />
-          <WorkoutSessionSetInput
-            disabled={props.disabled}
-            exercisePosition={exercisePosition}
-            field='weightKg'
-            invalid={props.invalidFields?.includes('weightKg') === true}
-            onBlur={props.onBlur}
-            onChange={props.onChange}
-            setPosition={setPosition}
-            value={set.weightKg}
-          />
+          {fieldMeasures.map(measure => (
+            <WorkoutSessionSetInput
+              disabled={props.disabled}
+              exercisePosition={exercisePosition}
+              invalid={props.invalidFields?.includes(measure.id) === true}
+              key={measure.id}
+              measure={measure}
+              onBlur={props.onBlur}
+              onChange={props.onChange}
+              setPosition={setPosition}
+              value={set.values[measure.id] ?? ''}
+              wide={fieldMeasures.length === 1}
+            />
+          ))}
           {set.target !== null &&
             (set.status === 'pending' ? (
               <>
                 <WorkoutSessionSetMark
                   action='done'
-                  disabled={props.disabled}
+                  disabled={props.disabled || hasEmptyUnsupportedMeasure(props.measures, set)}
                   exercisePosition={exercisePosition}
                   setPosition={setPosition}
                   onAction={props.onAction}
@@ -103,10 +104,7 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
           )}
         </>
       ) : (
-        <>
-          <WorkoutSessionSetValue>{set.reps} повт.</WorkoutSessionSetValue>
-          <WorkoutSessionSetValue>{set.weightKg} кг</WorkoutSessionSetValue>
-        </>
+        describeFilledValues(set.values).map(text => <WorkoutSessionSetValue key={text}>{text}</WorkoutSessionSetValue>)
       )}
     </div>
   );

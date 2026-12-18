@@ -1,4 +1,6 @@
+import type { Measure } from '../exercises/exerciseMeasures.models.ts';
 import type { PlannedWorkout } from '../plans/plans.models.ts';
+import type { SetValue, SetValueInput } from '../setValues/setValues.models.ts';
 
 export type WorkoutSessionStatus = 'in_progress' | 'completed';
 
@@ -12,16 +14,15 @@ export type UnmarkedSetsChoice = 'delete' | 'keep';
 
 export const UNMARKED_SETS_CHOICES: readonly UnmarkedSetsChoice[] = ['delete', 'keep'];
 
-/** Цель плана: снимок подхода плана на момент старта тренировки. */
+/** Цель плана: снимок подхода плана на момент старта тренировки, с теми же мерами, что у подхода. */
 export type WorkoutSessionSetTarget = {
-  readonly reps: number;
-  readonly weightKg: number;
+  readonly values: readonly SetValue[];
 };
 
 export type WorkoutSessionSet = {
   readonly id: string;
-  readonly reps: number;
-  readonly weightKg: number;
+  /** В тренировке в процессе — по значению на каждую меру упражнения, завершённая хранит свои меры. */
+  readonly values: readonly SetValue[];
   readonly status: WorkoutSessionSetStatus;
   readonly target: WorkoutSessionSetTarget | null;
 };
@@ -39,14 +40,15 @@ export type WorkoutSetMarkExercise = {
 /** Подход в сохранении факта: без `id` — новый подход без цели, без `status` — выполненный. */
 export type WorkoutSessionSetInput = {
   readonly id?: string;
-  readonly reps: number;
-  readonly weightKg: number;
+  readonly values: readonly SetValueInput[];
   readonly status?: WorkoutSessionSetStatus;
 };
 
 export type WorkoutSessionExercise = {
   readonly exerciseId: string;
   readonly exerciseName: string;
+  /** Нынешние меры упражнения, в том числе у завершённой тренировки. */
+  readonly measures: readonly Measure[];
   readonly sets: readonly WorkoutSessionSet[];
   /** Сколько вхождений этого упражнения перед этим убрано при завершении; не убирали — поля нет. */
   readonly removedBefore?: number;

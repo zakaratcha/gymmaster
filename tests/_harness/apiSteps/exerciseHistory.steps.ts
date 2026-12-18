@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
 import type { ExerciseHistoryResponse } from '../../../src/services/exerciseHistory/exerciseHistory.models';
+import type { WeightRepsSet } from '../../../src/services/setValues/setValues.models';
 import { createClient } from '../commands/clients/createClient';
 import {
   getExerciseHistory,
@@ -16,14 +17,10 @@ import {
   createWorkoutSession,
   updateWorkoutSession
 } from '../commands/workoutSessions/workoutSessions';
+import { parseWeightRepsSets, toSetInput } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
 
 const MISSING_EXERCISE_ID = '00000000-0000-0000-0000-000000000000';
-
-type HistorySet = {
-  readonly reps: number;
-  readonly weightKg: number;
-};
 
 function setApiError(this: ApiWorld, error: unknown): void {
   if (error instanceof ApiError) {
@@ -51,23 +48,12 @@ function requireExercise(this: ApiWorld, name: string): { readonly id: string; r
   return exercise;
 }
 
-function parseSets(value: string): HistorySet[] {
-  return value.split(',').map(part => {
-    const match = /^(?<reps>\d+)×(?<weight>\d+(?:\.\d+)?)$/.exec(part.trim());
-    if (match?.groups?.reps === undefined || match.groups.weight === undefined) {
-      throw new Error(`Некорректный подход «${part}»`);
-    }
-
-    return { reps: Number(match.groups.reps), weightKg: Number(match.groups.weight) };
-  });
-}
-
 function rememberHistory(
   this: ApiWorld,
   sessionId: string,
-  groups: readonly { readonly exerciseName: string; readonly sets: readonly HistorySet[] }[]
+  groups: readonly { readonly exerciseName: string; readonly sets: readonly WeightRepsSet[] }[]
 ): void {
-  const byName = new Map<string, HistorySet[]>();
+  const byName = new Map<string, WeightRepsSet[]>();
   for (const group of groups) {
     const sets = byName.get(group.exerciseName) ?? [];
     sets.push(...group.sets);
@@ -87,13 +73,13 @@ async function saveSession(
   groups: readonly {
     readonly exerciseId: string;
     readonly exerciseName: string;
-    readonly sets: readonly HistorySet[];
+    readonly sets: readonly WeightRepsSet[];
   }[],
   complete: boolean
 ): Promise<void> {
   const created = await createWorkoutSession(clientId, { splitTag: 'сила' });
   await updateWorkoutSession(clientId, created.workoutSession.id, {
-    exercises: groups.map(group => ({ exerciseId: group.exerciseId, sets: group.sets }))
+    exercises: groups.map(group => ({ exerciseId: group.exerciseId, sets: group.sets.map(set => toSetInput(set)) }))
   });
 
   if (!complete) {
@@ -155,7 +141,7 @@ Given(
     await saveSession.call(
       this,
       requireClientId.call(this),
-      [{ exerciseId: exercise.id, exerciseName, sets: parseSets(setsText) }],
+      [{ exerciseId: exercise.id, exerciseName, sets: parseWeightRepsSets(setsText) }],
       true
     );
   }
@@ -181,7 +167,7 @@ Given(
     await saveSession.call(
       this,
       requireClientId.call(this),
-      [{ exerciseId: exercise.id, exerciseName, sets: parseSets(setsText) }],
+      [{ exerciseId: exercise.id, exerciseName, sets: parseWeightRepsSets(setsText) }],
       false
     );
   }
@@ -194,7 +180,7 @@ Given(
     this.secondaryClient = await createClient({ name: 'Борис' });
     const created = await createWorkoutSession(this.secondaryClient.id, { splitTag: 'чужая' });
     await updateWorkoutSession(this.secondaryClient.id, created.workoutSession.id, {
-      exercises: [{ exerciseId: exercise.id, sets: parseSets(setsText) }]
+      exercises: [{ exerciseId: exercise.id, sets: parseWeightRepsSets(setsText).map(set => toSetInput(set)) }]
     });
     await completeWorkoutSession(this.secondaryClient.id, created.workoutSession.id);
   }
@@ -208,8 +194,8 @@ Given(
       this,
       requireClientId.call(this),
       [
-        { exerciseId: exercise.id, exerciseName, sets: parseSets(firstSets) },
-        { exerciseId: exercise.id, exerciseName, sets: parseSets(secondSets) }
+        { exerciseId: exercise.id, exerciseName, sets: parseWeightRepsSets(firstSets) },
+        { exerciseId: exercise.id, exerciseName, sets: parseWeightRepsSets(secondSets) }
       ],
       true
     );
@@ -343,7 +329,7 @@ Then(
       .call(this, exerciseName)
       .entries.filter(entry => entry.sessionId === requireCurrentSessionId.call(this));
     expect(entries).toHaveLength(1);
-    expect(entries[0]?.sets).toEqual(parseSets(setsText));
+    expect(entries[0]?.sets).toEqual(parseWeightRepsSets(setsText));
   }
 );
 

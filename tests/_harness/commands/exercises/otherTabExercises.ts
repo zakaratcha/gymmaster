@@ -1,13 +1,14 @@
 import type { APIResponse, Page } from 'playwright';
 
 import type { ClientsListResponse } from '../../../../src/services/clients/clients.models';
-import type { MeasureKind } from '../../../../src/services/exercises/exerciseMeasures.models';
+import { type MeasureKind, readyMeasures } from '../../../../src/services/exercises/exerciseMeasures.models';
 import type {
   Exercise,
   ExerciseResponse,
   ExercisesListResponse
 } from '../../../../src/services/exercises/exercises.models';
 import type { PlansListResponse } from '../../../../src/services/plans/plans.models';
+import { toSetInput } from '../../utils/setValues';
 
 /**
  * Действия тренера в другой вкладке: запросы с cookie браузера, открытая страница о них не знает.
@@ -61,7 +62,7 @@ async function createPlan(page: Page, clientName: string, exerciseId: string): P
       data: {
         plannedDate: '2099-12-31',
         splitTag: 'ноги',
-        exercises: [{ exerciseId, sets: [{ reps: 8, weightKg: 80 }] }]
+        exercises: [{ exerciseId, sets: [toSetInput({ reps: 8, weightKg: 80 })] }]
       }
     })
   );
@@ -111,4 +112,19 @@ export async function createCustomMeasureInOtherTab(page: Page, name: string, ki
   );
   const { exercise } = (await response.json()) as ExerciseResponse;
   await expectOk(await page.request.delete(apiUrl(page, `/exercises/${exercise.id}`)));
+}
+
+/** Имеющиеся меры по названиям: «Вес, Повторы, Время». */
+export async function setExerciseMeasuresInOtherTab(page: Page, exerciseName: string, names: string): Promise<void> {
+  const { id, measures: current } = await findExercise(page, exerciseName);
+  const measures = names.split(',').map(part => {
+    const name = part.trim();
+    const measure = [...readyMeasures, ...current].find(item => item.name === name);
+    if (measure === undefined) {
+      throw new Error(`Нет меры «${name}»`);
+    }
+
+    return { id: measure.id };
+  });
+  await expectOk(await page.request.patch(apiUrl(page, `/exercises/${id}`), { data: { measures } }));
 }

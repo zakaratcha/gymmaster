@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, type RequestConfig } from '../services/api/api.models.ts';
+import { defaultMeasures, type Measure } from '../services/exercises/exerciseMeasures.models.ts';
+import {
+  reps,
+  time,
+  weight,
+  weightRepsDraft,
+  weightRepsInput,
+  weightRepsValues
+} from '../services/setValues/setValues.fixtures.ts';
+import type { DraftValues, SetValue, SetValueInput } from '../services/setValues/setValues.models.ts';
 import type { DraftExercise, DraftSet } from '../services/workoutSessions/workoutFact.models.ts';
 import type {
   UpdateWorkoutSessionRequest,
@@ -35,7 +45,8 @@ class MemoryStorage {
 }
 
 function serverSet(id: string, reps: number, weightKg: number): WorkoutSessionSet {
-  return { id, reps, weightKg, status: 'pending', target: { reps, weightKg } };
+  const values = weightRepsValues(reps, weightKg);
+  return { id, values, status: 'pending', target: { values } };
 }
 
 const initialSession: WorkoutSession = {
@@ -49,6 +60,7 @@ const initialSession: WorkoutSession = {
     {
       exerciseId: 'squat',
       exerciseName: 'Присед',
+      measures: defaultMeasures,
       sets: [serverSet('s1', 8, 80.5), serverSet('s2', 10, 82.5)]
     }
   ]
@@ -59,21 +71,35 @@ let calls: SaveCall[];
 let save: SaveWorkoutFact;
 let issuedIds: number;
 
+function targetOf(setId: string | undefined): WorkoutSessionSet['target'] {
+  return initialSession.exercises[0]?.sets.find(({ id }) => id === setId)?.target ?? null;
+}
+
+function toSetValues(inputs: readonly SetValueInput[], measures: readonly Measure[]): SetValue[] {
+  return measures.map(measure => ({
+    measure,
+    value: inputs.find(({ measureId }) => measureId === measure.id)?.value ?? null
+  }));
+}
+
 // Ответ сервера на тело: подходы без id получают новые id, порядок тела сохраняется.
-function responseFor(payload: UpdateWorkoutSessionRequest): WorkoutSession {
+function responseFor(
+  payload: UpdateWorkoutSessionRequest,
+  measures: readonly Measure[] = defaultMeasures
+): WorkoutSession {
   return {
     ...initialSession,
     exercises: payload.exercises.map(exercise => ({
       exerciseId: exercise.exerciseId,
       exerciseName: exercise.exerciseId,
+      measures,
       sets: exercise.sets.map(set => {
         issuedIds += 1;
         return {
           id: set.id ?? `issued-${issuedIds}`,
-          reps: set.reps,
-          weightKg: set.weightKg,
+          values: toSetValues(set.values, measures),
           status: set.status ?? 'done',
-          target: null
+          target: targetOf(set.id)
         };
       })
     }))
@@ -100,6 +126,12 @@ async function respond(call: SaveCall = lastCall()): Promise<void> {
   await settle();
 }
 
+async function respondWith(measures: readonly Measure[]): Promise<void> {
+  const call = lastCall();
+  call.resolve(responseFor(call.payload, measures));
+  await settle();
+}
+
 async function fail(error: unknown, call: SaveCall = lastCall()): Promise<void> {
   call.reject(error);
   await settle();
@@ -116,12 +148,20 @@ function createStore(drafts?: DraftExercise[], onCancelled?: () => void): Workou
   });
 }
 
-function withSetValues(store: WorkoutFactStore, setPosition: number, values: Partial<DraftSet>): DraftExercise[] {
+function withSet(store: WorkoutFactStore, setPosition: number, change: (set: DraftSet) => DraftSet): DraftExercise[] {
   return store.drafts.map((draft, index) =>
     index === 0
-      ? { ...draft, sets: draft.sets.map((set, position) => (position === setPosition ? { ...set, ...values } : set)) }
+      ? { ...draft, sets: draft.sets.map((set, position) => (position === setPosition ? change(set) : set)) }
       : draft
   );
+}
+
+function withSetValues(store: WorkoutFactStore, setPosition: number, values: DraftValues): DraftExercise[] {
+  return withSet(store, setPosition, set => ({ ...set, values: { ...set.values, ...values } }));
+}
+
+function withStatus(store: WorkoutFactStore, setPosition: number, status: DraftSet['status']): DraftExercise[] {
+  return withSet(store, setPosition, set => ({ ...set, status }));
 }
 
 function withNewSet(store: WorkoutFactStore, set: DraftSet): DraftExercise[] {
@@ -129,11 +169,15 @@ function withNewSet(store: WorkoutFactStore, set: DraftSet): DraftExercise[] {
 }
 
 function newSet(key: string, reps: string, weightKg: string): DraftSet {
-  return { key, reps, weightKg, status: 'done', target: null };
+  return { key, values: weightRepsDraft(reps, weightKg), status: 'done', target: null };
 }
 
 function sentSets(call: SaveCall = lastCall()): UpdateWorkoutSessionRequest['exercises'][number]['sets'] {
   return call.payload.exercises[0]?.sets ?? [];
+}
+
+function sentReps(): number | null | undefined {
+  return sentSets()[0]?.values.find(({ measureId }) => measureId === 'reps')?.value;
 }
 
 function backupDrafts(): unknown {
@@ -178,7 +222,7 @@ describe('WorkoutFactStore: отправка', () => {
 
     vi.advanceTimersByTime(1);
     expect(calls).toHaveLength(1);
-    expect(sentSets()[0]).toEqual({ id: 's1', reps: 12, weightKg: 80.5, status: 'pending' });
+    expect(sentSets()[0]).toEqual({ id: 's1', values: weightRepsInput(12, 80.5), status: 'pending' });
   });
 
   it('новый ввод откладывает сохранение ещё на 1 с', () => {
@@ -192,7 +236,7 @@ describe('WorkoutFactStore: отправка', () => {
 
     vi.advanceTimersByTime(200);
     expect(calls).toHaveLength(1);
-    expect(sentSets()[0]?.reps).toBe(12);
+    expect(sentReps()).toBe(12);
   });
 
   it('flush отправляет ввод сразу и снимает отложенную отправку', () => {
@@ -209,7 +253,7 @@ describe('WorkoutFactStore: отправка', () => {
   it('остальные изменения отправляются сразу', () => {
     const store = createStore();
 
-    store.setDrafts(withSetValues(store, 0, { status: 'done' }), 'immediate');
+    store.setDrafts(withStatus(store, 0, 'done'), 'immediate');
 
     expect(calls).toHaveLength(1);
     expect(sentSets()[0]?.status).toBe('done');
@@ -241,8 +285,8 @@ describe('WorkoutFactStore: отправка', () => {
     const store = createStore();
     store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
 
-    store.setDrafts(withSetValues(store, 0, { weightKg: '90' }), 'immediate');
-    store.setDrafts(withSetValues(store, 1, { status: 'skipped' }), 'immediate');
+    store.setDrafts(withSetValues(store, 0, { weight: '90' }), 'immediate');
+    store.setDrafts(withStatus(store, 1, 'skipped'), 'immediate');
     store.setDrafts(withSetValues(store, 1, { reps: '11' }), 'typing');
     vi.advanceTimersByTime(1000);
     expect(calls).toHaveLength(1);
@@ -251,8 +295,8 @@ describe('WorkoutFactStore: отправка', () => {
 
     expect(calls).toHaveLength(2);
     expect(sentSets()).toEqual([
-      { id: 's1', reps: 12, weightKg: 90, status: 'pending' },
-      { id: 's2', reps: 11, weightKg: 82.5, status: 'skipped' }
+      { id: 's1', values: weightRepsInput(12, 90), status: 'pending' },
+      { id: 's2', values: weightRepsInput(11, 82.5), status: 'skipped' }
     ]);
     await respond();
     expect(calls).toHaveLength(2);
@@ -269,7 +313,7 @@ describe('WorkoutFactStore: отправка', () => {
     expect(store.drafts[0]?.sets[2]).toEqual({ ...newSet('n1', '7', '70'), id: 'issued-3' });
     vi.advanceTimersByTime(1000);
     expect(calls).toHaveLength(2);
-    expect(sentSets()[2]).toEqual({ id: 'issued-3', reps: 7, weightKg: 70, status: 'done' });
+    expect(sentSets()[2]).toEqual({ id: 'issued-3', values: weightRepsInput(7, 70), status: 'done' });
   });
 });
 
@@ -284,7 +328,7 @@ describe('WorkoutFactStore: сбой и повторы', () => {
       text: 'Не сохранено: нет связи с сервером. Повторим автоматически',
       action: { kind: 'retry', label: 'Повторить' }
     });
-    expect(store.drafts[0]?.sets[0]?.reps).toBe('12');
+    expect(store.drafts[0]?.sets[0]?.values.reps).toBe('12');
 
     vi.advanceTimersByTime(1999);
     expect(calls).toHaveLength(1);
@@ -420,7 +464,7 @@ describe('WorkoutFactStore: остановка, завершение, удале
   it('stop ждёт идущий запрос и снимает отложенную отправку', async () => {
     const store = createStore();
     store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
-    store.setDrafts(withSetValues(store, 0, { weightKg: '90' }), 'typing');
+    store.setDrafts(withSetValues(store, 0, { weight: '90' }), 'typing');
 
     let stopped = false;
     void store.stop().then(() => {
@@ -465,7 +509,9 @@ describe('WorkoutFactStore: остановка, завершение, удале
     store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
     const stopping = store.stop();
     const body = {
-      payload: { exercises: [{ exerciseId: 'squat', sets: [{ reps: 5, weightKg: 50, status: 'done' as const }] }] },
+      payload: {
+        exercises: [{ exerciseId: 'squat', sets: [{ values: weightRepsInput(5, 50), status: 'done' as const }] }]
+      },
       newSetKeys: []
     };
 
@@ -700,7 +746,7 @@ describe('WorkoutFactStore: отклонённое тело', () => {
       store.sendOnHide();
 
       expect(calls).toHaveLength(2);
-      expect(sentSets()[0]?.reps).toBe(13);
+      expect(sentReps()).toBe(13);
     });
 
     it('изменение после отказа при скрытии уходит с keepalive', async () => {
@@ -712,7 +758,7 @@ describe('WorkoutFactStore: отклонённое тело', () => {
 
       expect(calls).toHaveLength(2);
       expect(lastCall().config).toEqual({ keepalive: true });
-      expect(sentSets()[0]?.reps).toBe(13);
+      expect(sentReps()).toBe(13);
     });
   });
 
@@ -742,7 +788,7 @@ describe('WorkoutFactStore: отклонённое тело', () => {
 
     vi.advanceTimersByTime(60_000);
     expect(calls).toHaveLength(4);
-    expect(sentSets()[0]?.reps).toBe(12);
+    expect(sentReps()).toBe(12);
   });
 
   it('сбой связи после отказа: возврат к отклонённому значению снова отправляется', async () => {
@@ -763,7 +809,7 @@ describe('WorkoutFactStore: отклонённое тело', () => {
     store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
 
     expect(calls).toHaveLength(3);
-    expect(sentSets()[0]?.reps).toBe(12);
+    expect(sentReps()).toBe(12);
   });
 
   it('saveNow отправляет отклонённое тело и возвращает отказ', async () => {
@@ -776,6 +822,197 @@ describe('WorkoutFactStore: отклонённое тело', () => {
     await fail(new ApiError(400, { error: 'Некорректный подход' }));
 
     await expect(saving).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+const NO_CATALOG: ReadonlyMap<string, readonly Measure[]> = new Map();
+
+// Свежая тренировка сервера: у «Приседа» другие меры, значения подхода 1 — переданные.
+function sessionWithMeasures(...values: readonly SetValue[]): WorkoutSession {
+  return {
+    ...initialSession,
+    exercises: initialSession.exercises.map(exercise => ({
+      ...exercise,
+      measures: values.map(({ measure }) => measure),
+      sets: exercise.sets.slice(0, 1).map(set => ({ ...set, values, target: { values } }))
+    }))
+  };
+}
+
+function createSingleSetStore(): WorkoutFactStore {
+  const session = sessionWithMeasures(...weightRepsValues(8, 80.5));
+  return new WorkoutFactStore({ clientId: 'client-1', sessionId: 'session-1', session, save });
+}
+
+describe('WorkoutFactStore: settled', () => {
+  it('true, пока всё подтверждено, и снова true после ответа', async () => {
+    const store = createStore();
+    expect(store.settled).toBe(true);
+
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    expect(store.settled).toBe(false);
+    await respond();
+
+    expect(store.settled).toBe(true);
+  });
+
+  it('false при идущем сохранении, даже если черновик вернули к подтверждённому', () => {
+    const store = createStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    store.setDrafts(withSetValues(store, 0, { reps: '8' }), 'typing');
+
+    expect(store.settled).toBe(false);
+  });
+
+  it('false при ошибке, некорректном и незаполненном новом подходе', async () => {
+    const rejected = await createRejectedStore(400, 'Некорректный подход');
+    rejected.setDrafts(withSetValues(rejected, 0, { reps: '8' }), 'typing');
+    expect(rejected.pending).toBe(false);
+    expect(rejected.settled).toBe(false);
+
+    const invalid = createStore();
+    invalid.setDrafts(withSetValues(invalid, 0, { reps: '' }), 'immediate');
+    expect(invalid.pending).toBe(false);
+    expect(invalid.settled).toBe(false);
+
+    const blank = createStore();
+    blank.setDrafts(withNewSet(blank, newSet('n1', '', '')), 'immediate');
+    expect(blank.status.text).toBe('Сохранено');
+    expect(blank.settled).toBe(false);
+  });
+});
+
+describe('WorkoutFactStore: смена мер', () => {
+  it('несохранённое в оставшейся мере остаётся и уходит, убранная мера пропадает', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12', weight: '90' }), 'immediate');
+    await fail(new TypeError('Failed to fetch'));
+
+    store.alignMeasures(sessionWithMeasures({ measure: reps, value: 8 }, { measure: time, value: null }), NO_CATALOG);
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ reps: '12', time: '' });
+    store.flush();
+
+    expect(calls).toHaveLength(2);
+    expect(sentSets()[0]?.values).toEqual([
+      { measureId: 'reps', value: 12 },
+      { measureId: 'time', value: null }
+    ]);
+    await respondWith([reps, time]);
+    expect(store.status.text).toBe('Сохранено');
+  });
+
+  it('свежая тренировка, прочитанная до ответа на сохранение, не возвращает старые значения', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    await respond();
+
+    store.alignMeasures(sessionWithMeasures({ measure: reps, value: 8 }), NO_CATALOG);
+    store.flush();
+
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ reps: '12' });
+    expect(store.status.text).toBe('Сохранено');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('отказ после правки убранной меры снимается без запроса, копия удаляется', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { weight: '90' }), 'immediate');
+    await fail(new ApiError(400, { error: 'У упражнения «Присед» нет меры «Вес»' }));
+    expect(storage.items.has(BACKUP_KEY)).toBe(true);
+
+    store.alignMeasures(sessionWithMeasures({ measure: reps, value: 8 }), NO_CATALOG);
+    store.flush();
+
+    expect(calls).toHaveLength(1);
+    expect(store.status.text).toBe('Сохранено');
+    expect(store.settled).toBe(true);
+    expect(storage.items.has(BACKUP_KEY)).toBe(false);
+  });
+
+  it('отказ после правки убранной и оставшейся мер: приведённый факт уходит', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12', weight: '90' }), 'immediate');
+    await fail(new ApiError(400, { error: 'У упражнения «Присед» нет меры «Вес»' }));
+
+    store.alignMeasures(sessionWithMeasures({ measure: reps, value: 8 }), NO_CATALOG);
+    store.flush();
+
+    expect(calls).toHaveLength(2);
+    expect(sentSets()[0]?.values).toEqual([{ measureId: 'reps', value: 12 }]);
+  });
+
+  it('меры не менялись — отказ остаётся, то же тело не уходит', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    await fail(new ApiError(400, { error: 'Некорректный подход' }));
+    const rejected = store.status;
+
+    store.alignMeasures(sessionWithMeasures(...weightRepsValues(8, 80.5)), NO_CATALOG);
+    store.flush();
+
+    expect(calls).toHaveLength(1);
+    expect(store.status).toEqual(rejected);
+  });
+
+  it.each([
+    [401, 'Не сохранено: нужно войти снова'],
+    [409, 'Не сохранено: тренировка уже завершена'],
+    [422, 'Не сохранено: Не удалось сохранить факт тренировки']
+  ])('приведение не снимает ошибку %i', async (status, text) => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { weight: '90' }), 'immediate');
+    await fail(new ApiError(status, undefined));
+
+    store.alignMeasures(sessionWithMeasures({ measure: reps, value: 8 }), NO_CATALOG);
+
+    expect(store.status.text).toBe(text);
+  });
+
+  it('упражнение, которого нет на сервере, получает меры справочника', () => {
+    const store = createSingleSetStore();
+    const added = { exerciseId: 'hang', exerciseName: 'Вис', measures: defaultMeasures, sets: [newSet('n1', '6', '')] };
+    store.setDrafts([...store.drafts, added], 'typing');
+
+    store.alignMeasures(sessionWithMeasures(...weightRepsValues(8, 80.5)), new Map([['hang', [reps]]]));
+
+    expect(store.drafts[1]).toMatchObject({ measures: [reps], sets: [{ values: { reps: '6' } }] });
+  });
+
+  it('ответ с добавленной мерой: «Сохранено», у подхода новое пустое поле, введённое за время запроса остаётся', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    store.setDrafts(withSetValues(store, 0, { reps: '13' }), 'typing');
+
+    await respondWith([weight, reps, time]);
+    expect(store.drafts[0]?.measures).toEqual([weight, reps, time]);
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ weight: '80.5', reps: '13', time: '' });
+
+    vi.advanceTimersByTime(1000);
+    await respondWith([weight, reps, time]);
+    expect(calls).toHaveLength(2);
+    expect(store.status.text).toBe('Сохранено');
+  });
+
+  it('ответ без убранной меры: поля нет, «Сохранено», копия удалена', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withStatus(store, 0, 'skipped'), 'immediate');
+    expect(storage.items.has(BACKUP_KEY)).toBe(true);
+
+    await respondWith([reps]);
+
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ reps: '8' });
+    expect(store.status.text).toBe('Сохранено');
+    expect(storage.items.has(BACKUP_KEY)).toBe(false);
+  });
+
+  it('ответ с переставленными мерами: «Сохранено» без второго запроса', async () => {
+    const store = createSingleSetStore();
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+
+    await respondWith([reps, weight]);
+
+    expect(store.status.text).toBe('Сохранено');
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -812,7 +1049,8 @@ describe('WorkoutFactStore: копия в sessionStorage', () => {
       {
         exerciseId: 'squat',
         exerciseName: 'Присед',
-        sets: [{ key: 's1', id: 's1', reps: '12', weightKg: '80.5', status: 'pending', target: null }]
+        measures: defaultMeasures,
+        sets: [{ key: 's1', id: 's1', values: weightRepsDraft('12', '80.5'), status: 'pending', target: null }]
       }
     ];
     const store = createStore(drafts);
@@ -821,7 +1059,7 @@ describe('WorkoutFactStore: копия в sessionStorage', () => {
 
     expect(store.drafts).toBe(drafts);
     expect(calls).toHaveLength(1);
-    expect(sentSets()).toEqual([{ id: 's1', reps: 12, weightKg: 80.5, status: 'pending' }]);
+    expect(sentSets()).toEqual([{ id: 's1', values: weightRepsInput(12, 80.5), status: 'pending' }]);
     expect(backupDrafts()).toEqual(drafts);
   });
 
@@ -833,5 +1071,121 @@ describe('WorkoutFactStore: копия в sessionStorage', () => {
     await respond();
 
     expect(store.status.text).toBe('Сохранено');
+  });
+});
+
+function storeBackup(values: DraftValues): void {
+  const sets = [{ key: 's1', id: 's1', values, status: 'pending', target: null }];
+  const draft = { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets };
+  storage.setItem(BACKUP_KEY, JSON.stringify({ drafts: [draft] }));
+}
+
+describe('WorkoutFactStores: open', () => {
+  const squatReps: SetValue = { measure: reps, value: 8 };
+  const loaded = sessionWithMeasures(...weightRepsValues(8, 80.5));
+
+  it('завершённая тренировка: стора нет, прежний и копия удалены', () => {
+    const stores = new WorkoutFactStores(save);
+    stores.create('client-1', 'session-1', loaded);
+    storeBackup(weightRepsDraft('12', '90'));
+
+    expect(stores.open({ ...loaded, status: 'completed' }, NO_CATALOG)).toBeUndefined();
+    expect(stores.get('session-1')).toBeUndefined();
+    expect(storage.items.has(BACKUP_KEY)).toBe(false);
+  });
+
+  it('первое открытие без копии — факт с сервера без запроса', () => {
+    const store = new WorkoutFactStores(save).open(loaded, NO_CATALOG);
+
+    expect(store?.drafts[0]?.sets[0]?.values).toEqual({ weight: '80.5', reps: '8' });
+    expect(store?.status.text).toBe('Сохранено');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('копия приводится к нынешним мерам и уходит', () => {
+    storeBackup(weightRepsDraft('12', '90'));
+
+    const store = new WorkoutFactStores(save).open(sessionWithMeasures(squatReps), NO_CATALOG);
+
+    expect(store?.drafts[0]).toMatchObject({ measures: [reps], sets: [{ values: { reps: '12' } }] });
+    expect(sentSets()[0]?.values).toEqual([{ measureId: 'reps', value: 12 }]);
+  });
+
+  it('копия, в которой менялась только убранная мера: отправлять нечего, копия удаляется', () => {
+    storeBackup(weightRepsDraft('8', '90'));
+
+    const store = new WorkoutFactStores(save).open(sessionWithMeasures(squatReps), NO_CATALOG);
+
+    expect(store?.status.text).toBe('Сохранено');
+    expect(calls).toHaveLength(0);
+    expect(storage.items.has(BACKUP_KEY)).toBe(false);
+  });
+
+  it('возврат, когда всё подтверждено: стор создаётся заново из ответа', () => {
+    const stores = new WorkoutFactStores(save);
+    const previous = stores.create('client-1', 'session-1', loaded);
+    const settled = stores.getSettledDrafts('session-1');
+    expect(settled).toBe(previous.drafts);
+
+    const next = stores.open(sessionWithMeasures({ measure: reps, value: 9 }), NO_CATALOG, settled);
+
+    expect(next).not.toBe(previous);
+    expect(next?.drafts[0]?.sets[0]?.values).toEqual({ reps: '9' });
+  });
+
+  it('возврат с несохранённым: тот же стор, ввод в оставшейся мере уходит', async () => {
+    const stores = new WorkoutFactStores(save);
+    const store = stores.create('client-1', 'session-1', loaded);
+    store.setDrafts(withSetValues(store, 0, { reps: '12', weight: '90' }), 'immediate');
+    await fail(new TypeError('Failed to fetch'));
+    const settled = stores.getSettledDrafts('session-1');
+    expect(settled).toBeUndefined();
+
+    expect(stores.open(sessionWithMeasures(squatReps), NO_CATALOG, settled)).toBe(store);
+    expect(calls).toHaveLength(2);
+    expect(sentSets()[0]?.values).toEqual([{ measureId: 'reps', value: 12 }]);
+    await respondWith([reps]);
+    expect(store.status.text).toBe('Сохранено');
+  });
+
+  it('сохранение шло до запроса тренировки и закончилось до ответа: стор не пересоздаётся', async () => {
+    const stores = new WorkoutFactStores(save);
+    const store = stores.create('client-1', 'session-1', loaded);
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    const settled = stores.getSettledDrafts('session-1');
+    await respond();
+    expect(store.settled).toBe(true);
+
+    // Ответ прочитан до сохранения: в нём прежние повторы.
+    expect(stores.open(loaded, NO_CATALOG, settled)).toBe(store);
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ weight: '80.5', reps: '12' });
+    expect(store.status.text).toBe('Сохранено');
+  });
+
+  it('правка за время запроса тренировки: стор не пересоздаётся', async () => {
+    const stores = new WorkoutFactStores(save);
+    const store = stores.create('client-1', 'session-1', loaded);
+    const settled = stores.getSettledDrafts('session-1');
+    store.setDrafts(withSetValues(store, 0, { reps: '12' }), 'immediate');
+    await respond();
+
+    expect(stores.open(loaded, NO_CATALOG, settled)).toBe(store);
+    expect(store.drafts[0]?.sets[0]?.values.reps).toBe('12');
+  });
+
+  it('отказ из-за убранной меры, которую только и меняли: «Сохранено» без запроса, следующая правка уходит', async () => {
+    const stores = new WorkoutFactStores(save);
+    const store = stores.create('client-1', 'session-1', loaded);
+    store.setDrafts(withSetValues(store, 0, { weight: '90' }), 'immediate');
+    await fail(new ApiError(400, { error: 'У упражнения «Присед» нет меры «Вес»' }));
+
+    stores.open(sessionWithMeasures(squatReps), NO_CATALOG, stores.getSettledDrafts('session-1'));
+    expect(store.status.text).toBe('Сохранено');
+    expect(calls).toHaveLength(1);
+    expect(storage.items.has(BACKUP_KEY)).toBe(false);
+
+    store.setDrafts(withSetValues(store, 0, { reps: '9' }), 'immediate');
+    expect(calls).toHaveLength(2);
+    expect(sentSets()[0]?.values).toEqual([{ measureId: 'reps', value: 9 }]);
   });
 });

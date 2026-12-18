@@ -1,13 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../api/api.models.ts';
-import type { ConfirmedSet, DraftExercise, DraftSet, SaveError } from './workoutFact.models.ts';
+import { defaultMeasures, type Measure } from '../exercises/exerciseMeasures.models.ts';
 import {
+  reps,
+  time,
+  weight,
+  weightRepsDraft,
+  weightRepsInput,
+  weightRepsValues
+} from '../setValues/setValues.fixtures.ts';
+import type { DraftValues } from '../setValues/setValues.models.ts';
+import type { AutosaveBody, ConfirmedSet, DraftExercise, DraftSet, SaveError } from './workoutFact.models.ts';
+import {
+  alignConfirmedMeasures,
+  alignDraftMeasures,
   applySavedIds,
   buildAutosavePayload,
   classifySaveError,
   describeSaveStatus,
   getRejectedFactsMessage,
+  hasEmptyUnsupportedMeasure,
   isBlankNewSet,
   retryDelay,
   stripBlankNewSets,
@@ -16,20 +29,25 @@ import {
   toSessionPayload,
   validateDrafts
 } from './workoutFact.utils.ts';
-import type { WorkoutSession, WorkoutSessionSet } from './workoutSessions.models.ts';
+import type { WorkoutSession, WorkoutSessionSet, WorkoutSessionSetStatus } from './workoutSessions.models.ts';
 
-const target = { reps: 8, weightKg: 80.5 };
+const target = { values: weightRepsValues(8, 80.5) };
+const amplitude: Measure = { id: 'custom-1', name: 'Амплитуда', unit: 'см', kind: 'decimal' };
 
 function savedSet(id: string, reps: string, weightKg: string, overrides: Partial<DraftSet> = {}): DraftSet {
-  return { key: id, id, reps, weightKg, status: 'pending', target, ...overrides };
+  return { key: id, id, values: weightRepsDraft(reps, weightKg), status: 'pending', target, ...overrides };
 }
 
 function newSet(key: string, reps: string, weightKg: string): DraftSet {
-  return { key, reps, weightKg, status: 'done', target: null };
+  return { key, values: weightRepsDraft(reps, weightKg), status: 'done', target: null };
 }
 
-function exercise(exerciseName: string, sets: DraftSet[]): DraftExercise {
-  return { exerciseId: `${exerciseName}-id`, exerciseName, sets };
+function exercise(
+  exerciseName: string,
+  sets: DraftSet[],
+  measures: readonly Measure[] = defaultMeasures
+): DraftExercise {
+  return { exerciseId: `${exerciseName}-id`, exerciseName, measures, sets };
 }
 
 function confirmedOf(entries: Record<string, ConfirmedSet>): ReadonlyMap<string, ConfirmedSet> {
@@ -37,10 +55,16 @@ function confirmedOf(entries: Record<string, ConfirmedSet>): ReadonlyMap<string,
 }
 
 function sessionSet(id: string, reps: number, weightKg: number): WorkoutSessionSet {
-  return { id, reps, weightKg, status: 'done', target: null };
+  return { id, values: weightRepsValues(reps, weightKg), status: 'done', target: null };
 }
 
-function session(exercises: { readonly name: string; readonly sets: WorkoutSessionSet[] }[]): WorkoutSession {
+type SessionExercise = {
+  readonly name: string;
+  readonly sets: WorkoutSessionSet[];
+  readonly measures?: readonly Measure[];
+};
+
+function session(exercises: readonly SessionExercise[]): WorkoutSession {
   return {
     id: 'session',
     clientId: 'client',
@@ -48,7 +72,12 @@ function session(exercises: { readonly name: string; readonly sets: WorkoutSessi
     status: 'in_progress',
     startedAt: '2026-01-01T10:00:00.000Z',
     plan: null,
-    exercises: exercises.map(({ name, sets }) => ({ exerciseId: `${name}-id`, exerciseName: name, sets }))
+    exercises: exercises.map(({ name, sets, measures = defaultMeasures }) => ({
+      exerciseId: `${name}-id`,
+      exerciseName: name,
+      measures,
+      sets
+    }))
   };
 }
 
@@ -58,7 +87,8 @@ describe('toDraftExercises', () => {
       {
         exerciseId: 'Присед-id',
         exerciseName: 'Присед',
-        sets: [{ key: 's1', id: 's1', reps: '8', weightKg: '80.5', status: 'done', target: null }]
+        measures: defaultMeasures,
+        sets: [{ key: 's1', id: 's1', values: { weight: '80.5', reps: '8' }, status: 'done', target: null }]
       }
     ]);
   });
@@ -73,8 +103,8 @@ describe('toConfirmedSets и toSessionPayload', () => {
   it('подтверждённые значения по id подхода', () => {
     expect(toConfirmedSets(loaded)).toEqual(
       confirmedOf({
-        s1: { reps: 8, weightKg: 80.5, status: 'done' },
-        s2: { reps: 10, weightKg: 82.5, status: 'done' }
+        s1: { values: weightRepsValues(8, 80.5), status: 'done' },
+        s2: { values: weightRepsValues(10, 82.5), status: 'done' }
       })
     );
   });
@@ -85,8 +115,8 @@ describe('toConfirmedSets и toSessionPayload', () => {
         {
           exerciseId: 'Присед-id',
           sets: [
-            { id: 's1', reps: 8, weightKg: 80.5, status: 'done' },
-            { id: 's2', reps: 10, weightKg: 82.5, status: 'done' }
+            { id: 's1', values: weightRepsInput(8, 80.5), status: 'done' },
+            { id: 's2', values: weightRepsInput(10, 82.5), status: 'done' }
           ]
         },
         { exerciseId: 'Жим-id', sets: [] }
@@ -117,8 +147,8 @@ describe('isBlankNewSet и stripBlankNewSets', () => {
 
 describe('buildAutosavePayload', () => {
   const confirmed = confirmedOf({
-    s1: { reps: 8, weightKg: 80.5, status: 'pending' },
-    s2: { reps: 10, weightKg: 82.5, status: 'pending' }
+    s1: { values: weightRepsValues(8, 80.5), status: 'pending' },
+    s2: { values: weightRepsValues(10, 82.5), status: 'pending' }
   });
 
   it('корректный подход уходит с текущими значениями и состоянием', () => {
@@ -129,7 +159,7 @@ describe('buildAutosavePayload', () => {
 
     expect(result).toEqual({
       payload: {
-        exercises: [{ exerciseId: 'Присед-id', sets: [{ id: 's1', reps: 12, weightKg: 85, status: 'done' }] }]
+        exercises: [{ exerciseId: 'Присед-id', sets: [{ id: 's1', values: weightRepsInput(12, 85), status: 'done' }] }]
       },
       newSetKeys: [],
       invalidKeys: {}
@@ -143,15 +173,15 @@ describe('buildAutosavePayload', () => {
     );
 
     expect(result.payload.exercises[0]?.sets).toEqual([
-      { id: 's1', reps: 8, weightKg: 80.5, status: 'pending' },
-      { id: 's2', reps: 10, weightKg: 90, status: 'pending' }
+      { id: 's1', values: weightRepsInput(8, 80.5), status: 'pending' },
+      { id: 's2', values: weightRepsInput(10, 90), status: 'pending' }
     ]);
     expect(result.invalidKeys).toEqual({ s1: ['reps'] });
     expect(result.firstInvalid).toEqual({
       exercisePosition: 0,
       setPosition: 0,
       exerciseName: 'Присед',
-      reason: 'reps'
+      measure: reps
     });
   });
 
@@ -168,14 +198,16 @@ describe('buildAutosavePayload', () => {
       confirmed
     );
 
-    expect(result.payload.exercises[0]?.sets).toEqual([{ id: 's1', reps: 8, weightKg: 80.5, status: 'pending' }]);
+    expect(result.payload.exercises[0]?.sets).toEqual([
+      { id: 's1', values: weightRepsInput(8, 80.5), status: 'pending' }
+    ]);
     expect(result.newSetKeys).toEqual([]);
-    expect(result.invalidKeys).toEqual({ n1: ['weightKg'] });
+    expect(result.invalidKeys).toEqual({ n1: ['weight'] });
     expect(result.firstInvalid).toEqual({
       exercisePosition: 0,
       setPosition: 1,
       exerciseName: 'Присед',
-      reason: 'weightKg'
+      measure: weight
     });
   });
 
@@ -186,7 +218,7 @@ describe('buildAutosavePayload', () => {
     );
 
     expect(result.payload.exercises).toEqual([
-      { exerciseId: 'Присед-id', sets: [{ id: 's1', reps: 8, weightKg: 80.5, status: 'pending' }] },
+      { exerciseId: 'Присед-id', sets: [{ id: 's1', values: weightRepsInput(8, 80.5), status: 'pending' }] },
       { exerciseId: 'Тяга-id', sets: [] }
     ]);
     expect(result.firstInvalid).toBeUndefined();
@@ -206,7 +238,7 @@ describe('buildAutosavePayload', () => {
       { exercisePosition: 0, setPosition: 1, key: 'n1' },
       { exercisePosition: 1, setPosition: 0, key: 'n2' }
     ]);
-    expect(result.payload.exercises[1]?.sets).toEqual([{ reps: 5, weightKg: 40, status: 'done' }]);
+    expect(result.payload.exercises[1]?.sets).toEqual([{ values: weightRepsInput(5, 40), status: 'done' }]);
   });
 
   it('причины по полям: повторы — положительное целое, вес — неотрицательное число', () => {
@@ -227,12 +259,12 @@ describe('buildAutosavePayload', () => {
     expect(result.invalidKeys).toEqual({
       zero: ['reps'],
       fraction: ['reps'],
-      negative: ['weightKg'],
-      text: ['weightKg'],
-      both: ['reps', 'weightKg']
+      negative: ['weight'],
+      text: ['weight'],
+      both: ['reps', 'weight']
     });
     expect(result.firstInvalid?.setPosition).toBe(0);
-    expect(result.payload.exercises[0]?.sets).toEqual([{ reps: 5, weightKg: 0, status: 'done' }]);
+    expect(result.payload.exercises[0]?.sets).toEqual([{ values: weightRepsInput(5, 0), status: 'done' }]);
   });
 
   it('первый некорректный — по порядку упражнений и подходов, повторы раньше веса', () => {
@@ -241,14 +273,108 @@ describe('buildAutosavePayload', () => {
       confirmed
     );
 
-    expect(result.firstInvalid).toEqual({ exercisePosition: 1, setPosition: 0, exerciseName: 'Жим', reason: 'reps' });
+    expect(result.firstInvalid).toEqual({ exercisePosition: 1, setPosition: 0, exerciseName: 'Жим', measure: reps });
+  });
+});
+
+function timedSet(values: DraftValues, overrides: Partial<DraftSet> = {}): DraftSet {
+  return { key: 's1', id: 's1', values, status: 'pending', target, ...overrides };
+}
+
+describe('buildAutosavePayload: пустые значения и меры без поля', () => {
+  const measures = [weight, reps, time];
+
+  function confirmedTimed(status: WorkoutSessionSetStatus, time60: number | null): ReadonlyMap<string, ConfirmedSet> {
+    return confirmedOf({ s1: { values: [...weightRepsValues(8, null), { measure: time, value: time60 }], status } });
+  }
+
+  function build(set: DraftSet, confirmed: ReadonlyMap<string, ConfirmedSet>): AutosaveBody {
+    return buildAutosavePayload([exercise('Присед', [set], measures)], confirmed);
+  }
+
+  it('пустое и на сервере значение неотмеченного подхода не ошибка и уходит пустым', () => {
+    const result = build(timedSet({ weight: '', reps: '10', time: '' }), confirmedTimed('pending', null));
+
+    expect(result.invalidKeys).toEqual({});
+    expect(result.payload.exercises[0]?.sets).toEqual([
+      { id: 's1', values: [...weightRepsInput(10, null), { measureId: 'time', value: null }], status: 'pending' }
+    ]);
+  });
+
+  it('пустое значение уже выполненного на сервере подхода не ошибка', () => {
+    const set = timedSet({ weight: '', reps: '10', time: '' }, { status: 'done' });
+
+    expect(build(set, confirmedTimed('done', null)).invalidKeys).toEqual({});
+  });
+
+  it('стёртое значение — ошибка', () => {
+    const result = build(timedSet({ weight: '', reps: '', time: '60' }), confirmedTimed('pending', 60));
+
+    expect(result.invalidKeys).toEqual({ s1: ['reps'] });
+  });
+
+  it('отметка выполненным с пустыми значениями — ошибка, первой называется мера с полем', () => {
+    const result = build(
+      timedSet({ weight: '', reps: '8', time: '' }, { status: 'done' }),
+      confirmedTimed('pending', null)
+    );
+
+    expect(result.invalidKeys).toEqual({ s1: ['weight', 'time'] });
+    expect(result.firstInvalid?.measure).toEqual(weight);
+    expect(result.payload.exercises[0]?.sets[0]?.status).toBe('pending');
+  });
+
+  it('значение меры без поля уходит таким, каким пришло, в порядке мер упражнения', () => {
+    const result = build(timedSet({ time: '60', reps: '10', weight: '5' }), confirmedTimed('pending', 60));
+
+    expect(result.payload.exercises[0]?.sets[0]?.values).toEqual([
+      ...weightRepsInput(10, 5),
+      { measureId: 'time', value: 60 }
+    ]);
+  });
+
+  it('новый подход с пустой мерой без поля не уходит, остальной факт уходит', () => {
+    const added: DraftSet = { key: 'n1', values: { weight: '70', reps: '6', time: '' }, status: 'done', target: null };
+    const result = buildAutosavePayload(
+      [exercise('Присед', [timedSet({ weight: '', reps: '10', time: '60' }), added], measures)],
+      confirmedTimed('pending', 60)
+    );
+
+    expect(result.payload.exercises[0]?.sets.map(({ id }) => id)).toEqual(['s1']);
+    expect(result.newSetKeys).toEqual([]);
+    expect(result.firstInvalid).toEqual({
+      exercisePosition: 0,
+      setPosition: 1,
+      exerciseName: 'Присед',
+      measure: time
+    });
+  });
+
+  it('новый подход без единого значения не заполнен при любых мерах', () => {
+    const blank: DraftSet = { key: 'n1', values: { time: '' }, status: 'done', target: null };
+
+    expect(isBlankNewSet(blank)).toBe(true);
+    expect(isBlankNewSet({ ...blank, values: { time: '', reps: '5' } })).toBe(false);
+  });
+
+  it('подход упражнения с одними повторами уходит с одним значением', () => {
+    const pushup: DraftSet = { key: 'n1', values: { reps: '15' }, status: 'done', target: null };
+
+    expect(
+      buildAutosavePayload([exercise('Отжимания', [pushup], [reps])], new Map()).payload.exercises[0]?.sets
+    ).toEqual([{ values: [{ measureId: 'reps', value: 15 }], status: 'done' }]);
   });
 });
 
 describe('validateDrafts', () => {
+  const confirmed = confirmedOf({ s1: { values: weightRepsValues(8, 80.5), status: 'pending' } });
+
   it('корректный черновик — тело и ключи новых подходов', () => {
     expect(
-      validateDrafts([exercise('Присед', [savedSet('s1', '12', '80.5', { status: 'done' }), newSet('n1', '6', '70')])])
+      validateDrafts(
+        [exercise('Присед', [savedSet('s1', '12', '80.5', { status: 'done' }), newSet('n1', '6', '70')])],
+        confirmed
+      )
     ).toEqual({
       ok: true,
       payload: {
@@ -256,8 +382,8 @@ describe('validateDrafts', () => {
           {
             exerciseId: 'Присед-id',
             sets: [
-              { id: 's1', reps: 12, weightKg: 80.5, status: 'done' },
-              { reps: 6, weightKg: 70, status: 'done' }
+              { id: 's1', values: weightRepsInput(12, 80.5), status: 'done' },
+              { values: weightRepsInput(6, 70), status: 'done' }
             ]
           }
         ]
@@ -268,12 +394,15 @@ describe('validateDrafts', () => {
 
   it('некорректные повторы — текст с упражнением и его позиция', () => {
     expect(
-      validateDrafts([exercise('Присед', [savedSet('s1', '8', '80.5')]), exercise('Жим', [savedSet('s2', '0', '40')])])
+      validateDrafts(
+        [exercise('Присед', [savedSet('s1', '8', '80.5')]), exercise('Жим', [savedSet('s2', '0', '40')])],
+        confirmed
+      )
     ).toEqual({ ok: false, error: 'Повторы для «Жим» должны быть положительным целым числом', exercisePosition: 1 });
   });
 
   it('некорректный вес — текст про вес', () => {
-    expect(validateDrafts([exercise('Присед', [savedSet('s1', '8', '-1')])])).toEqual({
+    expect(validateDrafts([exercise('Присед', [savedSet('s1', '8', '-1')])], confirmed)).toEqual({
       ok: false,
       error: 'Вес для «Присед» должен быть неотрицательным числом',
       exercisePosition: 0
@@ -281,15 +410,34 @@ describe('validateDrafts', () => {
   });
 
   it('незаполненный новый подход при завершении — ошибка', () => {
-    expect(validateDrafts([exercise('Тяга', [newSet('n1', '', '')])])).toEqual({
+    expect(validateDrafts([exercise('Тяга', [newSet('n1', '', '')])], confirmed)).toEqual({
       ok: false,
       error: 'Повторы для «Тяга» должны быть положительным целым числом',
       exercisePosition: 0
     });
   });
 
+  it('новый подход с пустой мерой без поля — текст про меру', () => {
+    const added: DraftSet = { key: 'n1', values: { reps: '6', time: '' }, status: 'done', target: null };
+
+    expect(validateDrafts([exercise('Присед', [added], [reps, time])], confirmed)).toEqual({
+      ok: false,
+      error: '«Время» для «Присед» пока не вводится',
+      exercisePosition: 0
+    });
+  });
+
+  it('значение, пустое и на сервере, завершению не мешает', () => {
+    const empty = confirmedOf({ s1: { values: weightRepsValues(15, null), status: 'done' } });
+
+    expect(
+      validateDrafts([exercise('Отжимания', [savedSet('s1', '15', '', { status: 'done' })])], empty)
+    ).toMatchObject({ ok: true });
+    expect(validateDrafts([exercise('Отжимания', [savedSet('s1', '15', '')])], confirmed)).toMatchObject({ ok: false });
+  });
+
   it('пустая тренировка корректна', () => {
-    expect(validateDrafts([])).toEqual({ ok: true, payload: { exercises: [] }, newSetKeys: [] });
+    expect(validateDrafts([], confirmed)).toEqual({ ok: true, payload: { exercises: [] }, newSetKeys: [] });
   });
 });
 
@@ -369,6 +517,166 @@ describe('applySavedIds', () => {
   });
 });
 
+describe('hasEmptyUnsupportedMeasure', () => {
+  it('true, только если пуста мера без поля', () => {
+    expect(hasEmptyUnsupportedMeasure([reps, time], { values: { reps: '', time: '60' } })).toBe(false);
+    expect(hasEmptyUnsupportedMeasure([reps, time], { values: { reps: '8', time: '' } })).toBe(true);
+    expect(hasEmptyUnsupportedMeasure([reps, time], { values: { reps: '8' } })).toBe(true);
+    expect(hasEmptyUnsupportedMeasure(defaultMeasures, { values: { reps: '', weight: '' } })).toBe(false);
+  });
+});
+
+describe('alignDraftMeasures', () => {
+  const timedServerSet: WorkoutSessionSet = {
+    id: 's1',
+    values: [
+      { measure: reps, value: 8 },
+      { measure: time, value: 60 }
+    ],
+    status: 'pending',
+    target: {
+      values: [
+        { measure: reps, value: 8 },
+        { measure: time, value: 45 }
+      ]
+    }
+  };
+  const timedSession = session([{ name: 'Присед', sets: [timedServerSet], measures: [reps, time] }]);
+
+  it('нечего менять — тот же массив', () => {
+    const loaded = session([{ name: 'Присед', sets: [sessionSet('s1', 8, 80.5)] }]);
+    const drafts = [exercise('Присед', [savedSet('s1', '12', '90', { target: null }), newSet('n1', '', '')])];
+
+    expect(alignDraftMeasures(drafts, loaded)).toBe(drafts);
+  });
+
+  it('убранная мера отброшена, добавленная — с сервера, оставшаяся — из черновика, цель — с сервера', () => {
+    const drafts = [exercise('Присед', [savedSet('s1', '12', '90', { status: 'done' })])];
+
+    expect(alignDraftMeasures(drafts, timedSession)).toEqual([
+      exercise(
+        'Присед',
+        [savedSet('s1', '', '', { values: { reps: '12', time: '60' }, status: 'done', target: timedServerSet.target })],
+        [reps, time]
+      )
+    ]);
+  });
+
+  it('новый подход получает добавленную меру пустой', () => {
+    const drafts = [exercise('Присед', [newSet('n1', '6', '70')])];
+
+    expect(alignDraftMeasures(drafts, timedSession)[0]?.sets[0]?.values).toEqual({ reps: '6', time: '' });
+  });
+
+  it('стёртое значение оставшейся меры не подменяется значением сервера', () => {
+    const drafts = [exercise('Присед', [savedSet('s1', '', '80.5')])];
+
+    expect(alignDraftMeasures(drafts, timedSession)[0]?.sets[0]?.values).toEqual({ reps: '', time: '60' });
+  });
+
+  it('переставленные меры меняют порядок в теле', () => {
+    const reordered = session([
+      { name: 'Присед', sets: [{ ...sessionSet('s1', 8, 80.5), values: [] }], measures: [reps, weight] }
+    ]);
+    const aligned = alignDraftMeasures([exercise('Присед', [savedSet('s1', '12', '90')])], reordered);
+
+    expect(aligned[0]?.measures).toEqual([reps, weight]);
+    expect(buildAutosavePayload(aligned, toConfirmedSets(reordered)).payload.exercises[0]?.sets[0]?.values).toEqual([
+      { measureId: 'reps', value: 12 },
+      { measureId: 'weight', value: 90 }
+    ]);
+  });
+
+  it('своя мера без поля приходит со значением сервера', () => {
+    const custom = session([
+      {
+        name: 'Махи',
+        sets: [{ ...sessionSet('s1', 8, 10), values: [{ measure: amplitude, value: 40.5 }] }],
+        measures: [amplitude]
+      }
+    ]);
+
+    expect(alignDraftMeasures([exercise('Махи', [savedSet('s1', '8', '10')])], custom)[0]?.sets[0]?.values).toEqual({
+      'custom-1': '40.5'
+    });
+  });
+
+  it('упражнение вне тренировки сервера берёт меры справочника, без справочника — свои', () => {
+    const drafts = [exercise('Вис', [newSet('n1', '6', '70')])];
+
+    const aligned = alignDraftMeasures(drafts, timedSession, new Map([['Вис-id', [reps, time]]]));
+    expect(aligned[0]?.measures).toEqual([reps, time]);
+    expect(aligned[0]?.sets[0]?.values).toEqual({ reps: '6', time: '' });
+    expect(alignDraftMeasures(drafts, timedSession)).toBe(drafts);
+  });
+
+  it('меры тренировки сервера важнее справочника', () => {
+    const drafts = [exercise('Присед', [savedSet('s1', '12', '90')])];
+
+    expect(alignDraftMeasures(drafts, timedSession, new Map([['Присед-id', defaultMeasures]]))[0]?.measures).toEqual([
+      reps,
+      time
+    ]);
+  });
+
+  it('повтор упражнения: каждый подход берёт значение своего id', () => {
+    const repeated = session([
+      { name: 'Присед', sets: [timedServerSet], measures: [reps, time] },
+      {
+        name: 'Присед',
+        sets: [{ ...timedServerSet, id: 's2', values: [{ measure: time, value: 90 }] }],
+        measures: [reps, time]
+      }
+    ]);
+    const drafts = [exercise('Присед', [savedSet('s2', '5', '50')]), exercise('Присед', [savedSet('s1', '12', '90')])];
+
+    expect(alignDraftMeasures(drafts, repeated).map(draft => draft.sets[0]?.values)).toEqual([
+      { reps: '5', time: '90' },
+      { reps: '12', time: '60' }
+    ]);
+  });
+});
+
+describe('alignConfirmedMeasures', () => {
+  it('оставшиеся меры сохраняют подтверждённое значение, добавленные приходят с сервера', () => {
+    const confirmed = session([
+      { name: 'Присед', sets: [sessionSet('s1', 12, 90)] },
+      { name: 'Жим', sets: [sessionSet('s2', 5, 40)] }
+    ]);
+    const fresh = session([
+      {
+        name: 'Присед',
+        sets: [
+          {
+            ...sessionSet('s1', 8, 80.5),
+            values: [
+              { measure: reps, value: 8 },
+              { measure: time, value: 60 }
+            ]
+          }
+        ],
+        measures: [reps, time]
+      }
+    ]);
+
+    const aligned = alignConfirmedMeasures(confirmed, fresh);
+
+    expect(aligned.exercises[0]).toMatchObject({
+      measures: [reps, time],
+      sets: [
+        {
+          id: 's1',
+          values: [
+            { measure: reps, value: 12 },
+            { measure: time, value: 60 }
+          ]
+        }
+      ]
+    });
+    expect(aligned.exercises[1]).toEqual(confirmed.exercises[1]);
+  });
+});
+
 describe('classifySaveError', () => {
   it.each([408, 429, 500, 502, 503])('%i — сбой связи', status => {
     expect(classifySaveError(new ApiError(status, undefined))).toEqual({ reason: 'network' });
@@ -426,7 +734,7 @@ describe('retryDelay', () => {
 });
 
 describe('describeSaveStatus', () => {
-  const firstInvalid = { exercisePosition: 0, setPosition: 0, exerciseName: 'Присед', reason: 'reps' } as const;
+  const firstInvalid = { exercisePosition: 0, setPosition: 0, exerciseName: 'Присед', measure: reps };
   const rejected: SaveError = { reason: 'rejected', message: 'Некорректный подход. Перезагрузите', reloadable: true };
 
   it('без изменений — «Сохранено»', () => {
@@ -443,8 +751,14 @@ describe('describeSaveStatus', () => {
       text: 'Не сохранено: «Присед», подход 1 — повторы должны быть положительным целым числом'
     });
     expect(
-      describeSaveStatus({ pending: false, firstInvalid: { ...firstInvalid, setPosition: 2, reason: 'weightKg' } })
+      describeSaveStatus({ pending: false, firstInvalid: { ...firstInvalid, setPosition: 2, measure: weight } })
     ).toEqual({ kind: 'unsaved', text: 'Не сохранено: «Присед», подход 3 — вес должен быть неотрицательным числом' });
+  });
+
+  it('мера без поля — «пока не вводится»', () => {
+    expect(describeSaveStatus({ pending: false, firstInvalid: { ...firstInvalid, measure: time } }).text).toBe(
+      'Не сохранено: «Присед», подход 1 — «Время» пока не вводится'
+    );
   });
 
   it('сбой связи важнее некорректного подхода, действие «Повторить»', () => {

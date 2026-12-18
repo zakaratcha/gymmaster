@@ -225,9 +225,26 @@
 
   &-SetInput {
     min-width: 0;
+
+    // Единственное поле занимает место обоих, единица остаётся у «×».
+    &_wide {
+      grid-column: 2 / 5;
+    }
+  }
+
+  &-UnsupportedMeasures {
+    margin: 0;
+
+    color: var(--color-text-muted);
+
+    font-size: var(--font-size-sm);
+
+    overflow-wrap: anywhere;
   }
 
   &-RemoveSet {
+    grid-column: 6;
+
     width: 32px;
     min-width: auto;
     padding: 0;

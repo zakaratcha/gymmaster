@@ -13,6 +13,7 @@ import {
 } from '../commands/admin/trainers';
 import { deleteScenarioTrainerExercises } from '../commands/exercises/deleteScenarioTrainerExercises';
 import { parsePlanText } from '../utils/planText';
+import { toSetInput } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
 
 async function updateScenarioExerciseByName(
@@ -85,7 +86,7 @@ Given(
         throw new Error(`Нет рабочего упражнения «${name}» у учётки сценария`);
       }
 
-      return { exerciseId: exercise.id, sets };
+      return { exerciseId: exercise.id, sets: sets.map(set => toSetInput(set)) };
     });
     await createScenarioTrainerPlan(client.id, { plannedDate: '2099-12-31', splitTag, exercises });
   }

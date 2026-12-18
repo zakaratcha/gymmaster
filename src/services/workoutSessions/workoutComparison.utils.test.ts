@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { defaultMeasures } from '../exercises/exerciseMeasures.models.ts';
 import type { PlannedWorkout } from '../plans/plans.models.ts';
+import { reps, time, weight, weightRepsValues } from '../setValues/setValues.fixtures.ts';
 import { buildWorkoutComparison, calculateVolumeKg, restoreRemovedExercises } from './workoutComparison.utils.ts';
 import type { WorkoutSession, WorkoutSessionExercise, WorkoutSessionSet } from './workoutSessions.models.ts';
 
 function factSet(reps: number, weightKg: number): WorkoutSessionSet {
-  return { id: `set-${reps}-${weightKg}`, reps, weightKg, status: 'done', target: null };
+  return { id: `set-${reps}-${weightKg}`, values: weightRepsValues(reps, weightKg), status: 'done', target: null };
 }
 
 const plan: PlannedWorkout = {
@@ -14,8 +16,18 @@ const plan: PlannedWorkout = {
   plannedDate: '2099-12-31',
   splitTag: 'ноги',
   exercises: [
-    { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }] },
-    { exerciseId: 'bench', exerciseName: 'Жим', sets: [{ reps: 10, weightKg: 50 }] }
+    {
+      exerciseId: 'squat',
+      exerciseName: 'Присед',
+      measures: defaultMeasures,
+      sets: [{ values: weightRepsValues(8, 80) }]
+    },
+    {
+      exerciseId: 'bench',
+      exerciseName: 'Жим',
+      measures: defaultMeasures,
+      sets: [{ values: weightRepsValues(10, 50) }]
+    }
   ]
 };
 
@@ -27,18 +39,25 @@ const session: WorkoutSession = {
   status: 'completed',
   startedAt: '2026-05-07T10:00:00.000Z',
   completedAt: '2026-05-07T11:00:00.000Z',
-  exercises: [{ exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(8, 82.5)] }],
+  exercises: [{ exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(8, 82.5)] }],
   plan
 };
 
 describe('calculateVolumeKg', () => {
   it('складывает объём подходов', () => {
+    expect(calculateVolumeKg([{ values: weightRepsValues(8, 80) }, { values: weightRepsValues(10, 50) }])).toBe(1140);
+  });
+
+  it('подход без веса или повторов не даёт объёма', () => {
     expect(
       calculateVolumeKg([
-        { reps: 8, weightKg: 80 },
-        { reps: 10, weightKg: 50 }
+        { values: [{ measure: reps, value: 15 }] },
+        { values: [{ measure: weight, value: 10 }] },
+        { values: [{ measure: time, value: 60 }] },
+        { values: weightRepsValues(8, null) },
+        { values: weightRepsValues(null, 80) }
       ])
-    ).toBe(1140);
+    ).toBe(0);
   });
 
   it('считает пустой набор нулём', () => {
@@ -71,8 +90,8 @@ describe('buildWorkoutComparison', () => {
     const comparison = buildWorkoutComparison(plan, {
       ...session,
       exercises: [
-        { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(8, 80)] },
-        { exerciseId: 'bench', exerciseName: 'Жим', sets: [factSet(10, 50)] }
+        { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(8, 80)] },
+        { exerciseId: 'bench', exerciseName: 'Жим', measures: defaultMeasures, sets: [factSet(10, 50)] }
       ]
     });
 
@@ -83,8 +102,8 @@ describe('buildWorkoutComparison', () => {
     const comparison = buildWorkoutComparison(plan, {
       ...session,
       exercises: [
-        { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(8, 82.5)] },
-        { exerciseId: 'row', exerciseName: 'Тяга', sets: [factSet(5, 100)] }
+        { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(8, 82.5)] },
+        { exerciseId: 'row', exerciseName: 'Тяга', measures: defaultMeasures, sets: [factSet(5, 100)] }
       ]
     });
 
@@ -112,13 +131,20 @@ describe('buildWorkoutComparison', () => {
     const comparison = buildWorkoutComparison(
       {
         ...plan,
-        exercises: [{ exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }] }]
+        exercises: [
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(8, 80) }]
+          }
+        ]
       },
       {
         ...session,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(10, 20)] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(8, 80)] }
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(10, 20)] },
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(8, 80)] }
         ]
       }
     );
@@ -132,15 +158,25 @@ describe('buildWorkoutComparison', () => {
       {
         ...plan,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 60 }] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }] }
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(8, 60) }]
+          },
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(5, 100) }]
+          }
         ]
       },
       {
         ...session,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(5, 100)] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(8, 60)] }
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(5, 100)] },
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(8, 60)] }
         ]
       }
     );
@@ -154,15 +190,25 @@ describe('buildWorkoutComparison', () => {
       {
         ...plan,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 60 }] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }] }
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(8, 60) }]
+          },
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(5, 100) }]
+          }
         ]
       },
       {
         ...session,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(5, 100)] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(10, 20)] }
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(5, 100)] },
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(10, 20)] }
         ]
       }
     );
@@ -176,15 +222,25 @@ describe('buildWorkoutComparison', () => {
       {
         ...plan,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 8, weightKg: 80 }] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [{ reps: 5, weightKg: 100 }] }
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(8, 80) }]
+          },
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(5, 100) }]
+          }
         ]
       },
       {
         ...session,
         exercises: [
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(10, 20)] },
-          { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(3, 40)] }
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(10, 20)] },
+          { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets: [factSet(3, 40)] }
         ]
       }
     );
@@ -200,13 +256,19 @@ function benchFact(sets: readonly SetValues[], removedBefore?: number): WorkoutS
   return {
     exerciseId: 'bench',
     exerciseName: 'Жим',
+    measures: defaultMeasures,
     sets: sets.map(([reps, weightKg]) => factSet(reps, weightKg)),
     ...(removedBefore === undefined ? {} : { removedBefore })
   };
 }
 
 describe('restoreRemovedExercises', () => {
-  const squat: WorkoutSessionExercise = { exerciseId: 'squat', exerciseName: 'Присед', sets: [factSet(8, 80)] };
+  const squat: WorkoutSessionExercise = {
+    exerciseId: 'squat',
+    exerciseName: 'Присед',
+    measures: defaultMeasures,
+    sets: [factSet(8, 80)]
+  };
   const benchPlace = { exerciseId: 'bench' };
   const squatPlace = { exerciseId: 'squat' };
 
@@ -268,7 +330,8 @@ describe('buildWorkoutComparison: убранные вхождения повто
         exercises: planSets.map(sets => ({
           exerciseId: 'bench',
           exerciseName: 'Жим',
-          sets: sets.map(([reps, weightKg]) => ({ reps, weightKg }))
+          measures: defaultMeasures,
+          sets: sets.map(([reps, weightKg]) => ({ values: weightRepsValues(reps, weightKg) }))
         }))
       },
       { ...session, exercises }
@@ -447,5 +510,62 @@ describe('buildWorkoutComparison: убранные вхождения повто
       setCount: 1,
       volumeKg: 432
     });
+  });
+});
+
+function buildSingle(
+  measure: typeof reps,
+  planValues: readonly (number | null)[],
+  factValues: readonly (number | null)[]
+): ReturnType<typeof buildWorkoutComparison> {
+  const exercise = { exerciseId: 'exercise', exerciseName: 'Упражнение', measures: [measure] };
+  return buildWorkoutComparison(
+    { ...plan, exercises: [{ ...exercise, sets: planValues.map(value => ({ values: [{ measure, value }] })) }] },
+    {
+      ...session,
+      exercises: [
+        {
+          ...exercise,
+          sets: factValues.map((value, index) => ({
+            id: `set-${index}`,
+            values: [{ measure, value }],
+            status: 'done',
+            target: null
+          }))
+        }
+      ]
+    }
+  );
+}
+
+describe('buildWorkoutComparison: подходы без веса или повторов', () => {
+  it('подход без веса показывается с весом 0', () => {
+    expect(buildSingle(reps, [15, 15], [15, 20]).rows).toMatchObject([
+      { planText: '15×0 · 15×0 кг', factText: '15×0 · 20×0 кг', status: 'deviated', planVolumeKg: 0, factVolumeKg: 0 }
+    ]);
+    expect(buildSingle(reps, [15], [15]).rows[0]?.status).toBe('matched');
+  });
+
+  it('вес 0 и отсутствующий вес равны', () => {
+    const pushups = { exerciseId: 'pushups', exerciseName: 'Отжимания' };
+    const comparison = buildWorkoutComparison(
+      { ...plan, exercises: [{ ...pushups, measures: [reps], sets: [{ values: [{ measure: reps, value: 15 }] }] }] },
+      { ...session, exercises: [{ ...pushups, measures: defaultMeasures, sets: [factSet(15, 0)] }] }
+    );
+
+    expect(comparison.rows[0]?.status).toBe('matched');
+  });
+
+  it('подхода без повторов нет в тексте, но он считается в числе подходов', () => {
+    const comparison = buildSingle(time, [60, 60], [60]);
+
+    expect(comparison.rows).toMatchObject([{ planText: '—', factText: '—', status: 'deviated' }]);
+    expect(comparison.planTotals).toEqual({ exerciseCount: 1, setCount: 2, volumeKg: 0 });
+    expect(comparison.factTotals).toEqual({ exerciseCount: 1, setCount: 1, volumeKg: 0 });
+  });
+
+  it('разное время — не совпадение, одинаковое — совпадение', () => {
+    expect(buildSingle(time, [60], [90]).rows[0]?.status).toBe('deviated');
+    expect(buildSingle(time, [60], [60]).rows[0]?.status).toBe('matched');
   });
 });

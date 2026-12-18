@@ -1,6 +1,8 @@
 import { type ChangeEvent, type FC, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
+import type { Measure } from '../../../services/exercises/exerciseMeasures.models';
+import { formatMeasure } from '../../../services/exercises/exerciseMeasures.utils';
 import { Input, type InputProps } from '../../Input/Input';
 import type { SetField } from '../types';
 
@@ -8,18 +10,15 @@ import './WorkoutSession-SetInput.scss';
 
 const cnWorkoutSessionSetInput = cn('WorkoutSession', 'SetInput');
 
-const FIELD_LABELS: Readonly<Record<SetField, string>> = {
-  reps: 'Повторы',
-  weightKg: 'Вес, кг'
-};
-
 type WorkoutSessionSetInputProps = {
   readonly disabled: boolean;
   readonly exercisePosition: number;
-  readonly field: SetField;
   readonly invalid: boolean;
+  readonly measure: Measure;
   readonly setPosition: number;
   readonly value: string;
+  // Других полей в строке нет.
+  readonly wide: boolean;
   onBlur(): void;
   onChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
 };
@@ -27,18 +26,19 @@ type WorkoutSessionSetInputProps = {
 export const WorkoutSessionSetInput: FC<WorkoutSessionSetInputProps> = ({
   disabled,
   exercisePosition,
-  field,
   invalid,
+  measure,
   setPosition,
   value,
+  wide,
   onBlur,
   onChange
 }) => {
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
-      onChange(exercisePosition, setPosition, field, event.target.value);
+      onChange(exercisePosition, setPosition, measure.id, event.target.value);
     },
-    [exercisePosition, field, onChange, setPosition]
+    [exercisePosition, measure.id, onChange, setPosition]
   );
 
   // Enter сохраняет введённое сразу, как уход из поля.
@@ -53,15 +53,15 @@ export const WorkoutSessionSetInput: FC<WorkoutSessionSetInputProps> = ({
 
   return (
     <Input
-      aria-label={`${FIELD_LABELS[field]}, подход ${setPosition + 1}`}
-      className={cnWorkoutSessionSetInput({ field, invalid })}
+      aria-label={`${formatMeasure(measure)}, подход ${setPosition + 1}`}
+      className={cnWorkoutSessionSetInput({ field: measure.id, invalid, wide })}
       compact
       disabled={disabled}
       invalid={invalid}
       onBlur={onBlur}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
-      step={field === 'reps' ? '1' : '0.1'}
+      step={measure.kind === 'integer' ? '1' : '0.1'}
       type='number'
       value={value}
     />

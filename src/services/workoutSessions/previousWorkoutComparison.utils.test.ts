@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { defaultMeasures, type Measure } from '../exercises/exerciseMeasures.models.ts';
+import { reps, time, weightRepsValues } from '../setValues/setValues.fixtures.ts';
 import { buildPreviousWorkoutComparison } from './previousWorkoutComparison.utils.ts';
 import type { WorkoutSession, WorkoutSessionExercise, WorkoutSessionSet } from './workoutSessions.models.ts';
 
 function factSet(reps: number, weightKg: number): WorkoutSessionSet {
-  return { id: `set-${reps}-${weightKg}`, reps, weightKg, status: 'done', target: null };
+  return { id: `set-${reps}-${weightKg}`, values: weightRepsValues(reps, weightKg), status: 'done', target: null };
 }
 
 function session(id: string, exercises: readonly WorkoutSessionExercise[]): WorkoutSession {
@@ -21,7 +23,7 @@ function session(id: string, exercises: readonly WorkoutSessionExercise[]): Work
 }
 
 function exercise(exerciseId: string, exerciseName: string, reps: number, weightKg: number): WorkoutSessionExercise {
-  return { exerciseId, exerciseName, sets: [factSet(reps, weightKg)] };
+  return { exerciseId, exerciseName, measures: defaultMeasures, sets: [factSet(reps, weightKg)] };
 }
 
 describe('buildPreviousWorkoutComparison', () => {
@@ -139,6 +141,7 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
     return {
       exerciseId: 'bench',
       exerciseName: 'Жим',
+      measures: defaultMeasures,
       sets: sets.map(([reps, weightKg]) => factSet(reps, weightKg)),
       ...(removedBefore === undefined ? {} : { removedBefore })
     };
@@ -280,5 +283,54 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
 
     expect(comparison.previousVolumeKg).toBe(440);
     expect(comparison.currentVolumeKg).toBe(420);
+  });
+});
+
+function single(measure: Measure, ...values: readonly number[]): WorkoutSessionExercise {
+  return {
+    exerciseId: 'exercise',
+    exerciseName: 'Упражнение',
+    measures: [measure],
+    sets: values.map(value => ({
+      id: `set-${value}`,
+      values: [{ measure, value }],
+      status: 'done',
+      target: null
+    }))
+  };
+}
+
+function toTexts(previous: readonly WorkoutSessionExercise[], current: readonly WorkoutSessionExercise[]): unknown {
+  return buildPreviousWorkoutComparison(session('previous', previous), session('current', current)).rows.map(row => [
+    row.previousText,
+    row.currentText,
+    row.currentVolumeKg - row.previousVolumeKg
+  ]);
+}
+
+describe('buildPreviousWorkoutComparison: подходы без веса или повторов', () => {
+  it('подход без веса показывается с весом 0', () => {
+    const previous = { ...single(reps), measures: defaultMeasures, sets: [factSet(15, 0)] };
+
+    expect(toTexts([previous], [single(reps, 20)])).toEqual([['15×0 кг', '20×0 кг', 0]]);
+  });
+
+  it('подходов без повторов в тексте нет', () => {
+    expect(toTexts([single(time, 60)], [single(time, 90)])).toEqual([['—', '—', 0]]);
+  });
+
+  it('точная пара учитывает время', () => {
+    const comparison = buildPreviousWorkoutComparison(
+      session('previous', [single(time, 60), single(time, 90, 30)]),
+      session('current', [single(time, 90, 30), single(time, 60)])
+    );
+
+    expect(comparison.rows).toHaveLength(2);
+    expect(
+      buildPreviousWorkoutComparison(
+        session('previous', [single(time, 90), { ...single(reps, 10), sets: single(time, 60).sets }]),
+        session('current', [single(time, 60)])
+      ).rows
+    ).toHaveLength(2);
   });
 });

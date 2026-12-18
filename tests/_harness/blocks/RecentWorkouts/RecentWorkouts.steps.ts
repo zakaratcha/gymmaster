@@ -15,6 +15,7 @@ import {
   updateWorkoutSession
 } from '../../commands/workoutSessions/workoutSessions';
 import { ClientsPage } from '../../pages/Clients/Clients.page';
+import { toSetInput } from '../../utils/setValues';
 import type { CustomWorld } from '../../world';
 import { ClientHubBlock } from '../ClientHub/ClientHub.block';
 import { ClientsBlock } from '../Clients/Clients.block';
@@ -79,7 +80,10 @@ async function createCompletedSession(
   if (exercises.length > 0) {
     const payload = [];
     for (const exercise of exercises) {
-      payload.push({ exerciseId: await requireExerciseId(exercise.name), sets: parseSetGroup(exercise.sets) });
+      payload.push({
+        exerciseId: await requireExerciseId(exercise.name),
+        sets: parseSetGroup(exercise.sets).map(set => toSetInput(set))
+      });
     }
 
     await updateWorkoutSession(client.id, created.workoutSession.id, { exercises: payload });

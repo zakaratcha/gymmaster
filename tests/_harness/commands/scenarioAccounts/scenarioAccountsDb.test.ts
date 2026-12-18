@@ -33,6 +33,14 @@ type DbApi = {
   module: typeof import('./scenarioAccountsDb');
 };
 
+/** Чья тренировка и что в ней записано: упражнение с весом и своей мерой. */
+type WorkoutOwner = {
+  readonly trainerId: string;
+  readonly clientId: string;
+  readonly exerciseId: string;
+  readonly customMeasureId: string;
+};
+
 async function loadDbApi(): Promise<DbApi> {
   const { asc, count, eq, getTableName } = await import('drizzle-orm');
   const { migrate } = await import('../../../../src/server/db/migrate');
@@ -49,10 +57,12 @@ async function loadDbApi(): Promise<DbApi> {
     exerciseTags,
     plannedExercises,
     plannedSets,
+    plannedSetValues,
     plannedWorkouts,
     sessionExercises,
     sessions,
     sessionSets,
+    sessionSetValues,
     trainers,
     workoutSessions
   } = schema;
@@ -65,15 +75,21 @@ async function loadDbApi(): Promise<DbApi> {
     exerciseTags,
     plannedExercises,
     plannedSets,
+    plannedSetValues,
     plannedWorkouts,
     sessionExercises,
     sessionSets,
+    sessionSetValues,
     sessions,
     workoutSessions
   ] as const;
   const allTables = [trainers, ...dataTables] as const;
 
-  function seedWorkout(trainerId: string, clientId: string, exerciseId: string, at: string, active: boolean): void {
+  function seedWorkout(
+    { trainerId, clientId, exerciseId, customMeasureId }: WorkoutOwner,
+    at: string,
+    active: boolean
+  ): void {
     const db = getDb();
     const sessionId = randomUUID();
     db.insert(workoutSessions)
@@ -101,17 +117,15 @@ async function loadDbApi(): Promise<DbApi> {
         updatedAt: at
       })
       .run();
+    const sessionSetId = randomUUID();
     db.insert(sessionSets)
-      .values({
-        id: randomUUID(),
-        trainerId,
-        sessionExerciseId,
-        position: 0,
-        reps: 10,
-        weightKg: 50,
-        createdAt: at,
-        updatedAt: at
-      })
+      .values({ id: sessionSetId, trainerId, sessionExerciseId, position: 0, createdAt: at, updatedAt: at })
+      .run();
+    db.insert(sessionSetValues)
+      .values([
+        { id: randomUUID(), trainerId, sessionSetId, position: 0, readyMeasure: 'weight', value: 50 },
+        { id: randomUUID(), trainerId, sessionSetId, position: 1, customMeasureId, value: 45.5 }
+      ])
       .run();
   }
 
@@ -193,20 +207,19 @@ async function loadDbApi(): Promise<DbApi> {
           updatedAt: at
         })
         .run();
+      const plannedSetId = randomUUID();
       db.insert(plannedSets)
-        .values({
-          id: randomUUID(),
-          trainerId,
-          plannedExerciseId,
-          position: 0,
-          reps: 10,
-          weightKg: 50,
-          createdAt: at,
-          updatedAt: at
-        })
+        .values({ id: plannedSetId, trainerId, plannedExerciseId, position: 0, createdAt: at, updatedAt: at })
         .run();
-      seedWorkout(trainerId, clientId, exerciseId, at, false);
-      seedWorkout(trainerId, clientId, exerciseId, at, true);
+      db.insert(plannedSetValues)
+        .values([
+          { id: randomUUID(), trainerId, plannedSetId, position: 0, readyMeasure: 'weight', value: 50 },
+          { id: randomUUID(), trainerId, plannedSetId, position: 1, customMeasureId, value: 45.5 }
+        ])
+        .run();
+      const owner = { trainerId, clientId, exerciseId, customMeasureId };
+      seedWorkout(owner, at, false);
+      seedWorkout(owner, at, true);
       return trainerId;
     },
     trainerIds() {
@@ -245,7 +258,7 @@ let api: DbApi;
 /** Учётки фикстуры: id по email. */
 type Accounts = Readonly<Record<string, string>>;
 
-/** Строки данных одной учётки фикстуры по таблицам: сессия, клиент, сплит-тег, упражнение с тегом и двумя мерами, одна из них своя, план, две тренировки. */
+/** Строки данных одной учётки фикстуры по таблицам: сессия, клиент, сплит-тег, упражнение с тегом и двумя мерами, одна из них своя, план и две тренировки, в каждом подходе — вес и своя мера. */
 const ROWS_PER_ACCOUNT = {
   client_split_tags: 1,
   clients: 1,
@@ -254,9 +267,11 @@ const ROWS_PER_ACCOUNT = {
   exercise_tags: 1,
   exercises: 1,
   planned_exercises: 1,
+  planned_set_values: 2,
   planned_sets: 1,
   planned_workouts: 1,
   session_exercises: 2,
+  session_set_values: 4,
   session_sets: 2,
   sessions: 1,
   workout_sessions: 2

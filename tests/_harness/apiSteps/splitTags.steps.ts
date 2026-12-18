@@ -34,6 +34,7 @@ import {
   createWorkoutSession,
   getWorkoutSession
 } from '../commands/workoutSessions/workoutSessions';
+import { toSetInput } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
 
 const MISSING_CLIENT_ID = '00000000-0000-0000-0000-000000000000';
@@ -124,7 +125,7 @@ Given(
     this.secondaryPlan = await createPlan(this.secondaryClient.id, {
       plannedDate: '2099-12-31',
       splitTag,
-      exercises: [{ exerciseId: requireExerciseId.call(this), sets: [{ reps: 8, weightKg: 80 }] }]
+      exercises: [{ exerciseId: requireExerciseId.call(this), sets: [toSetInput({ reps: 8, weightKg: 80 })] }]
     });
   }
 );

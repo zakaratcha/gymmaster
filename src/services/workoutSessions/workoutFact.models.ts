@@ -1,4 +1,7 @@
+import type { Measure } from '../exercises/exerciseMeasures.models.ts';
+import type { DraftValues } from '../setValues/setValues.models.ts';
 import type {
+  WorkoutSessionSet,
   WorkoutSessionSetInput,
   WorkoutSessionSetStatus,
   WorkoutSessionSetTarget
@@ -7,15 +10,16 @@ import type {
 /** Задержка сохранения ввода с клавиатуры, мс. */
 export const WORKOUT_FACT_TYPING_DELAY_MS = 1000;
 
-export type DraftSetField = 'reps' | 'weightKg';
+/** `id` меры, значение которой хранит поле. */
+export type DraftSetField = Measure['id'];
 
 export type DraftSet = {
   /** Клиентский ключ: у подхода с сервера — его `id`, у нового — сгенерированный. */
   readonly key: string;
   // Нет у подхода, ещё не сохранённого на сервере.
   readonly id?: string;
-  readonly reps: string;
-  readonly weightKg: string;
+  /** Значения всех мер упражнения, в том числе без поля в интерфейсе. */
+  readonly values: DraftValues;
   readonly status: WorkoutSessionSetStatus;
   readonly target: WorkoutSessionSetTarget | null;
 };
@@ -23,6 +27,8 @@ export type DraftSet = {
 export type DraftExercise = {
   readonly exerciseId: string;
   readonly exerciseName: string;
+  /** Меры упражнения, известные вкладке. */
+  readonly measures: readonly Measure[];
   readonly sets: DraftSet[];
 };
 
@@ -30,11 +36,7 @@ export type DraftExercise = {
 export type DraftsChangeMode = 'typing' | 'immediate';
 
 /** Последнее подтверждённое сервером значение подхода. */
-export type ConfirmedSet = {
-  readonly reps: number;
-  readonly weightKg: number;
-  readonly status: WorkoutSessionSetStatus;
-};
+export type ConfirmedSet = Pick<WorkoutSessionSet, 'values' | 'status'>;
 
 /** Подтверждённые подходы по `id`. */
 export type ConfirmedSets = ReadonlyMap<string, ConfirmedSet>;
@@ -46,12 +48,12 @@ export type NewSetKey = {
   readonly key: string;
 };
 
-/** Первый по порядку некорректный подход: позиции в `drafts`. */
+/** Первый по порядку некорректный подход: позиции в `drafts` и его первая некорректная мера. */
 export type InvalidSet = {
   readonly exercisePosition: number;
   readonly setPosition: number;
   readonly exerciseName: string;
-  readonly reason: DraftSetField;
+  readonly measure: Measure;
 };
 
 /** Подход в теле сохранения факта: состояние отправляется всегда. */

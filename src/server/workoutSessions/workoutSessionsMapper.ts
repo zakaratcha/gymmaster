@@ -3,15 +3,27 @@ import {
   type CreateWorkoutSessionRequest,
   UNMARKED_SETS_CHOICES,
   type UnmarkedSetsChoice,
-  type UpdateWorkoutSessionRequest,
   WORKOUT_SESSION_SET_STATUSES,
-  type WorkoutSessionExerciseInput,
-  type WorkoutSessionSetInput,
   type WorkoutSessionSetStatus
 } from '../../services/workoutSessions/workoutSessions.models.ts';
+import { parseSetValues, type RawSetValue } from '../setValues/setValuesMapper.ts';
 
 export type ValidatedCreateWorkoutSessionInput = CreateWorkoutSessionRequest;
-export type ValidatedUpdateWorkoutSessionInput = UpdateWorkoutSessionRequest;
+
+export type ValidatedWorkoutSessionSetInput = {
+  readonly id?: string;
+  readonly values: readonly RawSetValue[];
+  readonly status?: WorkoutSessionSetStatus;
+};
+
+export type ValidatedWorkoutSessionExerciseInput = {
+  readonly exerciseId: string;
+  readonly sets: readonly ValidatedWorkoutSessionSetInput[];
+};
+
+export type ValidatedUpdateWorkoutSessionInput = {
+  readonly exercises: readonly ValidatedWorkoutSessionExerciseInput[];
+};
 
 type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
 
@@ -57,7 +69,7 @@ function isUnmarkedSetsChoice(value: unknown): value is UnmarkedSetsChoice {
   return UNMARKED_SETS.has(value);
 }
 
-function parseSet(value: unknown): ValidationResult<WorkoutSessionSetInput> {
+function parseSet(value: unknown): ValidationResult<ValidatedWorkoutSessionSetInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: INVALID_SET };
   }
@@ -72,28 +84,22 @@ function parseSet(value: unknown): ValidationResult<WorkoutSessionSetInput> {
     return { ok: false, error: 'Некорректное состояние подхода' };
   }
 
-  const reps = readRecordField(value, 'reps');
-  if (typeof reps !== 'number' || !Number.isInteger(reps) || reps <= 0) {
-    return { ok: false, error: 'Поле reps должно быть положительным целым числом' };
-  }
-
-  const weightKg = readRecordField(value, 'weightKg');
-  if (typeof weightKg !== 'number' || !Number.isFinite(weightKg) || weightKg < 0) {
-    return { ok: false, error: 'Поле weightKg должно быть неотрицательным числом' };
+  const values = parseSetValues(readRecordField(value, 'values'));
+  if (!values.ok) {
+    return values;
   }
 
   return {
     ok: true,
     value: {
       ...(id.value === undefined ? {} : { id: id.value }),
-      reps,
-      weightKg,
+      values: values.value,
       ...(status === undefined ? {} : { status })
     }
   };
 }
 
-function parseExercise(value: unknown): ValidationResult<WorkoutSessionExerciseInput> {
+function parseExercise(value: unknown): ValidationResult<ValidatedWorkoutSessionExerciseInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: 'Некорректное упражнение' };
   }
@@ -108,7 +114,7 @@ function parseExercise(value: unknown): ValidationResult<WorkoutSessionExerciseI
     return { ok: false, error: 'Поле sets должно быть массивом' };
   }
 
-  const sets: WorkoutSessionSetInput[] = [];
+  const sets: ValidatedWorkoutSessionSetInput[] = [];
   for (const setValue of setsValue) {
     const set = parseSet(setValue);
     if (!set.ok) {
@@ -121,12 +127,12 @@ function parseExercise(value: unknown): ValidationResult<WorkoutSessionExerciseI
   return { ok: true, value: { exerciseId: exerciseId.value, sets } };
 }
 
-function parseExercises(value: unknown): ValidationResult<readonly WorkoutSessionExerciseInput[]> {
+function parseExercises(value: unknown): ValidationResult<readonly ValidatedWorkoutSessionExerciseInput[]> {
   if (!isArray(value)) {
     return { ok: false, error: 'Поле exercises должно быть массивом' };
   }
 
-  const exercises: WorkoutSessionExerciseInput[] = [];
+  const exercises: ValidatedWorkoutSessionExerciseInput[] = [];
   for (const exerciseValue of value) {
     const exercise = parseExercise(exerciseValue);
     if (!exercise.ok) {

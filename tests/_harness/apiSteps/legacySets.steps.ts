@@ -5,34 +5,23 @@ import type { WorkoutSession } from '../../../src/services/workoutSessions/worko
 import {
   createLegacySetsDatabase,
   insertLegacyWorkout,
-  type LegacySet,
   readLegacyActive,
   readLegacyCompleted,
   requireLegacyDatabase,
   startOnLegacyDatabase
 } from '../commands/productionServer/legacySetsDatabase';
 import { prepareProductionServer } from '../commands/productionServer/productionServer';
+import { formatSet, parseWeightRepsSets } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
-
-function parseSets(value: string): LegacySet[] {
-  return value.split(',').map(part => {
-    const match = /^(?<reps>\d+)×(?<weight>\d+(?:\.\d+)?)$/.exec(part.trim());
-    if (match?.groups?.reps === undefined || match.groups.weight === undefined) {
-      throw new Error(`Некорректный подход «${part}»`);
-    }
-
-    return { reps: Number(match.groups.reps), weightKg: Number(match.groups.weight) };
-  });
-}
 
 function expectSets(session: WorkoutSession | null | undefined, exerciseName: string, table: DataTable): void {
   const exercise = session?.exercises.find(item => item.exerciseName === exerciseName);
   expect(exercise).toBeDefined();
   expect(
     exercise?.sets.map(set => ({
-      подход: `${set.reps}×${set.weightKg}`,
+      подход: formatSet(set),
       состояние: set.status,
-      цель: set.target === null ? '—' : `${set.target.reps}×${set.target.weightKg}`
+      цель: set.target === null ? '—' : formatSet(set.target)
     }))
   ).toEqual(table.hashes());
 }
@@ -50,7 +39,7 @@ Given(
       clientName: 'Анна',
       status: 'completed',
       exerciseName,
-      sets: parseSets(setsText)
+      sets: parseWeightRepsSets(setsText)
     });
   }
 );
@@ -63,7 +52,7 @@ Given(
       clientName: 'Борис',
       status: 'in_progress',
       exerciseName,
-      sets: parseSets(setsText)
+      sets: parseWeightRepsSets(setsText)
     });
   }
 );

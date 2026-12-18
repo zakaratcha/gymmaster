@@ -14,6 +14,7 @@ import { sortByName } from '../../services/util/collation.utils.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import { type ExerciseRow, exercises } from '../db/schema.ts';
+import { alignStoredSets } from '../setValues/setValuesStore.ts';
 import {
   toPublicExercise,
   type ValidatedCreateExerciseInput,
@@ -138,9 +139,14 @@ export function getExerciseById(auth: AuthContext, id: string): ExerciseResponse
   };
 }
 
+function areMeasuresSame(first: readonly Measure[], second: readonly Measure[]): boolean {
+  return first.length === second.length && first.every(({ id }, index) => id === second[index]?.id);
+}
+
 /**
- * Упражнение, его теги и меры меняются в одной синхронной транзакции. Чужое или отсутствующее упражнение — `undefined`,
- * даже если меры неверны; отказ из-за мер происходит до первой записи.
+ * Упражнение, его теги и меры меняются в одной синхронной транзакции; новые меры сразу получают и его подходы в планах
+ * и идущих тренировках. Чужое или отсутствующее упражнение — `undefined`, даже если меры неверны; отказ из-за мер
+ * происходит до первой записи.
  */
 export function updateExercise(
   auth: AuthContext,
@@ -183,7 +189,12 @@ export function updateExercise(
       db.update(exercises).set(patch).where(ownExercise).run();
       replaceExerciseTags(auth.trainerId, id, input, now);
       if (measures !== undefined) {
+        const previousMeasures = readMeasures(auth, id);
         replaceExerciseMeasures(auth.trainerId, id, measures.value, now);
+        const nextMeasures = readMeasures(auth, id);
+        if (!areMeasuresSame(previousMeasures, nextMeasures)) {
+          alignStoredSets(auth.trainerId, id, nextMeasures);
+        }
       }
 
       const updated = getExerciseById(auth, id);

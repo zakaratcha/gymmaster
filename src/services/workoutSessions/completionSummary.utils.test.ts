@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PlannedWorkout } from '../plans/plans.models.ts';
+import { defaultMeasures } from '../exercises/exerciseMeasures.models.ts';
+import type { PlannedExercise, PlannedWorkout } from '../plans/plans.models.ts';
+import { weightRepsInput, weightRepsValues } from '../setValues/setValues.fixtures.ts';
 import {
   COMPLETION_SUMMARY_UNITS,
   type CompletionSummaryInput,
@@ -32,11 +34,20 @@ const cementBag: CompletionSummaryUnit = {
 };
 
 function sets(count: number, reps = 1, weightKg = 1, status: WorkoutSessionSetStatus = 'done'): CompletionSummarySet[] {
-  return Array.from({ length: count }, () => ({ reps, weightKg, status }));
+  return Array.from({ length: count }, () => ({ values: weightRepsInput(reps, weightKg), status }));
 }
 
 function done(reps: number, weightKg: number): CompletionSummarySet {
-  return { reps, weightKg, status: 'done' };
+  return { values: weightRepsInput(reps, weightKg), status: 'done' };
+}
+
+function plannedExercise(exerciseId: string, exerciseName: string, setCount: number): PlannedExercise {
+  return {
+    exerciseId,
+    exerciseName,
+    measures: defaultMeasures,
+    sets: Array.from({ length: setCount }, () => ({ values: weightRepsValues(1, 1) }))
+  };
 }
 
 function createPlan(exercises: PlannedWorkout['exercises']): PlannedWorkout {
@@ -65,7 +76,7 @@ function phraseFor(volumeKg: number, units: readonly CompletionSummaryUnit[] = [
 }
 
 describe('buildCompletionSummary: выполнение плана', () => {
-  const squatPlan = createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: sets(2) }]);
+  const squatPlan = createPlan([plannedExercise('squat', 'Присед', 2)]);
 
   it('без плана — «нет плана»', () => {
     expect(planCompletion(null, [{ exerciseId: 'squat', sets: sets(2) }])).toBe('нет плана');
@@ -74,9 +85,7 @@ describe('buildCompletionSummary: выполнение плана', () => {
   it('план без подходов — «нет плана»', () => {
     expect(planCompletion(createPlan([]), [])).toBe('нет плана');
     expect(
-      planCompletion(createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: [] }]), [
-        { exerciseId: 'squat', sets: sets(1) }
-      ])
+      planCompletion(createPlan([plannedExercise('squat', 'Присед', 0)]), [{ exerciseId: 'squat', sets: sets(1) }])
     ).toBe('нет плана');
   });
 
@@ -104,9 +113,9 @@ describe('buildCompletionSummary: выполнение плана', () => {
 
   it('повтор exerciseId в плане и факте суммируется по упражнению', () => {
     const repeatedPlan = createPlan([
-      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(1) },
-      { exerciseId: 'bench', exerciseName: 'Жим', sets: sets(2) },
-      { exerciseId: 'squat', exerciseName: 'Присед', sets: sets(1) }
+      plannedExercise('squat', 'Присед', 1),
+      plannedExercise('bench', 'Жим', 2),
+      plannedExercise('squat', 'Присед', 1)
     ]);
 
     expect(planCompletion(repeatedPlan, [{ exerciseId: 'squat', sets: sets(1) }])).toBe('25%');
@@ -135,7 +144,7 @@ describe('buildCompletionSummary: выполнение плана', () => {
   });
 
   it('округляет процент до целого', () => {
-    const threeSetPlan = createPlan([{ exerciseId: 'squat', exerciseName: 'Присед', sets: sets(3) }]);
+    const threeSetPlan = createPlan([plannedExercise('squat', 'Присед', 3)]);
 
     expect(planCompletion(threeSetPlan, [{ exerciseId: 'squat', sets: sets(1) }])).toBe('33%');
     expect(planCompletion(threeSetPlan, [{ exerciseId: 'squat', sets: sets(2) }])).toBe('67%');
@@ -165,13 +174,31 @@ describe('buildCompletionSummary: объём', () => {
             exerciseId: 'squat',
             sets: [
               done(8, 80.5),
-              { reps: 10, weightKg: 82.5, status: 'pending' },
-              { reps: 6, weightKg: 90, status: 'skipped' }
+              { values: weightRepsInput(10, 82.5), status: 'pending' },
+              { values: weightRepsInput(6, 90), status: 'skipped' }
             ]
           }
         ]
       }).volume
     ).toBe('644 кг');
+  });
+
+  it('подход без веса или повторов входит в процент плана, а его объём — 0', () => {
+    const summary = build({
+      plan: createPlan([
+        plannedExercise('squat', 'Присед', 1),
+        plannedExercise('pushups', 'Отжимания', 1),
+        plannedExercise('plank', 'Планка', 1)
+      ]),
+      exercises: [
+        { exerciseId: 'squat', sets: [done(8, 80.5)] },
+        { exerciseId: 'pushups', sets: [{ values: [{ measureId: 'reps', value: 15 }], status: 'done' }] },
+        { exerciseId: 'plank', sets: [{ values: [{ measureId: 'time', value: 60 }], status: 'done' }] }
+      ]
+    });
+
+    expect(summary.planCompletion).toBe('100%');
+    expect(summary.volume).toBe('644 кг');
   });
 
   it('без выполненных подходов — «0 кг» и без фразы', () => {

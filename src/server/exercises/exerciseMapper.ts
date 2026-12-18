@@ -28,19 +28,27 @@ export function toPublicExercise(
   };
 }
 
-/** Отказ в удалении своей меры: где она стоит и что сделать. Правки в архиве нет, поэтому про него сказано отдельно. */
+/** Отказ в удалении своей меры: где она стоит, что сделать и что при этом пропадёт. Правки в архиве нет, поэтому про него сказано отдельно. */
 export function formatMeasureInUseError(
   measureName: string,
-  exercises: readonly Pick<ExerciseRow, 'archivedAt' | 'name'>[]
+  exercises: readonly Pick<ExerciseRow, 'archivedAt' | 'name'>[],
+  recorded: boolean
 ): string {
   const names = exercises.map(({ name, archivedAt }) => `«${name}»${archivedAt === null ? '' : ' (в архиве)'}`);
   const archivedHint = exercises.some(({ archivedAt }) => archivedAt !== null)
     ? ', архивные для этого верните из архива'
     : '';
+  const recordedHint = recorded ? '. Значения меры в планах и идущих тренировках при этом пропадут' : '';
   return (
     `Мера «${measureName}» стоит в упражнениях: ${names.join(', ')}. ` +
-    `Сначала уберите её из них и сохраните упражнения${archivedHint}`
+    `Сначала уберите её из них и сохраните упражнения${archivedHint}${recordedHint}`
   );
+}
+
+/** Отказ в удалении своей меры, записанной в завершённых тренировках: они не меняются. */
+export function formatMeasureRecordedError(measureName: string, exerciseNames: readonly string[]): string {
+  const names = exerciseNames.map(name => `«${name}»`).join(', ');
+  return `Меру «${measureName}» нельзя удалить: её значения записаны в завершённых тренировках с упражнениями: ${names}`;
 }
 
 export type ValidatedCreateExerciseInput = Partial<ExerciseTags> & {

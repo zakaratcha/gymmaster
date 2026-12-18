@@ -40,7 +40,7 @@
       """
       {
         "exercises": [
-          { "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 12, "weightKg": 90 }] }
+          { "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 90 }, { "measureId": "reps", "value": 12 }] }] }
         ]
       }
       """
@@ -67,17 +67,17 @@
           {
             "exerciseId": "<fourthExerciseId>",
             "sets": [
-              { "reps": 12, "weightKg": 40 },
-              { "reps": 8, "weightKg": 42.5 }
+              { "values": [{ "measureId": "weight", "value": 40 }, { "measureId": "reps", "value": 12 }] },
+              { "values": [{ "measureId": "weight", "value": 42.5 }, { "measureId": "reps", "value": 8 }] }
             ]
           },
           {
             "exerciseId": "<firstExerciseId>",
-            "sets": [{ "reps": 9, "weightKg": 81 }]
+            "sets": [{ "values": [{ "measureId": "weight", "value": 81 }, { "measureId": "reps", "value": 9 }] }]
           },
           {
             "exerciseId": "<secondExerciseId>",
-            "sets": [{ "reps": 10, "weightKg": 50 }]
+            "sets": [{ "values": [{ "measureId": "weight", "value": 50 }, { "measureId": "reps", "value": 10 }] }]
           }
         ]
       }
@@ -159,11 +159,11 @@
       | { "exercises": [{ "sets": [] }] } | Поле exerciseId обязательно |
       | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": {} }] } | Поле sets должно быть массивом |
       | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [null] }] } | Некорректный подход |
-      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 0, "weightKg": 1 }] }] } | Поле reps должно быть положительным целым числом |
-      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 7.5, "weightKg": 1 }] }] } | Поле reps должно быть положительным целым числом |
-      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 8, "weightKg": -1 }] }] } | Поле weightKg должно быть неотрицательным числом |
-      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 8, "weightKg": "80" }] }] } | Поле weightKg должно быть неотрицательным числом |
-      | { "exercises": [{ "exerciseId": "<invalidExerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }] }] } | Упражнение недоступно |
+      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 1 }, { "measureId": "reps", "value": 0 }] }] }] } | Значение меры «Повторы» должно быть положительным целым числом |
+      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 1 }, { "measureId": "reps", "value": 7.5 }] }] }] } | Значение меры «Повторы» должно быть положительным целым числом |
+      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": -1 }, { "measureId": "reps", "value": 8 }] }] }] } | Значение меры «Вес» должно быть неотрицательным числом |
+      | { "exercises": [{ "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": "80" }, { "measureId": "reps", "value": 8 }] }] }] } | Значение меры «Вес» должно быть неотрицательным числом |
+      | { "exercises": [{ "exerciseId": "<invalidExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }] } | Упражнение недоступно |
 
   Сценарий: Архивное упражнение нельзя добавить в тренировку
     Допустим существует архивное упражнение для сессии "Архивное упражнение"
@@ -172,7 +172,7 @@
       """
       {
         "exercises": [
-          { "exerciseId": "<archivedExerciseId>", "sets": [{ "reps": 8, "weightKg": 40 }] }
+          { "exerciseId": "<archivedExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 40 }, { "measureId": "reps", "value": 8 }] }] }
         ]
       }
       """
@@ -186,7 +186,7 @@
       """
       {
         "exercises": [
-          { "exerciseId": "<foreignExerciseId>", "sets": [{ "reps": 8, "weightKg": 40 }] }
+          { "exerciseId": "<foreignExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 40 }, { "measureId": "reps", "value": 8 }] }] }
         ]
       }
       """
@@ -200,7 +200,7 @@
       """
       {
         "exercises": [
-          { "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }] }
+          { "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }
         ]
       }
       """

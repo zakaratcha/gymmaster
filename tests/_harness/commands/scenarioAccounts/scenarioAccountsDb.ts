@@ -10,10 +10,12 @@ import {
   exerciseTags,
   plannedExercises,
   plannedSets,
+  plannedSetValues,
   plannedWorkouts,
   sessionExercises,
   sessions,
   sessionSets,
+  sessionSetValues,
   trainers,
   workoutSessions
 } from '../../../../src/server/db/schema';
@@ -31,9 +33,11 @@ const trainerDataTables = [
   exerciseTags,
   plannedExercises,
   plannedSets,
+  plannedSetValues,
   plannedWorkouts,
   sessionExercises,
   sessionSets,
+  sessionSetValues,
   sessions,
   workoutSessions
 ] as const;

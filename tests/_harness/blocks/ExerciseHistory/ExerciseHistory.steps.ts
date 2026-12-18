@@ -9,6 +9,7 @@ import {
   createWorkoutSession,
   updateWorkoutSession
 } from '../../commands/workoutSessions/workoutSessions';
+import { toSetInput } from '../../utils/setValues';
 import type { CustomWorld } from '../../world';
 import { ClientHubBlock } from '../ClientHub/ClientHub.block';
 import { WorkoutComparisonBlock } from '../WorkoutComparison/WorkoutComparison.block';
@@ -41,7 +42,12 @@ Given(
     const client = await findClientByName(clientName);
     const created = await createWorkoutSession(client.id, { splitTag });
     await updateWorkoutSession(client.id, created.workoutSession.id, {
-      exercises: [{ exerciseId: await requireExerciseId(exerciseName), sets: parseIdenticalSets(setsText) }]
+      exercises: [
+        {
+          exerciseId: await requireExerciseId(exerciseName),
+          sets: parseIdenticalSets(setsText).map(set => toSetInput(set))
+        }
+      ]
     });
     await completeWorkoutSession(client.id, created.workoutSession.id);
   }

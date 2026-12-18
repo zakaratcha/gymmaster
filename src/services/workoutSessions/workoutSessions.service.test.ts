@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { removeLegacyRestStorage } from './workoutSessions.service.ts';
+import { defaultMeasures } from '../exercises/exerciseMeasures.models.ts';
+import { time, weightRepsDraft, weightRepsValues } from '../setValues/setValues.fixtures.ts';
+import type { DraftExercise } from './workoutFact.models.ts';
+import { readWorkoutFactBackup, removeLegacyRestStorage, saveWorkoutFactBackup } from './workoutSessions.service.ts';
 
 /** `sessionStorage` в памяти: `key(i)` идёт по живому порядку ключей, как в браузере. */
 class MemoryStorage {
@@ -108,5 +111,51 @@ describe('removeLegacyRestStorage', () => {
     expect(() => {
       removeLegacyRestStorage();
     }).not.toThrow();
+  });
+});
+
+describe('readWorkoutFactBackup', () => {
+  const BACKUP_KEY = 'gymmaster:workoutFact:session-1';
+  const draft: DraftExercise = {
+    exerciseId: 'squat',
+    exerciseName: 'Присед',
+    measures: [...defaultMeasures, time],
+    sets: [
+      {
+        key: 's1',
+        id: 's1',
+        values: { ...weightRepsDraft('8', ''), time: '60' },
+        status: 'pending',
+        target: { values: weightRepsValues(8, null) }
+      },
+      { key: 'n1', values: weightRepsDraft('6', '70'), status: 'done', target: null }
+    ]
+  };
+
+  it('сохранённая копия читается целиком', () => {
+    stubStorage([]);
+
+    saveWorkoutFactBackup('session-1', { drafts: [draft] });
+
+    expect(readWorkoutFactBackup('session-1')).toEqual({ drafts: [draft] });
+  });
+
+  it.each([
+    [
+      'прежняя версия с повторами и весом',
+      {
+        exerciseId: 'squat',
+        exerciseName: 'Присед',
+        sets: [{ key: 's1', id: 's1', reps: '8', weightKg: '80', status: 'pending', target: { reps: 8, weightKg: 80 } }]
+      }
+    ],
+    ['нет мер упражнения', { ...draft, measures: undefined }],
+    ['значение не строка', { ...draft, sets: [{ ...draft.sets[0], values: { reps: 8 } }] }],
+    ['цель прежней версии', { ...draft, sets: [{ ...draft.sets[0], target: { reps: 8, weightKg: 80 } }] }]
+  ])('отбрасывается: %s', (_name, stored) => {
+    const storage = stubStorage([]);
+    storage.setItem(BACKUP_KEY, JSON.stringify({ drafts: [stored] }));
+
+    expect(readWorkoutFactBackup('session-1')).toBeNull();
   });
 });

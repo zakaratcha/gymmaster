@@ -1,4 +1,4 @@
-import { Then, When } from '@cucumber/cucumber';
+import { type DataTable, Then, When } from '@cucumber/cucumber';
 
 import { ExercisePickerBlock } from '../../blocks/ExercisePicker/ExercisePicker.block';
 import { ExercisesBlock } from '../../blocks/Exercises/Exercises.block';
@@ -47,4 +47,39 @@ Then('редактор плана показывает предупрежден�
 
 Then('редактор плана не показывает предупреждение «Дата в прошлом»', async function (this: CustomWorld) {
   await new PlannedWorkoutEditorBlock(this.page).expectNoDateWarning();
+});
+
+When(
+  'я ввожу в плане в подход {int} упражнения {string} повторы {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
+    await new PlannedWorkoutEditorBlock(this.page).fillReps(exerciseName, setPosition - 1, reps);
+  }
+);
+
+When('я добавляю в плане подход упражнению {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new PlannedWorkoutEditorBlock(this.page).addSet(exerciseName);
+});
+
+When('я нажимаю «Сохранить» в редакторе плана', async function (this: CustomWorld) {
+  await new PlannedWorkoutEditorBlock(this.page).save();
+});
+
+// Строка на подход: все его поля по порядку, «нет» — подход без полей.
+Then(
+  'в плане у упражнения {string} поля подходов:',
+  async function (this: CustomWorld, exerciseName: string, table: DataTable) {
+    const sets = table.raw().map(([fields = '']) => (fields === 'нет' ? '' : fields));
+    await new PlannedWorkoutEditorBlock(this.page).expectSetFields(exerciseName, sets);
+  }
+);
+
+Then(
+  'в плане упражнение {string} показывает {string}',
+  async function (this: CustomWorld, exerciseName: string, text: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectUnsupportedMeasures(exerciseName, text);
+  }
+);
+
+Then('редактор плана показывает ошибку {string}', async function (this: CustomWorld, text: string) {
+  await new PlannedWorkoutEditorBlock(this.page).expectErrorText(text);
 });

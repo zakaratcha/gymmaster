@@ -96,7 +96,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "спина",
-        "exercises": [{ "exerciseId": "00000000-0000-0000-0000-000000000000", "sets": [{ "reps": 8, "weightKg": 80 }] }]
+        "exercises": [{ "exerciseId": "00000000-0000-0000-0000-000000000000", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }]
       }
       """
     То API возвращает ошибку 400 с текстом "Упражнение недоступно"
@@ -108,7 +108,7 @@
       """
       {
         "splitTag": "плечи",
-        "exercises": [{ "exerciseId": "00000000-0000-0000-0000-000000000000", "sets": [{ "reps": 8, "weightKg": 80 }] }]
+        "exercises": [{ "exerciseId": "00000000-0000-0000-0000-000000000000", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }]
       }
       """
     То API возвращает ошибку 400 с текстом "Упражнение недоступно"

@@ -105,8 +105,8 @@
       """
       {
         "exercises": [
-          { "exerciseId": "<secondExerciseId>", "sets": [{ "reps": 10, "weightKg": 50 }] },
-          { "exerciseId": "<firstExerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }] }
+          { "exerciseId": "<secondExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 50 }, { "measureId": "reps", "value": 10 }] }] },
+          { "exerciseId": "<firstExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }
         ]
       }
       """
@@ -120,7 +120,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "свой вес",
-        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "reps": 20, "weightKg": 0 }] }]
+        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 0 }, { "measureId": "reps", "value": 20 }] }] }]
       }
       """
     То созданный план через API содержит упражнение с подходом 20 и весом 0
@@ -152,7 +152,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "изоляция",
-        "exercises": [{ "exerciseId": "<foreignExerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }] }]
+        "exercises": [{ "exerciseId": "<foreignExerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }]
       }
       """
     То API возвращает ошибку 400
@@ -166,7 +166,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "новый",
-        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }] }]
+        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }]
       }
       """
     То API возвращает ошибку 400
@@ -178,7 +178,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "ноги",
-        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }] }]
+        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }] }]
       }
       """
     И я запрашиваю созданный план через API
@@ -191,7 +191,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "ноги",
-        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }], "restSeconds": 90 }]
+        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }], "restSeconds": 90 }]
       }
       """
     И я запрашиваю созданный план через API
@@ -204,7 +204,7 @@
       {
         "plannedDate": "2099-12-31",
         "splitTag": "ноги",
-        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "reps": 8, "weightKg": 80 }], "restSeconds": <restSeconds> }]
+        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 80 }, { "measureId": "reps", "value": 8 }] }], "restSeconds": <restSeconds> }]
       }
       """
     То созданный план через API имеет дату "2099-12-31" и тег "ноги"
@@ -222,7 +222,7 @@
     Когда я обновляю созданный план через API с телом JSON:
       """
       {
-        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "reps": 10, "weightKg": 85 }], "restSeconds": -1 }]
+        "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 85 }, { "measureId": "reps", "value": 10 }] }], "restSeconds": -1 }]
       }
       """
     И я запрашиваю созданный план через API
@@ -244,8 +244,8 @@
       | { "plannedDate": "2099-12-31", "splitTag": " ", "exercises": [] }                                                                                                    | Поле splitTag обязательно                                             |
       | { "plannedDate": "2099-12-31", "splitTag": "ноги", "exercises": {} }                                                                                                 | Поле exercises должно быть массивом                                    |
       | { "plannedDate": "2099-12-31", "splitTag": "ноги", "exercises": [{ "exerciseId": "x", "sets": {} }] }                                                               | Поле sets должно быть массивом                                        |
-      | { "plannedDate": "2099-12-31", "splitTag": "ноги", "exercises": [{ "exerciseId": "x", "sets": [{ "reps": 0, "weightKg": 1 }] }] } | Поле reps должно быть положительным целым числом                      |
-      | { "plannedDate": "2099-12-31", "splitTag": "ноги", "exercises": [{ "exerciseId": "x", "sets": [{ "reps": 8, "weightKg": -1 }] }] } | Поле weightKg должно быть неотрицательным числом                       |
+      | { "plannedDate": "2099-12-31", "splitTag": "ноги", "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": 1 }, { "measureId": "reps", "value": 0 }] }] }] } | Значение меры «Повторы» должно быть положительным целым числом                      |
+      | { "plannedDate": "2099-12-31", "splitTag": "ноги", "exercises": [{ "exerciseId": "<exerciseId>", "sets": [{ "values": [{ "measureId": "weight", "value": -1 }, { "measureId": "reps", "value": 8 }] }] }] } | Значение меры «Вес» должно быть неотрицательным числом                       |
 
   Структура сценария: Обновление плана с невалидным телом -> 400
     Допустим создан план на дату "2099-12-31" с тегом "ноги"

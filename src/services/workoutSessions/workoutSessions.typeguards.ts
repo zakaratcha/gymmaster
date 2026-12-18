@@ -1,3 +1,4 @@
+import { isDraftValues, isMeasure, isSetValue } from '../setValues/setValues.typeguards.ts';
 import { isArray } from '../util/typeGuards/isArray.ts';
 import type { DraftExercise, DraftSet, WorkoutFactBackup } from './workoutFact.models.ts';
 import {
@@ -26,7 +27,8 @@ function isSetTarget(value: unknown): value is WorkoutSessionSetTarget | null {
     return false;
   }
 
-  return typeof Reflect.get(value, 'reps') === 'number' && typeof Reflect.get(value, 'weightKg') === 'number';
+  const values: unknown = Reflect.get(value, 'values');
+  return isArray(values) && values.every(item => isSetValue(item));
 }
 
 function isDraftSet(value: unknown): value is DraftSet {
@@ -39,8 +41,7 @@ function isDraftSet(value: unknown): value is DraftSet {
   return (
     typeof Reflect.get(value, 'key') === 'string' &&
     (id === undefined || typeof id === 'string') &&
-    typeof Reflect.get(value, 'reps') === 'string' &&
-    typeof Reflect.get(value, 'weightKg') === 'string' &&
+    isDraftValues(Reflect.get(value, 'values')) &&
     SET_STATUSES.has(status) &&
     isSetTarget(Reflect.get(value, 'target'))
   );
@@ -51,10 +52,13 @@ function isDraftExercise(value: unknown): value is DraftExercise {
     return false;
   }
 
+  const measures: unknown = Reflect.get(value, 'measures');
   const sets: unknown = Reflect.get(value, 'sets');
   return (
     typeof Reflect.get(value, 'exerciseId') === 'string' &&
     typeof Reflect.get(value, 'exerciseName') === 'string' &&
+    isArray(measures) &&
+    measures.every(measure => isMeasure(measure)) &&
     isArray(sets) &&
     sets.every(set => isDraftSet(set))
   );

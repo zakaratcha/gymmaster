@@ -4,6 +4,10 @@ import { cn } from '@bem-react/classname';
 import { TrashIcon } from '@radix-ui/react-icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { ApiError } from '../../services/api/api.models';
+import { readRejectionMessage } from '../../services/api/api.utils';
+import type { Measure } from '../../services/exercises/exerciseMeasures.models';
+import { formatMeasure } from '../../services/exercises/exerciseMeasures.utils';
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
 import { findExercisePosition } from '../../services/exercises/exercises.utils';
@@ -14,6 +18,17 @@ import type {
   PlannedWorkout
 } from '../../services/plans/plans.models';
 import { createPlan, getPlanById, updatePlan } from '../../services/plans/plans.service';
+import type { DraftValues } from '../../services/setValues/setValues.models';
+import {
+  alignSetValues,
+  describeInvalidValue,
+  isMeasureValueValid,
+  listFieldMeasures,
+  listUnsupportedMeasures,
+  parseDraftValue,
+  toDraftValues,
+  toSetValueInputs
+} from '../../services/setValues/setValues.utils';
 import { listSplitTags } from '../../services/splitTags/splitTags.service';
 import { ExerciseCatalogStore } from '../../stores/exerciseCatalog.store';
 import { Button } from '../Button/Button';
@@ -27,13 +42,14 @@ import './PlannedWorkoutEditor.scss';
 const cnPlannedWorkoutEditor = cn('PlannedWorkoutEditor');
 
 type DraftSet = {
-  reps: string;
-  weightKg: string;
+  /** Значения всех мер упражнения, в том числе без поля. */
+  values: DraftValues;
 };
 
 type DraftExercise = {
   exerciseId: string;
   exerciseName: string;
+  measures: readonly Measure[];
   sets: DraftSet[];
 };
 
@@ -59,12 +75,12 @@ type PlannedWorkoutEditorState = {
   setError(value: string | undefined): void;
   setFormError(value: string | undefined): void;
   setSubmitting(value: boolean): void;
-  addExercise(exerciseId: string, exerciseName: string): void;
+  addExercise(exercise: Exercise): void;
   removeExercise(position: number): void;
   moveExercise(from: number, to: number): void;
   addSet(exercisePosition: number): void;
   removeSet(exercisePosition: number, setPosition: number): void;
-  setSetValue(exercisePosition: number, setPosition: number, field: keyof DraftSet, value: string): void;
+  setSetValue(exercisePosition: number, setPosition: number, measureId: string, value: string): void;
 };
 
 function formatDateInput(date: Date): string {
@@ -92,6 +108,17 @@ function isPastDate(value: string, today: string): boolean {
   return isValidDate(value) && value < today;
 }
 
+function createDraftSet(measures: readonly Measure[]): DraftSet {
+  return { values: toDraftValues(alignSetValues(measures, [])) };
+}
+
+/** Первая мера с полем, значение которой пусто или некорректно. Меры без поля сохраняют своё значение, и пустое тоже. */
+function findInvalidMeasure(measures: readonly Measure[], { values }: DraftSet): Measure | undefined {
+  return listFieldMeasures(measures).find(
+    measure => !isMeasureValueValid(measure, parseDraftValue(values[measure.id] ?? ''))
+  );
+}
+
 function buildPayload(
   plannedDate: string,
   splitTag: string,
@@ -110,24 +137,26 @@ function buildPayload(
   for (const draft of drafts) {
     const sets: PlannedSetInput[] = [];
     for (const set of draft.sets) {
-      const repsValue = set.reps.trim();
-      const weightValue = set.weightKg.trim();
-      const reps = Number(repsValue);
-      const weightKg = Number(weightValue);
-      if (repsValue.length === 0 || !Number.isInteger(reps) || reps <= 0) {
-        return { error: `Повторы для «${draft.exerciseName}» должны быть положительным целым числом` };
-      }
-      if (weightValue.length === 0 || !Number.isFinite(weightKg) || weightKg < 0) {
-        return { error: `Вес для «${draft.exerciseName}» должен быть неотрицательным числом` };
+      const invalidMeasure = findInvalidMeasure(draft.measures, set);
+      if (invalidMeasure !== undefined) {
+        return { error: describeInvalidValue(invalidMeasure, draft.exerciseName) };
       }
 
-      sets.push({ reps, weightKg });
+      sets.push({ values: toSetValueInputs(draft.measures, set.values) });
     }
 
     exercises.push({ exerciseId: draft.exerciseId, sets });
   }
 
   return { payload: { plannedDate, splitTag: normalizedTag, exercises } };
+}
+
+/** Повтор с устаревшими мерами и упражнениями снова упадёт: подсказываем открыть редактор заново. */
+function describeSaveError(error: unknown): string {
+  const message = error instanceof ApiError && error.status === 400 ? readRejectionMessage(error) : undefined;
+  return message === undefined
+    ? 'Не удалось сохранить план'
+    : `${message}. Откройте редактор плана заново, чтобы получить актуальные данные`;
 }
 
 async function listSplitTagsOrEmpty(clientId: string): Promise<readonly string[]> {
@@ -142,7 +171,8 @@ function toDraftExercises(plan: PlannedWorkout): DraftExercise[] {
   return plan.exercises.map(exercise => ({
     exerciseId: exercise.exerciseId,
     exerciseName: exercise.exerciseName,
-    sets: exercise.sets.map(set => ({ reps: `${set.reps}`, weightKg: `${set.weightKg}` }))
+    measures: exercise.measures,
+    sets: exercise.sets.map(set => ({ values: toDraftValues(set.values) }))
   }));
 }
 
@@ -228,29 +258,53 @@ const PlannedSetAction: FC<PlannedSetActionProps> = ({
 
 type PlannedSetInputProps = {
   readonly exercisePosition: number;
-  readonly field: 'reps' | 'weightKg';
+  readonly measure: Measure;
   readonly setPosition: number;
-  readonly step: string;
   readonly value: string;
-  onChange(exercisePosition: number, setPosition: number, field: 'reps' | 'weightKg', value: string): void;
+  // Других полей в строке нет.
+  readonly wide: boolean;
+  onChange(exercisePosition: number, setPosition: number, measureId: string, value: string): void;
 };
 
-const PlannedSetInput: FC<PlannedSetInputProps> = ({ exercisePosition, field, setPosition, step, value, onChange }) => {
+const PlannedSetInput: FC<PlannedSetInputProps> = ({
+  exercisePosition,
+  measure,
+  setPosition,
+  value,
+  wide,
+  onChange
+}) => {
   const handleChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
-      onChange(exercisePosition, setPosition, field, event.target.value);
+      onChange(exercisePosition, setPosition, measure.id, event.target.value);
     },
-    [exercisePosition, field, onChange, setPosition]
+    [exercisePosition, measure.id, onChange, setPosition]
   );
 
   return (
-    <Input
-      className={cnPlannedWorkoutEditor('SetInput')}
-      onChange={handleChange}
-      step={step}
-      type='number'
-      value={value}
-    />
+    <>
+      <Input
+        aria-label={`${formatMeasure(measure)}, подход ${setPosition + 1}`}
+        className={cnPlannedWorkoutEditor('SetInput', { wide })}
+        onChange={handleChange}
+        step={measure.kind === 'integer' ? '1' : '0.1'}
+        type='number'
+        value={value}
+      />
+      <span className={cnPlannedWorkoutEditor('SetUnit')}>{measure.unit ?? 'повт.'}</span>
+    </>
+  );
+};
+
+type PlannedUnsupportedMeasuresProps = {
+  readonly measures: readonly Measure[];
+};
+
+const PlannedUnsupportedMeasures: FC<PlannedUnsupportedMeasuresProps> = ({ measures }) => {
+  return (
+    <p className={cnPlannedWorkoutEditor('UnsupportedMeasures')}>
+      Пока не вводится: {measures.map(({ name }) => name).join(', ')}
+    </p>
   );
 };
 
@@ -297,13 +351,14 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     setSubmitting(value) {
       this.submitting = value;
     },
-    addExercise(exerciseId, exerciseName) {
+    addExercise({ id, name, measures }) {
       this.drafts = [
         ...this.drafts,
         {
-          exerciseId,
-          exerciseName,
-          sets: [{ reps: '', weightKg: '' }]
+          exerciseId: id,
+          exerciseName: name,
+          measures,
+          sets: [createDraftSet(measures)]
         }
       ];
     },
@@ -324,7 +379,7 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     },
     addSet(exercisePosition) {
       this.drafts = this.drafts.map((draft, index) =>
-        index === exercisePosition ? { ...draft, sets: [...draft.sets, { reps: '', weightKg: '' }] } : draft
+        index === exercisePosition ? { ...draft, sets: [...draft.sets, createDraftSet(draft.measures)] } : draft
       );
     },
     removeSet(exercisePosition, setPosition) {
@@ -351,7 +406,7 @@ export const PlannedWorkoutEditor: FC = observer(() => {
       }
       this.drafts = next;
     },
-    setSetValue(exercisePosition, setPosition, field, value) {
+    setSetValue(exercisePosition, setPosition, measureId, value) {
       const next: DraftExercise[] = [];
       for (let index = 0; index < this.drafts.length; index += 1) {
         const draft = this.drafts[index];
@@ -368,7 +423,7 @@ export const PlannedWorkoutEditor: FC = observer(() => {
           if (set === undefined) {
             continue;
           }
-          sets.push(setIndex === setPosition ? { ...set, [field]: value } : set);
+          sets.push(setIndex === setPosition ? { values: { ...set.values, [measureId]: value } } : set);
         }
         next.push({ ...draft, sets });
       }
@@ -430,7 +485,7 @@ export const PlannedWorkoutEditor: FC = observer(() => {
       }
 
       state.setFormError(undefined);
-      state.addExercise(exercise.id, exercise.name);
+      state.addExercise(exercise);
       state.setPickerOpen(false);
       return undefined;
     },
@@ -465,8 +520,8 @@ export const PlannedWorkoutEditor: FC = observer(() => {
   );
 
   const handleSetChange = useCallback(
-    (exercisePosition: number, setPosition: number, field: 'reps' | 'weightKg', value: string) => {
-      state.setSetValue(exercisePosition, setPosition, field, value);
+    (exercisePosition: number, setPosition: number, measureId: string, value: string) => {
+      state.setSetValue(exercisePosition, setPosition, measureId, value);
     },
     [state]
   );
@@ -491,8 +546,8 @@ export const PlannedWorkoutEditor: FC = observer(() => {
           ? updatePlan(clientId, planId, result.payload)
           : createPlan(clientId, result.payload));
         void navigate(`/clients/${clientId}/plans`);
-      } catch {
-        state.setFormError('Не удалось сохранить план');
+      } catch (error) {
+        state.setFormError(describeSaveError(error));
       } finally {
         state.setSubmitting(false);
       }
@@ -604,28 +659,25 @@ export const PlannedWorkoutEditor: FC = observer(() => {
                       </div>
                     </div>
 
+                    {listUnsupportedMeasures(draft.measures).length > 0 && (
+                      <PlannedUnsupportedMeasures measures={listUnsupportedMeasures(draft.measures)} />
+                    )}
+
                     <div className={cnPlannedWorkoutEditor('SetList')}>
                       {draft.sets.map((set, setPosition) => (
                         <div className={cnPlannedWorkoutEditor('SetRow')} key={setPosition}>
                           <span className={cnPlannedWorkoutEditor('SetLabel')}>{setPosition + 1}</span>
-                          <PlannedSetInput
-                            exercisePosition={exercisePosition}
-                            field='reps'
-                            setPosition={setPosition}
-                            step='1'
-                            value={set.reps}
-                            onChange={handleSetChange}
-                          />
-                          <span className={cnPlannedWorkoutEditor('SetUnit')}>повт.</span>
-                          <PlannedSetInput
-                            exercisePosition={exercisePosition}
-                            field='weightKg'
-                            setPosition={setPosition}
-                            step='0.1'
-                            value={set.weightKg}
-                            onChange={handleSetChange}
-                          />
-                          <span className={cnPlannedWorkoutEditor('SetUnit')}>кг</span>
+                          {listFieldMeasures(draft.measures).map((measure, _, fieldMeasures) => (
+                            <PlannedSetInput
+                              exercisePosition={exercisePosition}
+                              key={measure.id}
+                              measure={measure}
+                              setPosition={setPosition}
+                              value={set.values[measure.id] ?? ''}
+                              wide={fieldMeasures.length === 1}
+                              onChange={handleSetChange}
+                            />
+                          ))}
                           <PlannedSetAction
                             action='remove'
                             className={cnPlannedWorkoutEditor('RemoveSet')}

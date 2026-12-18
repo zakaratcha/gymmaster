@@ -77,6 +77,7 @@ export function migrate(): void {
   runSqlMigrationUnlessColumn('0010_session_exercise_removed_before.sql', 'session_exercises', 'removed_before');
   runSqlMigrationUnlessTable('0011_exercise_tags.sql', 'exercise_tags', tagExistingSeedExercises);
   runSqlMigrationUnlessTable('0012_exercise_measures.sql', 'exercise_measures', setExistingExerciseMeasures);
+  runSqlMigrationIfColumn('0013_set_values.sql', 'planned_sets', 'reps');
   normalizeStoredExerciseNames();
 }
 

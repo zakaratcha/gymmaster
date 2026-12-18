@@ -1,4 +1,16 @@
 import { ApiError } from '../api/api.models.ts';
+import type { Measure } from '../exercises/exerciseMeasures.models.ts';
+import type { DraftValues } from '../setValues/setValues.models.ts';
+import {
+  alignSetValues,
+  describeInvalidValue,
+  isMeasureValueValid,
+  listFieldMeasures,
+  listUnsupportedMeasures,
+  parseDraftValue,
+  toDraftValues,
+  toSetValueInputs
+} from '../setValues/setValues.utils.ts';
 import type {
   AutosaveBody,
   ConfirmedSet,
@@ -16,56 +28,53 @@ import type {
   WorkoutFactPayload,
   WorkoutFactSetInput
 } from './workoutFact.models.ts';
-import type { WorkoutSession } from './workoutSessions.models.ts';
+import type { WorkoutSession, WorkoutSessionSet } from './workoutSessions.models.ts';
 
 const SAVE_FAILED_MESSAGE = 'Не удалось сохранить факт тренировки';
 const RETRY_BASE_DELAY_MS = 2000;
 const RETRY_MAX_DELAY_MS = 30_000;
 
-const AUTOSAVE_REASONS: Readonly<Record<DraftSetField, string>> = {
+/** Причина в состоянии сохранения; у меры без поля — `describeUnsupported`. */
+const AUTOSAVE_REASONS: Readonly<Record<string, string>> = {
   reps: 'повторы должны быть положительным целым числом',
-  weightKg: 'вес должен быть неотрицательным числом'
+  weight: 'вес должен быть неотрицательным числом'
 };
 
+/** Меры по `id` упражнения. */
+type MeasuresByExercise = ReadonlyMap<string, readonly Measure[]>;
+
 export function toDraftExercises(session: WorkoutSession): DraftExercise[] {
-  return session.exercises.map(exercise => ({
-    exerciseId: exercise.exerciseId,
-    exerciseName: exercise.exerciseName,
-    sets: exercise.sets.map(set => ({
-      key: set.id,
-      id: set.id,
-      reps: `${set.reps}`,
-      weightKg: `${set.weightKg}`,
-      status: set.status,
-      target: set.target
-    }))
+  return session.exercises.map(({ exerciseId, exerciseName, measures, sets }) => ({
+    exerciseId,
+    exerciseName,
+    measures,
+    sets: sets.map(({ id, values, status, target }) => ({ key: id, id, values: toDraftValues(values), status, target }))
   }));
 }
 
 export function toConfirmedSets(session: WorkoutSession): Map<string, ConfirmedSet> {
-  const confirmed = new Map<string, ConfirmedSet>();
-  for (const exercise of session.exercises) {
-    for (const set of exercise.sets) {
-      confirmed.set(set.id, { reps: set.reps, weightKg: set.weightKg, status: set.status });
-    }
-  }
+  return new Map(
+    session.exercises.flatMap(({ sets }) => sets.map(({ id, values, status }) => [id, { values, status }] as const))
+  );
+}
 
-  return confirmed;
+function toConfirmedInput(id: string, { values, status }: ConfirmedSet): WorkoutFactSetInput {
+  return { id, values: values.map(({ measure, value }) => ({ measureId: measure.id, value })), status };
 }
 
 /** Факт тренировки с сервера в виде тела сохранения: с ним сравнивается следующее тело. */
 export function toSessionPayload(session: WorkoutSession): WorkoutFactPayload {
   return {
-    exercises: session.exercises.map(exercise => ({
-      exerciseId: exercise.exerciseId,
-      sets: exercise.sets.map(set => ({ id: set.id, reps: set.reps, weightKg: set.weightKg, status: set.status }))
+    exercises: session.exercises.map(({ exerciseId, sets }) => ({
+      exerciseId,
+      sets: sets.map(set => toConfirmedInput(set.id, set))
     }))
   };
 }
 
 /** Новый подход, в котором ещё ничего не введено: не заполнен, а не ошибочен. */
 export function isBlankNewSet(set: DraftSet): boolean {
-  return set.id === undefined && set.reps.trim().length === 0 && set.weightKg.trim().length === 0;
+  return set.id === undefined && Object.values(set.values).every(text => text.trim().length === 0);
 }
 
 /** Черновик без незаполненных новых подходов — для копии в браузере. */
@@ -73,48 +82,48 @@ export function stripBlankNewSets(drafts: readonly DraftExercise[]): DraftExerci
   return drafts.map(draft => ({ ...draft, sets: draft.sets.filter(set => !isBlankNewSet(set)) }));
 }
 
-function invalidFields(set: DraftSet): DraftSetField[] {
-  const fields: DraftSetField[] = [];
-  const repsValue = set.reps.trim();
-  const reps = Number(repsValue);
-  if (repsValue.length === 0 || !Number.isInteger(reps) || reps <= 0) {
-    fields.push('reps');
+// Пустое значение, которое пусто и на сервере, не мешает, пока подход не отмечают выполненным.
+function isEmptyAllowed({ id: measureId }: Measure, set: DraftSet, saved: ConfirmedSet | undefined): boolean {
+  if (saved === undefined || (set.status === 'done' && saved.status !== 'done')) {
+    return false;
   }
 
-  const weightValue = set.weightKg.trim();
-  const weightKg = Number(weightValue);
-  if (weightValue.length === 0 || !Number.isFinite(weightKg) || weightKg < 0) {
-    fields.push('weightKg');
-  }
-
-  return fields;
+  return (saved.values.find(({ measure }) => measure.id === measureId)?.value ?? null) === null;
 }
 
-function toSetInput(set: DraftSet): WorkoutFactSetInput {
-  const values = { reps: Number(set.reps.trim()), weightKg: Number(set.weightKg.trim()), status: set.status };
-  return set.id === undefined ? values : { id: set.id, ...values };
+// Некорректные меры подхода: сначала меры с полем в порядке полей, затем остальные.
+function invalidMeasures(measures: readonly Measure[], set: DraftSet, confirmed: ConfirmedSets): Measure[] {
+  const saved = set.id === undefined ? undefined : confirmed.get(set.id);
+  return [...listFieldMeasures(measures), ...listUnsupportedMeasures(measures)].filter(measure => {
+    const value = parseDraftValue(set.values[measure.id] ?? '');
+    return value === null ? !isEmptyAllowed(measure, set, saved) : !isMeasureValueValid(measure, value);
+  });
+}
+
+function toSetInput(measures: readonly Measure[], set: DraftSet): WorkoutFactSetInput {
+  const input = { values: toSetValueInputs(measures, set.values), status: set.status };
+  return set.id === undefined ? input : { id: set.id, ...input };
 }
 
 // Некорректный подход с `id` остаётся на сервере в последнем подтверждённом виде.
 function confirmedSetInput(set: DraftSet, confirmed: ConfirmedSets): WorkoutFactSetInput | undefined {
   const saved = set.id === undefined ? undefined : confirmed.get(set.id);
-  return set.id === undefined || saved === undefined
-    ? undefined
-    : { id: set.id, reps: saved.reps, weightKg: saved.weightKg, status: saved.status };
+  return set.id === undefined || saved === undefined ? undefined : toConfirmedInput(set.id, saved);
 }
 
-// Подход в теле автосохранения (нет — пропускается) и его некорректные поля.
+// Подход в теле автосохранения (нет — пропускается) и его некорректные меры.
 function autosaveSet(
+  measures: readonly Measure[],
   set: DraftSet,
   confirmed: ConfirmedSets
-): { readonly input?: WorkoutFactSetInput; readonly fields: readonly DraftSetField[] } {
+): { readonly input?: WorkoutFactSetInput; readonly invalid: readonly Measure[] } {
   if (isBlankNewSet(set)) {
-    return { fields: [] };
+    return { invalid: [] };
   }
 
-  const fields = invalidFields(set);
-  const input = fields.length > 0 ? confirmedSetInput(set, confirmed) : toSetInput(set);
-  return input === undefined ? { fields } : { input, fields };
+  const invalid = invalidMeasures(measures, set, confirmed);
+  const input = invalid.length > 0 ? confirmedSetInput(set, confirmed) : toSetInput(measures, set);
+  return input === undefined ? { invalid } : { input, invalid };
 }
 
 /**
@@ -130,11 +139,11 @@ export function buildAutosavePayload(drafts: readonly DraftExercise[], confirmed
   for (const [exercisePosition, draft] of drafts.entries()) {
     const sets: WorkoutFactSetInput[] = [];
     for (const [setPosition, set] of draft.sets.entries()) {
-      const { input, fields } = autosaveSet(set, confirmed);
-      const [reason] = fields;
-      if (reason !== undefined) {
-        invalidKeys[set.key] = fields;
-        firstInvalid ??= { exercisePosition, setPosition, exerciseName: draft.exerciseName, reason };
+      const { input, invalid } = autosaveSet(draft.measures, set, confirmed);
+      const [measure] = invalid;
+      if (measure !== undefined) {
+        invalidKeys[set.key] = invalid.map(({ id }) => id);
+        firstInvalid ??= { exercisePosition, setPosition, exerciseName: draft.exerciseName, measure };
       }
       if (input === undefined) {
         continue;
@@ -156,39 +165,114 @@ export function buildAutosavePayload(drafts: readonly DraftExercise[], confirmed
   };
 }
 
-/** Строгая проверка перед завершением: любой некорректный или незаполненный подход — ошибка. */
-export function validateDrafts(drafts: readonly DraftExercise[]): DraftsValidation {
+function describeUnsupported({ name }: Measure): string {
+  return `«${name}» пока не вводится`;
+}
+
+/** Строгая проверка перед завершением: любой некорректный или незаполненный новый подход — ошибка. */
+export function validateDrafts(drafts: readonly DraftExercise[], confirmed: ConfirmedSets): DraftsValidation {
   const exercises: WorkoutFactExerciseInput[] = [];
   const newSetKeys: NewSetKey[] = [];
 
   for (const [exercisePosition, draft] of drafts.entries()) {
     const sets: WorkoutFactSetInput[] = [];
     for (const set of draft.sets) {
-      const [reason] = invalidFields(set);
-      if (reason === 'reps') {
-        return {
-          ok: false,
-          error: `Повторы для «${draft.exerciseName}» должны быть положительным целым числом`,
-          exercisePosition
-        };
-      }
-      if (reason === 'weightKg') {
-        return {
-          ok: false,
-          error: `Вес для «${draft.exerciseName}» должен быть неотрицательным числом`,
-          exercisePosition
-        };
+      const [measure] = invalidMeasures(draft.measures, set, confirmed);
+      if (measure !== undefined) {
+        return { ok: false, error: describeInvalidValue(measure, draft.exerciseName), exercisePosition };
       }
 
       if (set.id === undefined) {
         newSetKeys.push({ exercisePosition, setPosition: sets.length, key: set.key });
       }
-      sets.push(toSetInput(set));
+      sets.push(toSetInput(draft.measures, set));
     }
     exercises.push({ exerciseId: draft.exerciseId, sets });
   }
 
   return { ok: true, payload: { exercises }, newSetKeys };
+}
+
+/** У подхода пуста мера, для которой нет поля: отметить его выполненным нельзя. */
+export function hasEmptyUnsupportedMeasure(
+  measures: readonly Measure[],
+  { values }: Pick<DraftSet, 'values'>
+): boolean {
+  return listUnsupportedMeasures(measures).some(({ id }) => (values[id] ?? '') === '');
+}
+
+function indexSets(session: WorkoutSession): ReadonlyMap<string, WorkoutSessionSet> {
+  return new Map(session.exercises.flatMap(({ sets }) => sets.map(set => [set.id, set] as const)));
+}
+
+// Меры тренировки сервера важнее справочника: он мог загрузиться раньше смены мер.
+function indexMeasures(session: WorkoutSession, catalogMeasures?: MeasuresByExercise): MeasuresByExercise {
+  return new Map([
+    ...(catalogMeasures ?? []),
+    ...session.exercises.map(({ exerciseId, measures }) => [exerciseId, measures] as const)
+  ]);
+}
+
+// Значения в порядке новых мер: оставшаяся — своя, добавленная — из подхода сервера.
+function alignDraftValues(
+  measures: readonly Measure[],
+  values: DraftValues,
+  serverSet: WorkoutSessionSet | undefined
+): DraftValues {
+  const serverValues = toDraftValues(alignSetValues(measures, serverSet?.values ?? []));
+  return Object.fromEntries(measures.map(({ id }) => [id, values[id] ?? serverValues[id] ?? '']));
+}
+
+/**
+ * Приводит черновик к нынешним мерам упражнений: они берутся из тренировки сервера, у ещё не сохранённого упражнения —
+ * из справочника, без него остаются свои. Введённое в оставшихся мерах сохраняется. Нечего менять — тот же массив.
+ */
+export function alignDraftMeasures(
+  drafts: DraftExercise[],
+  session: WorkoutSession,
+  catalogMeasures?: MeasuresByExercise
+): DraftExercise[] {
+  const measuresByExercise = indexMeasures(session, catalogMeasures);
+  const serverSets = indexSets(session);
+  const aligned = drafts.map(draft => {
+    const measures = measuresByExercise.get(draft.exerciseId) ?? draft.measures;
+    const sets = draft.sets.map(set => {
+      const serverSet = set.id === undefined ? undefined : serverSets.get(set.id);
+      return {
+        ...set,
+        values: alignDraftValues(measures, set.values, serverSet),
+        target: serverSet === undefined ? set.target : serverSet.target
+      };
+    });
+    return { ...draft, measures, sets };
+  });
+
+  return JSON.stringify(aligned) === JSON.stringify(drafts) ? drafts : aligned;
+}
+
+/**
+ * То же правило для подтверждённой тренировки: значения оставшихся мер — её собственные, потому что `session` могла быть
+ * прочитана до ответа на последнее сохранение.
+ */
+export function alignConfirmedMeasures(confirmed: WorkoutSession, session: WorkoutSession): WorkoutSession {
+  const measuresByExercise = indexMeasures(session);
+  const serverSets = indexSets(session);
+  return {
+    ...confirmed,
+    exercises: confirmed.exercises.map(exercise => {
+      const measures = measuresByExercise.get(exercise.exerciseId) ?? exercise.measures;
+      const sets = exercise.sets.map(set => {
+        const serverSet = serverSets.get(set.id);
+        return {
+          ...set,
+          // Свои значения идут последними и перекрывают значения сервера.
+          values: alignSetValues(measures, [...(serverSet?.values ?? []), ...set.values]),
+          target: serverSet === undefined ? set.target : serverSet.target
+        };
+      });
+      return { ...exercise, measures, sets };
+    })
+  };
 }
 
 /** Повтор сохранения с устаревшими подходами снова упадёт: подсказываем перезагрузить тренировку. */
@@ -322,7 +406,7 @@ export function describeSaveStatus({ error, firstInvalid, pending }: SaveStatusI
   if (firstInvalid !== undefined) {
     return {
       kind: 'unsaved',
-      text: `Не сохранено: «${firstInvalid.exerciseName}», подход ${firstInvalid.setPosition + 1} — ${AUTOSAVE_REASONS[firstInvalid.reason]}`
+      text: `Не сохранено: «${firstInvalid.exerciseName}», подход ${firstInvalid.setPosition + 1} — ${AUTOSAVE_REASONS[firstInvalid.measure.id] ?? describeUnsupported(firstInvalid.measure)}`
     };
   }
 

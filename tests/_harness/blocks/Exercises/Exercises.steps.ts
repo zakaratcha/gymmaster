@@ -5,7 +5,8 @@ import {
   addArchivedExerciseToPlanInOtherTab,
   addExerciseToPlanInOtherTab,
   createCustomMeasureInOtherTab,
-  deleteOnlyPlanInOtherTab
+  deleteOnlyPlanInOtherTab,
+  setExerciseMeasuresInOtherTab
 } from '../../commands/exercises/otherTabExercises';
 import { openFormAndWaitForMeasures } from '../../utils/measureField';
 import type { CustomWorld } from '../../world';
@@ -109,6 +110,13 @@ When(
   /^я в другой вкладке завожу свою меру "([^"]*)" вида «(Целое|Дробное|Время, мм:сс)»$/,
   async function (this: CustomWorld, name: string, kind: string) {
     await createCustomMeasureInOtherTab(this.page, name, kind);
+  }
+);
+
+When(
+  'я в другой вкладке ставлю упражнению {string} меры {string}',
+  async function (this: CustomWorld, exerciseName: string, names: string) {
+    await setExerciseMeasuresInOtherTab(this.page, exerciseName, names);
   }
 );
 

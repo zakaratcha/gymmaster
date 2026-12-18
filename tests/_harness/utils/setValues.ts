@@ -1,0 +1,114 @@
+import type { Locator } from 'playwright';
+
+import type { Exercise } from '../../../src/services/exercises/exercises.models';
+import type { PlannedExerciseInput } from '../../../src/services/plans/plans.models';
+import type { SetValue, SetValueInput, WeightRepsSet } from '../../../src/services/setValues/setValues.models';
+
+type SetWithValues = { readonly values: readonly SetValue[] };
+
+const EMPTY = '—';
+
+/** Подход вида «8×80.5»: повторы и вес. */
+export function parseWeightRepsSet(text: string): WeightRepsSet {
+  const match = /^(?<reps>\d+)×(?<weight>\d+(?:\.\d+)?)$/.exec(text.trim());
+  if (match?.groups?.reps === undefined || match.groups.weight === undefined) {
+    throw new Error(`Некорректный подход «${text}»`);
+  }
+
+  return { reps: Number(match.groups.reps), weightKg: Number(match.groups.weight) };
+}
+
+/** Подходы вида «8×80, 6×90». */
+export function parseWeightRepsSets(text: string): WeightRepsSet[] {
+  return text.split(',').map(set => parseWeightRepsSet(set));
+}
+
+/** Подход запроса API для упражнения с мерами «Вес» и «Повторы». */
+export function toSetInput({ reps, weightKg }: WeightRepsSet): { readonly values: readonly SetValueInput[] } {
+  return {
+    values: [
+      { measureId: 'weight', value: weightKg },
+      { measureId: 'reps', value: reps }
+    ]
+  };
+}
+
+/** Значения подхода по порядку: «Вес 80.5, Повторы 8, Время —». */
+export function formatSetValues({ values }: SetWithValues): string {
+  return values.map(({ measure, value }) => `${measure.name} ${value === null ? EMPTY : String(value)}`).join(', ');
+}
+
+/** Подход с заполненными «Вес» и «Повторы» — «8×80.5», остальные — по названиям мер. */
+export function formatSet(set: SetWithValues): string {
+  const [weight, reps] = set.values;
+  return set.values.length === 2 &&
+    weight?.measure.id === 'weight' &&
+    reps?.measure.id === 'reps' &&
+    weight.value !== null &&
+    reps.value !== null
+    ? `${String(reps.value)}×${String(weight.value)}`
+    : formatSetValues(set);
+}
+
+/** Значения запроса из текста «Вес 80.5, Время —»; «—» целиком — подход без значений. */
+export function parseSetValues(text: string, { name: exerciseName, measures }: Exercise): SetValueInput[] {
+  if (text.trim() === EMPTY) {
+    return [];
+  }
+
+  return text.split(',').map(part => {
+    const match = /^(?<name>.+) (?<value>\S+)$/.exec(part.trim());
+    const measure = measures.find(item => item.name === match?.groups?.name);
+    if (measure === undefined) {
+      throw new Error(`У упражнения «${exerciseName}» нет меры для значения «${part}»`);
+    }
+
+    const value = match?.groups?.value;
+    return { measureId: measure.id, value: value === EMPTY ? null : Number(value) };
+  });
+}
+
+/** Упражнения запроса из строк «упражнение | значения»: подряд идущие строки одного упражнения — его подходы. */
+export function parseExerciseRows(
+  rows: readonly Readonly<Record<string, string>>[],
+  catalog: readonly Exercise[]
+): PlannedExerciseInput[] {
+  const exercises: { exerciseId: string; sets: { values: SetValueInput[] }[] }[] = [];
+  for (const { упражнение: name = '', значения: valuesText = '' } of rows) {
+    const exercise = catalog.find(item => item.name === name);
+    if (exercise === undefined) {
+      throw new Error(`Нет упражнения «${name}»`);
+    }
+
+    const set = { values: parseSetValues(valuesText, exercise) };
+    const previous = exercises.at(-1);
+    if (previous?.exerciseId === exercise.id) {
+      previous.sets.push(set);
+    } else {
+      exercises.push({ exerciseId: exercise.id, sets: [set] });
+    }
+  }
+
+  return exercises;
+}
+
+/** Подписи полей мер в формах подхода. */
+export const SET_FIELD_LABELS = { reps: 'Повторы', weight: 'Вес, кг' } as const;
+
+export type SetField = keyof typeof SET_FIELD_LABELS;
+
+/** Поле меры в строке подхода: ищется по подписи, а не по номеру. */
+export function findSetField(row: Locator, field: SetField): Locator {
+  return row.getByRole('spinbutton', { name: new RegExp(String.raw`^${SET_FIELD_LABELS[field]}, подход \d+$`) });
+}
+
+/** Все поля строки подхода по порядку: «Повторы 15, Вес —», без полей — пустая строка. */
+export async function readSetFields(row: Locator): Promise<string> {
+  const fields = await row.getByRole('spinbutton').evaluateAll(inputs =>
+    inputs.map(input => ({
+      label: input.getAttribute('aria-label') ?? '',
+      value: (input as HTMLInputElement).value
+    }))
+  );
+  return fields.map(({ label, value }) => `${label.split(',', 1)[0] ?? ''} ${value === '' ? EMPTY : value}`).join(', ');
+}

@@ -1,4 +1,5 @@
 import { api } from '../../../../src/services/api/api.service';
+import type { SetValueInput } from '../../../../src/services/setValues/setValues.models';
 import { workoutSessionsClient } from '../../../../src/services/workoutSessions/workoutSessions.client';
 import type {
   ActiveWorkoutSessionsResponse,
@@ -191,11 +192,16 @@ export async function updateWorkoutSessionWithoutAuth(
   );
 }
 
+/** Значения подхода тренировки в виде запроса. */
+export function toSetValueInputs({ values }: Pick<WorkoutSessionSet, 'values'>): SetValueInput[] {
+  return values.map(({ measure, value }) => ({ measureId: measure.id, value }));
+}
+
 /** Тело сохранения факта из тренировки: подходы с прежними `id`; `mapSet` меняет подход, позиции — от нуля. */
 export function toUpdateWorkoutSessionRequest(
   session: WorkoutSession,
   mapSet: (
-    set: WorkoutSessionSet,
+    set: Required<WorkoutSessionSetInput>,
     exerciseName: string,
     setPosition: number,
     exercisePosition: number
@@ -204,10 +210,14 @@ export function toUpdateWorkoutSessionRequest(
   return {
     exercises: session.exercises.map((exercise, exercisePosition) => ({
       exerciseId: exercise.exerciseId,
-      sets: exercise.sets.map((set, setPosition) => {
-        const { id, reps, weightKg, status } = mapSet(set, exercise.exerciseName, setPosition, exercisePosition);
-        return { ...(id === undefined ? {} : { id }), reps, weightKg, ...(status === undefined ? {} : { status }) };
-      })
+      sets: exercise.sets.map((set, setPosition) =>
+        mapSet(
+          { id: set.id, values: toSetValueInputs(set), status: set.status },
+          exercise.exerciseName,
+          setPosition,
+          exercisePosition
+        )
+      )
     }))
   };
 }

@@ -198,6 +198,11 @@ Then('у созданного тренера через API свои меры:',
   expectMeasures(await listScenarioCustomMeasures('created'), table);
 });
 
+Then('у созданного тренера через API нет своих мер', async function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  expect(await listScenarioCustomMeasures('created')).toEqual([]);
+});
+
 Then('у второй учётки сценария через API свои меры:', async function (table: DataTable) {
   expectMeasures(await listScenarioCustomMeasures('second'), table);
 });

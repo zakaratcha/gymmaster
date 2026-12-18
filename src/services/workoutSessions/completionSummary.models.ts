@@ -1,4 +1,5 @@
 import type { PlannedWorkout } from '../plans/plans.models.ts';
+import type { SetValueInput } from '../setValues/setValues.models.ts';
 import type { WorkoutSessionSetStatus } from './workoutSessions.models.ts';
 
 export type CompletionSummaryUnit = {
@@ -11,8 +12,7 @@ export type CompletionSummaryUnit = {
 };
 
 export type CompletionSummarySet = {
-  readonly reps: number;
-  readonly weightKg: number;
+  readonly values: readonly SetValueInput[];
   readonly status: WorkoutSessionSetStatus;
 };
 

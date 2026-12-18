@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, inArray, lt, notExists } from 'drizzle-orm';
 
+import { defaultMeasures, type Measure } from '../../services/exercises/exerciseMeasures.models.ts';
 import type {
   PlannedSet,
   PlannedWorkout,
@@ -8,10 +9,13 @@ import type {
   PlansListPeriod,
   PlansListResponse
 } from '../../services/plans/plans.models.ts';
+import type { SetValue } from '../../services/setValues/setValues.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import type { PlannedExerciseRow, PlannedSetRow, PlannedWorkoutRow } from '../db/schema.ts';
 import { clients, exercises, plannedExercises, plannedSets, plannedWorkouts, workoutSessions } from '../db/schema.ts';
+import { readExerciseMeasures } from '../exercises/exerciseMeasuresStore.ts';
+import { insertPlannedSetValues, readPlannedSetValues, resolveSetValues } from '../setValues/setValuesStore.ts';
 import { ensureSplitTag } from '../splitTags/splitTagsService.ts';
 import {
   type ValidatedCreatePlanInput,
@@ -28,16 +32,23 @@ function formatLocalDate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+type PlanContentRows = {
+  readonly plannedExerciseRows: readonly PlannedExerciseRow[];
+  readonly plannedSetRows: readonly PlannedSetRow[];
+  /** Значения подходов по `id` подхода. */
+  readonly valuesBySet: ReadonlyMap<string, readonly SetValue[]>;
+};
+
 function toPublicPlan(
   row: PlannedWorkoutRow,
-  plannedExerciseRows: readonly PlannedExerciseRow[],
-  plannedSetRows: readonly PlannedSetRow[],
-  exerciseNames: ReadonlyMap<string, string>
+  { plannedExerciseRows, plannedSetRows, valuesBySet }: PlanContentRows,
+  exerciseNames: ReadonlyMap<string, string>,
+  measuresByExercise: ReadonlyMap<string, readonly Measure[]>
 ): PlannedWorkout {
   const setsByExercise = new Map<string, PlannedSet[]>();
   for (const setRow of plannedSetRows) {
     const sets = setsByExercise.get(setRow.plannedExerciseId) ?? [];
-    sets.push({ reps: setRow.reps, weightKg: setRow.weightKg });
+    sets.push({ values: valuesBySet.get(setRow.id) ?? [] });
     setsByExercise.set(setRow.plannedExerciseId, sets);
   }
 
@@ -55,6 +66,7 @@ function toPublicPlan(
       return {
         exerciseId: plannedExerciseRow.exerciseId,
         exerciseName,
+        measures: measuresByExercise.get(plannedExerciseRow.exerciseId) ?? defaultMeasures,
         sets: setsByExercise.get(plannedExerciseRow.id) ?? []
       };
     })
@@ -71,8 +83,8 @@ async function hasClient(auth: AuthContext, clientId: string): Promise<boolean> 
   return rows.length > 0;
 }
 
-async function getPlanRow(auth: AuthContext, clientId: string, planId: string): Promise<PlannedWorkoutRow | undefined> {
-  const rows = await getDb()
+function getPlanRow(auth: AuthContext, clientId: string, planId: string): PlannedWorkoutRow | undefined {
+  return getDb()
     .select()
     .from(plannedWorkouts)
     .where(
@@ -82,42 +94,52 @@ async function getPlanRow(auth: AuthContext, clientId: string, planId: string): 
         eq(plannedWorkouts.trainerId, auth.trainerId)
       )
     )
-    .limit(1);
-
-  return rows[0];
+    .get();
 }
 
-async function loadPlan(auth: AuthContext, planRow: PlannedWorkoutRow): Promise<PlannedWorkout> {
+/** Синхронная: между чтением подходов, их значений и мер упражнений не встаёт другой запрос. */
+function loadPlan(auth: AuthContext, planRow: PlannedWorkoutRow): PlannedWorkout {
   const db = getDb();
-  const plannedExerciseRows = await db
+  const plannedExerciseRows = db
     .select()
     .from(plannedExercises)
     .where(and(eq(plannedExercises.trainerId, auth.trainerId), eq(plannedExercises.plannedWorkoutId, planRow.id)))
-    .orderBy(asc(plannedExercises.position));
+    .orderBy(asc(plannedExercises.position))
+    .all();
 
   const plannedExerciseIds = plannedExerciseRows.map(row => row.id);
   const plannedSetRows =
     plannedExerciseIds.length === 0
       ? []
-      : await db
+      : db
           .select()
           .from(plannedSets)
           .where(
             and(eq(plannedSets.trainerId, auth.trainerId), inArray(plannedSets.plannedExerciseId, plannedExerciseIds))
           )
-          .orderBy(asc(plannedSets.position));
+          .orderBy(asc(plannedSets.position))
+          .all();
 
   const exerciseIds = [...new Set(plannedExerciseRows.map(row => row.exerciseId))];
   const exerciseRows =
     exerciseIds.length === 0
       ? []
-      : await db
+      : db
           .select()
           .from(exercises)
-          .where(and(eq(exercises.trainerId, auth.trainerId), inArray(exercises.id, exerciseIds)));
+          .where(and(eq(exercises.trainerId, auth.trainerId), inArray(exercises.id, exerciseIds)))
+          .all();
 
-  const exerciseNames = new Map(exerciseRows.map(row => [row.id, row.name]));
-  return toPublicPlan(planRow, plannedExerciseRows, plannedSetRows, exerciseNames);
+  return toPublicPlan(
+    planRow,
+    {
+      plannedExerciseRows,
+      plannedSetRows,
+      valuesBySet: readPlannedSetValues(auth.trainerId, plannedExerciseIds)
+    },
+    new Map(exerciseRows.map(row => [row.id, row.name])),
+    readExerciseMeasures(auth.trainerId)
+  );
 }
 
 async function assertExercisesAvailable(
@@ -195,20 +217,60 @@ export async function listPlans(
   }
 
   const rows = await (period === 'past' ? listPastPlanRows(auth, clientId) : listUpcomingPlanRows(auth, clientId));
-  return { plans: await Promise.all(rows.map(row => loadPlan(auth, row))) };
+  return { plans: rows.map(row => loadPlan(auth, row)) };
 }
 
-export async function getPlanById(
-  auth: AuthContext,
-  clientId: string,
-  planId: string
-): Promise<PlanResponse | undefined> {
-  const row = await getPlanRow(auth, clientId, planId);
-  if (row === undefined) {
-    return undefined;
-  }
+/** Синхронная: старт тренировки читает план внутри своей транзакции. */
+export function getPlanById(auth: AuthContext, clientId: string, planId: string): PlanResponse | undefined {
+  const row = getPlanRow(auth, clientId, planId);
+  return row === undefined ? undefined : { plan: loadPlan(auth, row) };
+}
 
-  return { plan: await loadPlan(auth, row) };
+/** Упражнения плана с подходами и их значениями. Вызывается внутри транзакции записи плана. */
+function insertPlannedExercises(
+  auth: AuthContext,
+  plannedWorkoutId: string,
+  inputs: readonly ValidatedPlannedExerciseInput[],
+  now: string
+): void {
+  const db = getDb();
+  const { trainerId } = auth;
+  const measuresByExercise = readExerciseMeasures(trainerId);
+
+  for (const [exercisePosition, { exerciseId, sets }] of inputs.entries()) {
+    const plannedExerciseId = randomUUID();
+    const measures = measuresByExercise.get(exerciseId) ?? defaultMeasures;
+    db.insert(plannedExercises)
+      .values({
+        id: plannedExerciseId,
+        trainerId,
+        plannedWorkoutId,
+        exerciseId,
+        position: exercisePosition,
+        createdAt: now,
+        updatedAt: now
+      })
+      .run();
+
+    for (const [setPosition, set] of sets.entries()) {
+      const plannedSetId = randomUUID();
+      db.insert(plannedSets)
+        .values({
+          id: plannedSetId,
+          trainerId,
+          plannedExerciseId,
+          position: setPosition,
+          createdAt: now,
+          updatedAt: now
+        })
+        .run();
+      insertPlannedSetValues(
+        trainerId,
+        plannedSetId,
+        resolveSetValues(trainerId, { exerciseId, measures }, set.values)
+      );
+    }
+  }
 }
 
 export async function createPlan(
@@ -225,57 +287,32 @@ export async function createPlan(
   const id = randomUUID();
   const now = new Date().toISOString();
 
-  getSqlite().transaction(() => {
-    const splitTag = ensureSplitTag(auth.trainerId, clientId, input.splitTag, now);
-    db.insert(plannedWorkouts)
-      .values({
-        id,
-        trainerId: auth.trainerId,
-        clientId,
-        plannedDate: input.plannedDate,
-        splitTag,
-        createdAt: now,
-        updatedAt: now
-      })
-      .run();
-
-    input.exercises.forEach((exercise, exercisePosition) => {
-      const plannedExerciseId = randomUUID();
-      db.insert(plannedExercises)
+  // Блокировка записи — сразу: транзакция читает меры упражнений, по которым проверяет значения подходов.
+  getSqlite()
+    .transaction(() => {
+      const splitTag = ensureSplitTag(auth.trainerId, clientId, input.splitTag, now);
+      db.insert(plannedWorkouts)
         .values({
-          id: plannedExerciseId,
+          id,
           trainerId: auth.trainerId,
-          plannedWorkoutId: id,
-          exerciseId: exercise.exerciseId,
-          position: exercisePosition,
+          clientId,
+          plannedDate: input.plannedDate,
+          splitTag,
           createdAt: now,
           updatedAt: now
         })
         .run();
 
-      exercise.sets.forEach((set, setPosition) => {
-        db.insert(plannedSets)
-          .values({
-            id: randomUUID(),
-            trainerId: auth.trainerId,
-            plannedExerciseId,
-            position: setPosition,
-            reps: set.reps,
-            weightKg: set.weightKg,
-            createdAt: now,
-            updatedAt: now
-          })
-          .run();
-      });
-    });
-  })();
+      insertPlannedExercises(auth, id, input.exercises, now);
+    })
+    .immediate();
 
-  const row = await getPlanRow(auth, clientId, id);
+  const row = getPlanRow(auth, clientId, id);
   if (row === undefined) {
     throw new Error('Failed to create plan');
   }
 
-  return { plan: await loadPlan(auth, row) };
+  return { plan: loadPlan(auth, row) };
 }
 
 export async function updatePlan(
@@ -284,13 +321,13 @@ export async function updatePlan(
   planId: string,
   input: ValidatedUpdatePlanInput
 ): Promise<PlanResponse | undefined> {
-  const existingRow = await getPlanRow(auth, clientId, planId);
+  const existingRow = getPlanRow(auth, clientId, planId);
   if (existingRow === undefined) {
     return undefined;
   }
 
   if (input.exercises !== undefined) {
-    const plan = await getPlanById(auth, clientId, planId);
+    const plan = getPlanById(auth, clientId, planId);
     if (plan === undefined) {
       return undefined;
     }
@@ -308,66 +345,39 @@ export async function updatePlan(
   if (input.plannedDate !== undefined) {
     patch.plannedDate = input.plannedDate;
   }
-  getSqlite().transaction(() => {
-    if (input.splitTag !== undefined) {
-      patch.splitTag = ensureSplitTag(auth.trainerId, clientId, input.splitTag, patch.updatedAt);
-    }
+  getSqlite()
+    .transaction(() => {
+      if (input.splitTag !== undefined) {
+        patch.splitTag = ensureSplitTag(auth.trainerId, clientId, input.splitTag, patch.updatedAt);
+      }
 
-    db.update(plannedWorkouts)
-      .set(patch)
-      .where(
-        and(
-          eq(plannedWorkouts.id, planId),
-          eq(plannedWorkouts.clientId, clientId),
-          eq(plannedWorkouts.trainerId, auth.trainerId)
+      db.update(plannedWorkouts)
+        .set(patch)
+        .where(
+          and(
+            eq(plannedWorkouts.id, planId),
+            eq(plannedWorkouts.clientId, clientId),
+            eq(plannedWorkouts.trainerId, auth.trainerId)
+          )
         )
-      )
-      .run();
-
-    if (input.exercises !== undefined) {
-      db.delete(plannedExercises)
-        .where(and(eq(plannedExercises.trainerId, auth.trainerId), eq(plannedExercises.plannedWorkoutId, planId)))
         .run();
 
-      const now = patch.updatedAt;
-      input.exercises.forEach((exercise, exercisePosition) => {
-        const plannedExerciseId = randomUUID();
-        db.insert(plannedExercises)
-          .values({
-            id: plannedExerciseId,
-            trainerId: auth.trainerId,
-            plannedWorkoutId: planId,
-            exerciseId: exercise.exerciseId,
-            position: exercisePosition,
-            createdAt: now,
-            updatedAt: now
-          })
+      if (input.exercises !== undefined) {
+        db.delete(plannedExercises)
+          .where(and(eq(plannedExercises.trainerId, auth.trainerId), eq(plannedExercises.plannedWorkoutId, planId)))
           .run();
 
-        exercise.sets.forEach((set, setPosition) => {
-          db.insert(plannedSets)
-            .values({
-              id: randomUUID(),
-              trainerId: auth.trainerId,
-              plannedExerciseId,
-              position: setPosition,
-              reps: set.reps,
-              weightKg: set.weightKg,
-              createdAt: now,
-              updatedAt: now
-            })
-            .run();
-        });
-      });
-    }
-  })();
+        insertPlannedExercises(auth, planId, input.exercises, patch.updatedAt);
+      }
+    })
+    .immediate();
 
-  const updatedRow = await getPlanRow(auth, clientId, planId);
+  const updatedRow = getPlanRow(auth, clientId, planId);
   if (updatedRow === undefined) {
     return undefined;
   }
 
-  return { plan: await loadPlan(auth, updatedRow) };
+  return { plan: loadPlan(auth, updatedRow) };
 }
 
 export function deletePlan(auth: AuthContext, clientId: string, planId: string): boolean {

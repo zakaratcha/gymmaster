@@ -1,7 +1,7 @@
 import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
-import type { PlannedWorkout } from '../../../../src/services/plans/plans.models';
+import type { PlannedExerciseInput, PlannedWorkout } from '../../../../src/services/plans/plans.models';
 import { loginWithCredentials } from '../../commands/auth/apiSession';
 import { findClientByName } from '../../commands/clients/findClientByName';
 import { listExercisesAsAdmin } from '../../commands/exercises/listExercises';
@@ -12,6 +12,7 @@ import {
   updateWorkoutSession
 } from '../../commands/workoutSessions/workoutSessions';
 import { parsePlanText } from '../../utils/planText';
+import { toSetInput } from '../../utils/setValues';
 import type { CustomWorld } from '../../world';
 import { ActiveWorkoutTabsBlock } from '../ActiveWorkoutTabs/ActiveWorkoutTabs.block';
 import { AppBlock } from '../App/App.block';
@@ -47,10 +48,7 @@ async function createPlanWithExercise(
     exercises: [
       {
         exerciseId: await requireExerciseId(exerciseName),
-        sets: [
-          { reps: 8, weightKg: 80.5 },
-          { reps: 10, weightKg: 82.5 }
-        ]
+        sets: [toSetInput({ reps: 8, weightKg: 80.5 }), toSetInput({ reps: 10, weightKg: 82.5 })]
       }
     ]
   });
@@ -93,8 +91,8 @@ Given(
       plannedDate: '2099-12-31',
       splitTag,
       exercises: [
-        { exerciseId: await requireExerciseId(firstExercise), sets: [{ reps: 8, weightKg: 80.5 }] },
-        { exerciseId: await requireExerciseId(secondExercise), sets: [{ reps: 10, weightKg: 50 }] }
+        { exerciseId: await requireExerciseId(firstExercise), sets: [toSetInput({ reps: 8, weightKg: 80.5 })] },
+        { exerciseId: await requireExerciseId(secondExercise), sets: [toSetInput({ reps: 10, weightKg: 50 })] }
       ]
     });
   }
@@ -106,19 +104,17 @@ Given(
     const client = await findClientByName(clientName);
     const created = await createWorkoutSession(client.id, { splitTag });
     await updateWorkoutSession(client.id, created.workoutSession.id, {
-      exercises: [{ exerciseId: await requireExerciseId(exerciseName), sets: [{ reps, weightKg }] }]
+      exercises: [{ exerciseId: await requireExerciseId(exerciseName), sets: [toSetInput({ reps, weightKg })] }]
     });
     await completeWorkoutSession(client.id, created.workoutSession.id);
   }
 );
 
 /** Упражнения плана из текста с id упражнений справочника. */
-async function parsePlanExercises(
-  planText: string
-): Promise<{ readonly exerciseId: string; readonly sets: { readonly reps: number; readonly weightKg: number }[] }[]> {
+async function parsePlanExercises(planText: string): Promise<PlannedExerciseInput[]> {
   const exercises = [];
   for (const { name, sets } of parsePlanText(planText)) {
-    exercises.push({ exerciseId: await requireExerciseId(name), sets });
+    exercises.push({ exerciseId: await requireExerciseId(name), sets: sets.map(set => toSetInput(set)) });
   }
 
   return exercises;
@@ -858,7 +854,7 @@ When(
 When(
   'я ввожу в подход {int} упражнения {string} вес {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, weightKg: string) {
-    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'weightKg', weightKg);
+    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'weight', weightKg);
   }
 );
 
@@ -867,7 +863,7 @@ When(
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string, weightKg: string) {
     const block = new WorkoutSessionBlock(this.page);
     await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
-    await block.typeSetValue(exerciseName, setPosition - 1, 'weightKg', weightKg);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'weight', weightKg);
   }
 );
 
@@ -876,7 +872,7 @@ Then(
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string, weightKg: string) {
     const block = new WorkoutSessionBlock(this.page);
     await block.expectSetValue(exerciseName, setPosition - 1, 'reps', reps);
-    await block.expectSetValue(exerciseName, setPosition - 1, 'weightKg', weightKg);
+    await block.expectSetValue(exerciseName, setPosition - 1, 'weight', weightKg);
   }
 );
 
@@ -925,7 +921,7 @@ When(
   async function (this: CustomWorld, setPosition: number) {
     const block = new WorkoutSessionBlock(this.page);
     block.watchSaves();
-    await block.pressEnterInSetField(setPosition - 1, 'weightKg');
+    await block.pressEnterInSetField(setPosition - 1, 'weight');
   }
 );
 
@@ -979,7 +975,7 @@ Then('поля подхода {int} не подсвечены как ошибо�
 });
 
 Then('поле веса подхода {int} в фокусе', async function (this: CustomWorld, setPosition: number) {
-  await new WorkoutSessionBlock(this.page).expectSetFieldFocused(setPosition - 1, 'weightKg');
+  await new WorkoutSessionBlock(this.page).expectSetFieldFocused(setPosition - 1, 'weight');
 });
 
 Given('ответ на сохранение факта задерживается', async function (this: CustomWorld) {
@@ -1050,7 +1046,7 @@ Then(
     await new WorkoutSessionBlock(this.page).expectSetValueAfterReloads(
       exerciseName,
       setPosition - 1,
-      'weightKg',
+      'weight',
       weightKg,
       seconds * 1000
     );
@@ -1160,7 +1156,7 @@ Then(
 Then(
   'значение веса подхода {int} упражнения {string} видно в поле целиком',
   async function (this: CustomWorld, setPosition: number, exerciseName: string) {
-    await new WorkoutSessionBlock(this.page).expectSetValueFits(exerciseName, setPosition - 1, 'weightKg');
+    await new WorkoutSessionBlock(this.page).expectSetValueFits(exerciseName, setPosition - 1, 'weight');
   }
 );
 
@@ -1175,3 +1171,54 @@ Then('нижняя панель непрозрачна по всей высот�
 Then('время старта в шапке тренировки занимает одну строку', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectStartedAtOnOneLine();
 });
+
+// Все поля подхода по порядку: «Повторы 15, Вес —».
+Then(
+  'у подхода {int} упражнения {string} ровно поля {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, fields: string) {
+    await new WorkoutSessionBlock(this.page).expectSetFields(exerciseName, setPosition - 1, fields);
+  }
+);
+
+Then(
+  'у подхода {int} упражнения {string} нет полей',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).expectSetFields(exerciseName, setPosition - 1, '');
+  }
+);
+
+Then(
+  /^«(Отметить выполненным|Пропустить подход)» у подхода (\d+) упражнения "([^"]*)" (доступно|недоступно)$/,
+  async function (this: CustomWorld, action: string, setPosition: string, exerciseName: string, state: string) {
+    await new WorkoutSessionBlock(this.page).expectSetActionEnabled(
+      exerciseName,
+      Number(setPosition) - 1,
+      action as SetMarkAction,
+      state === 'доступно'
+    );
+  }
+);
+
+Then('карточка текущего упражнения показывает {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectUnsupportedMeasures(text);
+});
+
+Then('у текущего упражнения нет действия «+ Подход»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoAddSet();
+});
+
+Then('поле веса подхода {int} не подсвечено', async function (this: CustomWorld, setPosition: number) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldValid(setPosition - 1, 'weight');
+});
+
+Then('поле веса подхода {int} подсвечено как ошибочное', async function (this: CustomWorld, setPosition: number) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'weight');
+});
+
+// Значения через запятую: «15 повт., 10 кг».
+Then(
+  'подход {int} упражнения {string} завершённой тренировки показывает {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, values: string) {
+    await new WorkoutSessionBlock(this.page).expectReadonlySet(exerciseName, setPosition - 1, values.split(', '));
+  }
+);

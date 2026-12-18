@@ -1,23 +1,11 @@
+import { areSetsEqual, toWeightRepsSets } from '../setValues/setValues.utils.ts';
 import { formatSetsText } from '../util/format.utils.ts';
 import type { PreviousWorkoutComparison, PreviousWorkoutComparisonRow } from './previousWorkoutComparison.models.ts';
 import type { WorkoutExercisePlace } from './workoutComparison.models.ts';
 import { calculateVolumeKg, restoreRemovedExercises } from './workoutComparison.utils.ts';
-import type { WorkoutSession, WorkoutSessionExercise, WorkoutSessionSet } from './workoutSessions.models.ts';
+import type { WorkoutSession, WorkoutSessionExercise } from './workoutSessions.models.ts';
 
 const EMPTY_VALUE = '—';
-
-function areSetsEqual(previousSets: readonly WorkoutSessionSet[], currentSets: readonly WorkoutSessionSet[]): boolean {
-  if (previousSets.length !== currentSets.length) {
-    return false;
-  }
-
-  return previousSets.every((previousSet, index) => {
-    const currentSet = currentSets[index];
-    return (
-      currentSet !== undefined && currentSet.reps === previousSet.reps && currentSet.weightKg === previousSet.weightKg
-    );
-  });
-}
 
 function totalVolumeKg(exercises: readonly WorkoutSessionExercise[]): number {
   let total = 0;
@@ -81,8 +69,9 @@ function buildCurrentRow(
   return {
     exerciseId: currentExercise.exerciseId,
     exerciseName: currentExercise.exerciseName,
-    previousText: previousExercise === undefined ? EMPTY_VALUE : formatSetsText(previousExercise.sets),
-    currentText: formatSetsText(currentExercise.sets),
+    previousText:
+      previousExercise === undefined ? EMPTY_VALUE : formatSetsText(toWeightRepsSets(previousExercise.sets)),
+    currentText: formatSetsText(toWeightRepsSets(currentExercise.sets)),
     previousVolumeKg: previousExercise === undefined ? 0 : calculateVolumeKg(previousExercise.sets),
     currentVolumeKg: calculateVolumeKg(currentExercise.sets)
   };
@@ -92,7 +81,7 @@ function buildPreviousOnlyRow(previousExercise: WorkoutSessionExercise): Previou
   return {
     exerciseId: previousExercise.exerciseId,
     exerciseName: previousExercise.exerciseName,
-    previousText: formatSetsText(previousExercise.sets),
+    previousText: formatSetsText(toWeightRepsSets(previousExercise.sets)),
     currentText: EMPTY_VALUE,
     previousVolumeKg: calculateVolumeKg(previousExercise.sets),
     currentVolumeKg: 0

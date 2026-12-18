@@ -192,14 +192,39 @@ export const plannedSets = sqliteTable(
       .notNull()
       .references(() => plannedExercises.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
-    reps: integer('reps').notNull(),
-    weightKg: real('weight_kg').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull()
   },
   table => [
     index('idx_planned_sets_exercise_position').on(table.trainerId, table.plannedExerciseId, table.position),
     unique('uq_planned_sets_exercise_position').on(table.plannedExerciseId, table.position)
+  ]
+);
+
+/** Значения подхода плана: по строке на каждую меру упражнения, пустое — `null`, время — в секундах. */
+export const plannedSetValues = sqliteTable(
+  'planned_set_values',
+  {
+    id: text('id').primaryKey(),
+    trainerId: text('trainer_id')
+      .notNull()
+      .references(() => trainers.id, { onDelete: 'cascade' }),
+    plannedSetId: text('planned_set_id')
+      .notNull()
+      .references(() => plannedSets.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    readyMeasure: text('ready_measure'),
+    customMeasureId: text('custom_measure_id').references(() => customMeasures.id),
+    value: real('value')
+  },
+  table => [
+    index('idx_planned_set_values_custom_measure').on(table.customMeasureId),
+    unique().on(table.plannedSetId, table.position),
+    unique().on(table.plannedSetId, table.readyMeasure),
+    unique().on(table.plannedSetId, table.customMeasureId),
+    check('chk_planned_set_values_position', sql`${table.position} >= 0`),
+    check('chk_planned_set_values_measure', sql`(${table.readyMeasure} is null) <> (${table.customMeasureId} is null)`),
+    check('chk_planned_set_values_value', sql`${table.value} is null or ${table.value} >= 0`)
   ]
 );
 
@@ -273,11 +298,9 @@ export const sessionSets = sqliteTable(
       .notNull()
       .references(() => sessionExercises.id, { onDelete: 'cascade' }),
     position: integer('position').notNull(),
-    reps: integer('reps').notNull(),
-    weightKg: real('weight_kg').notNull(),
     status: text('status').$type<WorkoutSessionSetStatus>().notNull().default('done'),
-    targetReps: integer('target_reps'),
-    targetWeightKg: real('target_weight_kg'),
+    /** 1 — подход перенесён из плана: у него есть цель, даже если все её значения пусты. */
+    planned: integer('planned').notNull().default(0),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull()
   },
@@ -285,11 +308,40 @@ export const sessionSets = sqliteTable(
     index('idx_session_sets_exercise_position').on(table.trainerId, table.sessionExerciseId, table.position),
     unique('uq_session_sets_exercise_position').on(table.sessionExerciseId, table.position),
     check('chk_session_sets_position', sql`${table.position} >= 0`),
-    check('chk_session_sets_reps', sql`${table.reps} > 0`),
-    check('chk_session_sets_weight_kg', sql`${table.weightKg} >= 0`),
     check('chk_session_sets_status', sql`${table.status} in ('pending', 'done', 'skipped')`),
-    check('chk_session_sets_target_reps', sql`${table.targetReps} is null or ${table.targetReps} > 0`),
-    check('chk_session_sets_target_weight_kg', sql`${table.targetWeightKg} is null or ${table.targetWeightKg} >= 0`)
+    check('chk_session_sets_planned', sql`${table.planned} in (0, 1)`)
+  ]
+);
+
+/**
+ * Значения подхода тренировки и его цели. У идущей тренировки меры те же, что у упражнения, у завершённой остаются
+ * теми, с которыми её завершили.
+ */
+export const sessionSetValues = sqliteTable(
+  'session_set_values',
+  {
+    id: text('id').primaryKey(),
+    trainerId: text('trainer_id')
+      .notNull()
+      .references(() => trainers.id, { onDelete: 'cascade' }),
+    sessionSetId: text('session_set_id')
+      .notNull()
+      .references(() => sessionSets.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    readyMeasure: text('ready_measure'),
+    customMeasureId: text('custom_measure_id').references(() => customMeasures.id),
+    value: real('value'),
+    targetValue: real('target_value')
+  },
+  table => [
+    index('idx_session_set_values_custom_measure').on(table.customMeasureId),
+    unique().on(table.sessionSetId, table.position),
+    unique().on(table.sessionSetId, table.readyMeasure),
+    unique().on(table.sessionSetId, table.customMeasureId),
+    check('chk_session_set_values_position', sql`${table.position} >= 0`),
+    check('chk_session_set_values_measure', sql`(${table.readyMeasure} is null) <> (${table.customMeasureId} is null)`),
+    check('chk_session_set_values_value', sql`${table.value} is null or ${table.value} >= 0`),
+    check('chk_session_set_values_target_value', sql`${table.targetValue} is null or ${table.targetValue} >= 0`)
   ]
 );
 

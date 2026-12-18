@@ -1,6 +1,7 @@
 import express, { type Request, type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
+import { SetValuesInputError } from '../setValues/setValuesStore.ts';
 import { validateCreatePlanInput, validateListPlansQuery, validateUpdatePlanInput } from './plansMapper.ts';
 import { createPlan, deletePlan, getPlanById, listPlans, PlanInputError, updatePlan } from './plansService.ts';
 
@@ -68,7 +69,7 @@ plansRouter.post('/', async (req, res) => {
 
     res.status(201).json(result);
   } catch (error) {
-    if (error instanceof PlanInputError) {
+    if (error instanceof PlanInputError || error instanceof SetValuesInputError) {
       res.status(400).json({ error: error.message });
       return;
     }
@@ -77,7 +78,7 @@ plansRouter.post('/', async (req, res) => {
   }
 });
 
-plansRouter.get('/:planId', async (req, res) => {
+plansRouter.get('/:planId', (req, res) => {
   const { clientId: clientIdParam, planId: planIdParam } = readParams(req);
   const clientId = readClientId(clientIdParam);
   const planId = readPlanId(planIdParam);
@@ -86,7 +87,7 @@ plansRouter.get('/:planId', async (req, res) => {
     return;
   }
 
-  const result = await getPlanById(req.auth!, clientId, planId);
+  const result = getPlanById(req.auth!, clientId, planId);
   if (result === undefined) {
     res.status(404).json({ error: 'not_found' });
     return;
@@ -119,7 +120,7 @@ plansRouter.patch('/:planId', async (req, res) => {
 
     res.json(result);
   } catch (error) {
-    if (error instanceof PlanInputError) {
+    if (error instanceof PlanInputError || error instanceof SetValuesInputError) {
       res.status(400).json({ error: error.message });
       return;
     }
