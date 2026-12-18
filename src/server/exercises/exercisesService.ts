@@ -1,16 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 
-import type { ExerciseResponse, ExercisesListResponse } from '../../services/exercises/exercises.models.ts';
+import type {
+  DeleteExerciseResponse,
+  ExerciseResponse,
+  ExercisesListResponse
+} from '../../services/exercises/exercises.models.ts';
 import { sortByName } from '../../services/util/collation.utils.ts';
 import type { AuthContext } from '../auth/authContext.ts';
-import { getDb } from '../db/client.ts';
+import { getDb, getSqlite } from '../db/client.ts';
 import { exercises } from '../db/schema.ts';
 import {
   toPublicExercise,
   type ValidatedCreateExerciseInput,
   type ValidatedUpdateExerciseInput
 } from './exerciseMapper.ts';
+import { findUsedExerciseIds } from './exerciseUsage.ts';
 
 export async function listExercises(auth: AuthContext, includeArchived: boolean): Promise<ExercisesListResponse> {
   const db = getDb();
@@ -21,8 +26,10 @@ export async function listExercises(auth: AuthContext, includeArchived: boolean)
         .from(exercises)
         .where(and(eq(exercises.trainerId, auth.trainerId), isNull(exercises.archivedAt)));
 
+  const usedIds = findUsedExerciseIds(auth.trainerId);
+
   return {
-    exercises: sortByName(rows.map(toPublicExercise))
+    exercises: sortByName(rows.map(row => toPublicExercise(row, usedIds.has(row.id))))
   };
 }
 
@@ -58,7 +65,7 @@ export async function createExercise(
     throw new Error('Failed to create exercise');
   }
 
-  return { exercise: toPublicExercise(row) };
+  return { exercise: toPublicExercise(row, false) };
 }
 
 export async function getExerciseById(auth: AuthContext, id: string): Promise<ExerciseResponse | undefined> {
@@ -74,7 +81,7 @@ export async function getExerciseById(auth: AuthContext, id: string): Promise<Ex
     return undefined;
   }
 
-  return { exercise: toPublicExercise(row) };
+  return { exercise: toPublicExercise(row, findUsedExerciseIds(auth.trainerId, id).has(id)) };
 }
 
 export async function updateExercise(
@@ -112,4 +119,34 @@ export async function updateExercise(
     .where(and(eq(exercises.id, id), eq(exercises.trainerId, auth.trainerId)));
 
   return await getExerciseById(auth, id);
+}
+
+/**
+ * Неиспользованное упражнение удаляется насовсем, используемое уходит в архив: `archivedAt` уже архивного не меняется.
+ * Проверка и запись — в одной синхронной транзакции, чтобы между ними не встал другой запрос.
+ */
+export function deleteExercise(auth: AuthContext, id: string): DeleteExerciseResponse | undefined {
+  const db = getDb();
+  const ownExercise = and(eq(exercises.id, id), eq(exercises.trainerId, auth.trainerId));
+
+  return getSqlite().transaction((): DeleteExerciseResponse | undefined => {
+    const row = db.select().from(exercises).where(ownExercise).get();
+    if (row === undefined) {
+      return undefined;
+    }
+
+    if (!findUsedExerciseIds(auth.trainerId, id).has(id)) {
+      db.delete(exercises).where(ownExercise).run();
+      return { result: 'deleted' };
+    }
+
+    if (row.archivedAt !== null) {
+      return { result: 'archived', exercise: toPublicExercise(row, true) };
+    }
+
+    const now = new Date().toISOString();
+    const archived = { archivedAt: now, updatedAt: now };
+    db.update(exercises).set(archived).where(ownExercise).run();
+    return { result: 'archived', exercise: toPublicExercise({ ...row, ...archived }, true) };
+  })();
 }

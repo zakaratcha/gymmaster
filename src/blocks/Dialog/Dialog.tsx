@@ -46,6 +46,25 @@ export const Dialog: FC<DialogProps> = ({
     return () => dialog?.close();
   }, []);
 
+  // Пока закрытие недоступно, Escape гасится на document: повторный Escape браузер превращает в закрытие окна в обход
+  // `onCancel`, а на самом окне события может не быть — фокус с заблокированной кнопки уходит на body.
+  useEffect(() => {
+    if (!closeDisabled) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [closeDisabled]);
+
   // Крестик после содержимого: showModal() ставит начальный фокус на первый фокусируемый элемент окна.
   return (
     <dialog

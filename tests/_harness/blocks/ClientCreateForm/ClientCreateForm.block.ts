@@ -26,9 +26,13 @@ export class ClientCreateFormBlock extends Block {
     super(page, null);
   }
 
-  async expectEditDialog(): Promise<void> {
+  async expectOpen(): Promise<void> {
     await this.waitForVisible();
     await expect(this.findBySelector('root')).toHaveJSProperty('open', true);
+  }
+
+  async expectEditDialog(): Promise<void> {
+    await this.expectOpen();
     await expect(this.findBySelector('root')).toHaveAccessibleName('Редактирование клиента');
   }
 

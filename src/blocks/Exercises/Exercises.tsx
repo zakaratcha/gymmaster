@@ -4,19 +4,25 @@ import { cn } from '@bem-react/classname';
 import { PlusIcon } from '@radix-ui/react-icons';
 
 import type { CreateExerciseRequest, Exercise } from '../../services/exercises/exercises.models';
-import { createExercise, listExercises, updateExercise } from '../../services/exercises/exercises.service';
+import {
+  createExercise,
+  deleteExercise,
+  listExercises,
+  updateExercise
+} from '../../services/exercises/exercises.service';
 import { selectExercises } from '../../services/exercises/exercises.utils';
 import { sortByName } from '../../services/util/collation.utils';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
 import { Fab } from '../Fab/Fab';
 import { ExercisesArchive } from './Archive/Exercises-Archive';
-import { ExercisesArchiveDialog } from './ArchiveDialog/Exercises-ArchiveDialog';
 import { ExercisesContent } from './Content/Exercises-Content';
+import { ExercisesDeleteDialog } from './DeleteDialog/Exercises-DeleteDialog';
 import { ExercisesErrorBlock } from './ErrorBlock/Exercises-ErrorBlock';
 import { ExercisesHeader } from './Header/Exercises-Header';
 import { ExercisesLoading } from './Loading/Exercises-Loading';
 import { ExercisesMain } from './Main/Exercises-Main';
+import { ExercisesNotice } from './Notice/Exercises-Notice';
 import { ExercisesSearch } from './Search/Exercises-Search';
 import { ExercisesTitle } from './Title/Exercises-Title';
 import { type ExercisesView } from './types';
@@ -38,9 +44,11 @@ type ExercisesState = {
   formNotes: string;
   submitting: boolean;
   formError?: string;
-  archiveTarget?: Exercise;
-  archiveSubmitting: boolean;
-  archiveError?: string;
+  deleteTarget?: Exercise;
+  deleteSubmitting: boolean;
+  deleteError?: string;
+  /** Что сделано с упражнением после подтверждения; держится до следующего действия тренера. */
+  notice?: string;
   restoring: boolean;
   restoreError?: string;
   /** Упражнение, которое рабочий список покажет: прокрутит к нему и подсветит. */
@@ -49,6 +57,7 @@ type ExercisesState = {
   setSearchQuery(value: string): void;
   setExercises(value: readonly Exercise[]): void;
   replaceExercise(value: Exercise): void;
+  removeExercise(id: string): void;
   setLoading(value: boolean): void;
   setError(value: string | undefined): void;
   openCreateForm(): void;
@@ -60,10 +69,11 @@ type ExercisesState = {
   setFormNotes(value: string): void;
   setSubmitting(value: boolean): void;
   setFormError(value: string | undefined): void;
-  openArchiveDialog(exercise: Exercise): void;
-  closeArchiveDialog(): void;
-  setArchiveSubmitting(value: boolean): void;
-  setArchiveError(value: string | undefined): void;
+  openDeleteDialog(exercise: Exercise): void;
+  closeDeleteDialog(): void;
+  setDeleteSubmitting(value: boolean): void;
+  setDeleteError(value: string | undefined): void;
+  setNotice(value: string | undefined): void;
   setRestoring(value: boolean): void;
   setRestoreError(value: string | undefined): void;
   setRevealExerciseId(value: string | undefined): void;
@@ -88,6 +98,21 @@ function buildUpdatePayload(name: string, notes: string): { readonly name: strin
   };
 }
 
+/** `archived` — упражнение из ответа, если оно не удалено насовсем. Сообщение называет сделанное, а не обещанное. */
+function buildDeleteNotice(target: Exercise, archived?: Exercise): string {
+  const subject = `Упражнение «${target.name}»`;
+  if (archived === undefined) {
+    return `${subject} удалено`;
+  }
+  if (target.archivedAt !== undefined) {
+    return `${subject} используется в планах или тренировках, поэтому осталось в архиве`;
+  }
+
+  return archived.used
+    ? `${subject} используется в планах или тренировках, поэтому перенесено в архив`
+    : `${subject} перенесено в архив`;
+}
+
 export const Exercises: FC = observer(() => {
   const state = useLocalObservable<ExercisesState>(() => ({
     view: 'active',
@@ -98,10 +123,11 @@ export const Exercises: FC = observer(() => {
     formName: '',
     formNotes: '',
     submitting: false,
-    archiveSubmitting: false,
+    deleteSubmitting: false,
     restoring: false,
     setView(value) {
       this.view = value;
+      this.notice = undefined;
       this.restoreError = undefined;
     },
     setSearchQuery(value) {
@@ -113,6 +139,9 @@ export const Exercises: FC = observer(() => {
     replaceExercise(value) {
       this.exercises = sortByName(this.exercises.map(exercise => (exercise.id === value.id ? value : exercise)));
     },
+    removeExercise(id) {
+      this.exercises = this.exercises.filter(exercise => exercise.id !== id);
+    },
     setLoading(value) {
       this.loading = value;
     },
@@ -121,6 +150,7 @@ export const Exercises: FC = observer(() => {
     },
     openCreateForm() {
       this.resetForm();
+      this.notice = undefined;
       this.createFormOpen = true;
     },
     closeCreateForm() {
@@ -137,6 +167,7 @@ export const Exercises: FC = observer(() => {
       this.formName = exercise.name;
       this.formNotes = exercise.notes ?? '';
       this.formError = undefined;
+      this.notice = undefined;
       this.createFormOpen = true;
     },
     closeEditForm() {
@@ -155,18 +186,22 @@ export const Exercises: FC = observer(() => {
     setFormError(value) {
       this.formError = value;
     },
-    openArchiveDialog(exercise) {
-      this.archiveTarget = exercise;
-      this.archiveError = undefined;
+    openDeleteDialog(exercise) {
+      this.deleteTarget = exercise;
+      this.deleteError = undefined;
+      this.notice = undefined;
     },
-    closeArchiveDialog() {
-      this.archiveTarget = undefined;
+    closeDeleteDialog() {
+      this.deleteTarget = undefined;
     },
-    setArchiveSubmitting(value) {
-      this.archiveSubmitting = value;
+    setDeleteSubmitting(value) {
+      this.deleteSubmitting = value;
     },
-    setArchiveError(value) {
-      this.archiveError = value;
+    setDeleteError(value) {
+      this.deleteError = value;
+    },
+    setNotice(value) {
+      this.notice = value;
     },
     setRestoring(value) {
       this.restoring = value;
@@ -259,20 +294,38 @@ export const Exercises: FC = observer(() => {
     [state]
   );
 
-  const handleArchiveConfirm = useCallback(async () => {
-    if (state.archiveTarget === undefined || state.archiveSubmitting) {
+  const handleDeleteCancel = useCallback(() => {
+    if (state.deleteSubmitting) {
+      return;
+    }
+    state.closeDeleteDialog();
+  }, [state]);
+
+  const handleDeleteConfirm = useCallback(async () => {
+    const target = state.deleteTarget;
+    if (target === undefined || state.deleteSubmitting) {
       return;
     }
 
-    state.setArchiveError(undefined);
-    state.setArchiveSubmitting(true);
+    state.setDeleteError(undefined);
+    state.setDeleteSubmitting(true);
     try {
-      state.replaceExercise(await updateExercise(state.archiveTarget.id, { archived: true }));
-      state.closeArchiveDialog();
+      // Запрос выполняет то, что обещало окно: DELETE удалил бы упражнение, которое тем временем перестали использовать.
+      const response = target.used
+        ? ({ result: 'archived', exercise: await updateExercise(target.id, { archived: true }) } as const)
+        : await deleteExercise(target.id);
+      if (response.result === 'deleted') {
+        state.removeExercise(target.id);
+        state.setNotice(buildDeleteNotice(target));
+      } else {
+        state.replaceExercise(response.exercise);
+        state.setNotice(buildDeleteNotice(target, response.exercise));
+      }
+      state.closeDeleteDialog();
     } catch {
-      state.setArchiveError('Не удалось архивировать упражнение');
+      state.setDeleteError('Не удалось удалить упражнение');
     } finally {
-      state.setArchiveSubmitting(false);
+      state.setDeleteSubmitting(false);
     }
   }, [state]);
 
@@ -282,6 +335,7 @@ export const Exercises: FC = observer(() => {
         return;
       }
 
+      state.setNotice(undefined);
       state.setRestoreError(undefined);
       state.setRestoring(true);
       try {
@@ -317,6 +371,8 @@ export const Exercises: FC = observer(() => {
         <ExercisesViewSwitch view={state.view} onChange={state.setView} />
 
         <ExercisesContent>
+          {state.notice !== undefined && <ExercisesNotice text={state.notice} />}
+
           {state.loading && <ExercisesLoading />}
 
           {state.error !== undefined && <ExercisesErrorBlock error={state.error} onRetry={handleRetry} />}
@@ -326,7 +382,7 @@ export const Exercises: FC = observer(() => {
               exercises={state.activeExercises}
               revealId={state.revealExerciseId}
               searchActive={searchActive}
-              onArchive={state.openArchiveDialog}
+              onDelete={state.openDeleteDialog}
               onEdit={state.openEditForm}
               onRevealHandled={handleRevealHandled}
             />
@@ -338,6 +394,7 @@ export const Exercises: FC = observer(() => {
               exercises={state.archivedExercises}
               restoring={state.restoring}
               searchActive={searchActive}
+              onDelete={state.openDeleteDialog}
               onRestore={handleRestore}
             />
           )}
@@ -367,13 +424,13 @@ export const Exercises: FC = observer(() => {
         />
       )}
 
-      {state.archiveTarget !== undefined && (
-        <ExercisesArchiveDialog
-          error={state.archiveError}
-          exercise={state.archiveTarget}
-          submitting={state.archiveSubmitting}
-          onCancel={state.closeArchiveDialog}
-          onConfirm={handleArchiveConfirm}
+      {state.deleteTarget !== undefined && (
+        <ExercisesDeleteDialog
+          error={state.deleteError}
+          exercise={state.deleteTarget}
+          submitting={state.deleteSubmitting}
+          onCancel={handleDeleteCancel}
+          onConfirm={handleDeleteConfirm}
         />
       )}
     </div>

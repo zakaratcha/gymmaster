@@ -4,7 +4,7 @@ import type { ApiError } from '../../src/services/api/api.models';
 import type { AuthResult } from '../../src/services/auth/auth.models';
 import type { Client } from '../../src/services/clients/clients.models';
 import type { ExerciseHistoryResponse } from '../../src/services/exerciseHistory/exerciseHistory.models';
-import type { Exercise } from '../../src/services/exercises/exercises.models';
+import type { DeleteExerciseResponse, Exercise } from '../../src/services/exercises/exercises.models';
 import type { PlannedWorkout } from '../../src/services/plans/plans.models';
 import type { SplitTagUsageResponse } from '../../src/services/splitTags/splitTags.models';
 import type { AdminTrainer, Trainer } from '../../src/services/trainers/trainers.models';
@@ -50,6 +50,8 @@ export class ApiWorld extends World {
   client?: Client;
   clients?: readonly Client[];
   completedWorkoutSessions?: readonly CompletedWorkoutSessionSummary[];
+  /** Ответ API на последнее удаление упражнения. */
+  deleteExerciseResponse?: DeleteExerciseResponse;
   exercise?: Exercise;
   exerciseHistory?: ExerciseHistoryResponse;
   /** Истории упражнений по названию, запрошенные одним шагом. */

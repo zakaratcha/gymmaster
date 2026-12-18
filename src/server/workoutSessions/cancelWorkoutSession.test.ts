@@ -24,7 +24,7 @@ type StoredRows = {
 };
 
 type DbApi = {
-  migrate(): Promise<void>;
+  migrate(): void;
   cancel(auth: AuthContext, clientId: string, sessionId: string): Promise<true | undefined>;
   completedError: new () => Error;
   insertTrainer(): AuthContext;
@@ -141,7 +141,7 @@ describe('cancelWorkoutSession', () => {
 
   beforeAll(async () => {
     api = await loadDbApi();
-    await api.migrate();
+    api.migrate();
   });
 
   beforeEach(() => {

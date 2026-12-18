@@ -7,6 +7,10 @@ When('я нажимаю крестик «Закрыть» в шапке окна
   await new DialogBlock(this.page).clickClose();
 });
 
+When('я дважды нажимаю Escape, пока окно/форма ждёт ответа', async function (this: CustomWorld) {
+  await new DialogBlock(this.page).pressEscapeTwiceWhileLocked();
+});
+
 Then('крестик «Закрыть» в шапке окна/формы недоступен', async function (this: CustomWorld) {
   await new DialogBlock(this.page).expectCloseDisabled();
 });

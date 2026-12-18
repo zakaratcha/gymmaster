@@ -4,6 +4,7 @@ import { api } from '../api/api.service';
 import { ApiClient } from '../api/ApiClient';
 import type {
   CreateExerciseRequest,
+  DeleteExerciseResponse,
   ExerciseResponse,
   ExercisesListResponse,
   UpdateExerciseRequest
@@ -42,6 +43,10 @@ class ExercisesClient extends ApiClient {
 
   async update(id: string, payload: UpdateExerciseRequest): Promise<ExerciseResponse> {
     return await api.patch<ExerciseResponse>(this.getExerciseUrl(id), payload);
+  }
+
+  async delete(id: string): Promise<DeleteExerciseResponse> {
+    return await api.delete<DeleteExerciseResponse>(this.getExerciseUrl(id));
   }
 }
 

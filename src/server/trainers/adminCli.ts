@@ -149,11 +149,11 @@ async function run(argv: readonly string[]): Promise<string> {
     throw new AdminCliError(`Некорректный email: ${args.email}`);
   }
 
-  await migrate();
+  migrate();
 
   switch (args.command) {
     case 'create': {
-      return createAdmin(email);
+      return await createAdmin(email);
     }
     case 'grant': {
       return changePlatformAdmin(email, true);

@@ -45,6 +45,17 @@ export class DialogBlock extends Block {
     await expect(close).toBeDisabled();
   }
 
+  /**
+   * Два Escape подряд, пока закрытие недоступно. Сначала ждёт, что крестик заблокирован, а фокус ушёл с нажатой
+   * кнопки на `body`: раньше нажатие опередило бы запрос или попало бы в окно, а не мимо него.
+   */
+  async pressEscapeTwiceWhileLocked(): Promise<void> {
+    await this.expectCloseDisabled();
+    await expect(this.page.locator('body')).toBeFocused();
+    await this.page.keyboard.press('Escape');
+    await this.page.keyboard.press('Escape');
+  }
+
   async expectCloseTapTarget(): Promise<void> {
     await this.expectTapTarget(this.findBySelector('close'));
   }

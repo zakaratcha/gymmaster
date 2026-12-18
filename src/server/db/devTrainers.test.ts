@@ -18,7 +18,7 @@ type TrainerSnapshot = {
 type DbApi = {
   readonly devTrainerEmails: readonly string[];
   readonly devTrainerPassword: string;
-  migrate(): Promise<void>;
+  migrate(): void;
   seedDevTrainers(): Promise<void>;
   findExposedDevTrainerEmails(): Promise<readonly string[]>;
   hashPassword(plain: string): Promise<string>;
@@ -109,7 +109,7 @@ function expectSeedExercises(names: readonly string[]): void {
 
 beforeAll(async () => {
   api = await loadDbApi();
-  await api.migrate();
+  api.migrate();
 });
 
 beforeEach(() => {
@@ -121,8 +121,8 @@ afterAll(() => {
 });
 
 describe('migrate', () => {
-  it('не создаёт учёток', async () => {
-    await api.migrate();
+  it('не создаёт учёток', () => {
+    api.migrate();
 
     expect(api.trainers()).toEqual([]);
   });

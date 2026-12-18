@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizeStoredExerciseNames } from '../exercises/exerciseNames.ts';
-import { seedExercises } from '../exercises/exerciseSeed.ts';
 import { getSqlite } from './client.ts';
 
 /** SQL лежит рядом с модулем: `src/server/db/migrations` в dev, `dist/server/db/migrations` в сборке. */
@@ -44,7 +43,7 @@ function runSqlMigrationIfColumn(filename: string, table: string, column: string
   })();
 }
 
-export async function migrate(): Promise<void> {
+export function migrate(): void {
   runSqlMigration('0001_init.sql');
   runSqlMigration('0002_clients.sql');
   runSqlMigration('0003_exercises.sql');
@@ -54,11 +53,10 @@ export async function migrate(): Promise<void> {
   runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
   runSqlMigrationIfColumn('0009_drop_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
   normalizeStoredExerciseNames();
-  await seedExercises();
 }
 
-async function main(): Promise<void> {
-  await migrate();
+function main(): void {
+  migrate();
   console.info(`Database migrated: ${getSqlite().name}`);
 }
 
@@ -66,8 +64,5 @@ const directRun =
   process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
 if (directRun) {
-  void main().catch((error: unknown) => {
-    console.error(error);
-    process.exit(1);
-  });
+  main();
 }

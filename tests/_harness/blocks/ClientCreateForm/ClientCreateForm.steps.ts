@@ -15,6 +15,10 @@ When('я нажимаю «Создать» в форме клиента', async 
   await new ClientCreateFormBlock(this.page).submit();
 });
 
+Then('форма клиента открыта', async function (this: CustomWorld) {
+  await new ClientCreateFormBlock(this.page).expectOpen();
+});
+
 Then('форма клиента закрыта', async function (this: CustomWorld) {
   await new ClientCreateFormBlock(this.page).waitForHidden();
 });

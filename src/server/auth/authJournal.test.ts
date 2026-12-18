@@ -44,7 +44,7 @@ async function loadModules(): Promise<Modules> {
   const { PROD_RATE_LIMIT_CONFIG } = await import('./rateLimit.models.ts');
   const sessionStore = await import('./sessionStore.ts');
 
-  await migrate();
+  migrate();
 
   const readPasswordHash = (id: string): string | undefined =>
     getDb().select().from(trainers).where(eq(trainers.id, id)).get()?.password;

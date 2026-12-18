@@ -20,7 +20,7 @@ type ServiceModule = typeof import('./trainersAdminService.ts');
 type DbApi = {
   readonly service: ServiceModule;
   readonly exerciseSeedNames: readonly string[];
-  migrate(): Promise<void>;
+  migrate(): void;
   verifyPassword(plain: string, hash: string): Promise<boolean>;
   issueSession(trainerId: string, expectedPasswordHash: string): string | undefined;
   clearTrainers(): void;
@@ -102,7 +102,7 @@ function expectSeedExercises(names: readonly string[]): void {
 
 beforeAll(async () => {
   api = await loadDbApi();
-  await api.migrate();
+  api.migrate();
 });
 
 beforeEach(() => {

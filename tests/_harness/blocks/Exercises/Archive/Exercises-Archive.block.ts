@@ -7,6 +7,7 @@ export class ExercisesArchiveBlock extends Block {
   readonly selectors = {
     root: '.Exercises-Archive',
     emptyState: '.Exercises-ArchiveEmpty',
+    item: '.Exercises-ArchiveItem',
     exerciseName: '.Exercises-ArchiveName',
     error: '.Exercises-ArchiveError'
   };
@@ -62,6 +63,28 @@ export class ExercisesArchiveBlock extends Block {
         body: JSON.stringify({ error: 'Временная ошибка сервера' })
       });
     });
+  }
+
+  async clickDeleteByName(name: string): Promise<void> {
+    await this.waitForListReady();
+    await this.deleteButton(name).click();
+  }
+
+  /** Кнопки строки упражнения ровно с этими подписями. */
+  async expectItemButtons(name: string, labels: readonly string[]): Promise<void> {
+    await this.waitForListReady();
+    const item = this.findAllBySelector('item').filter({
+      has: this.page.locator(this.selectors.exerciseName).getByText(name, { exact: true })
+    });
+    await expect(item).toHaveCount(1);
+    await expect(item.getByRole('button')).toHaveText([...labels]);
+    for (const label of labels) {
+      await expect(item.getByRole('button', { name: `${label} ${name}`, exact: true })).toBeVisible();
+    }
+  }
+
+  private deleteButton(name: string): Locator {
+    return this.findBySelector('root').getByRole('button', { name: `Удалить ${name}`, exact: true });
   }
 
   private restoreButton(name: string): Locator {

@@ -2,7 +2,7 @@ import express, { type Router } from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.ts';
 import { validateCreateExerciseInput, validateUpdateExerciseInput } from './exerciseMapper.ts';
-import { createExercise, getExerciseById, listExercises, updateExercise } from './exercisesService.ts';
+import { createExercise, deleteExercise, getExerciseById, listExercises, updateExercise } from './exercisesService.ts';
 
 import '../auth/authContext.ts';
 
@@ -60,6 +60,22 @@ exercisesRouter.patch('/:id', async (req, res) => {
   }
 
   const result = await updateExercise(req.auth!, id, validation.value);
+  if (result === undefined) {
+    res.status(404).json({ error: 'not_found' });
+    return;
+  }
+
+  res.json(result);
+});
+
+exercisesRouter.delete('/:id', (req, res) => {
+  const id = req.params.id;
+  if (typeof id !== 'string' || id.length === 0) {
+    res.status(400).json({ error: 'Некорректный id' });
+    return;
+  }
+
+  const result = deleteExercise(req.auth!, id);
   if (result === undefined) {
     res.status(404).json({ error: 'not_found' });
     return;

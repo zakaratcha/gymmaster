@@ -15,7 +15,7 @@ type ReplacePasswordAndIssueSession = (
 ) => { ok: true; token: string } | { ok: false; reason: 'stale' | 'not-issued' };
 
 type DbApi = {
-  migrate(): Promise<void>;
+  migrate(): void;
   hashPassword(plain: string): Promise<string>;
   issueSession(trainerId: string, expectedPasswordHash: string): string | undefined;
   replacePasswordAndIssueSession: ReplacePasswordAndIssueSession;
@@ -86,7 +86,7 @@ describe('replacePasswordAndIssueSession', () => {
 
   beforeAll(async () => {
     api = await loadDbApi();
-    await api.migrate();
+    api.migrate();
     newHash = await api.hashPassword('new-secret-1');
   });
 

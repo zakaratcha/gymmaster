@@ -23,5 +23,5 @@ body:json {
 }
 
 docs {
-  Сначала login из auth-коллекции (cookie gm_session). Подставьте exerciseId из ответа create. Ожидается 200. Нужно хотя бы одно из полей name, notes, archived. name сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes: null очищает заметки; archived: true архивирует, false возвращает из архива.
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте exerciseId из ответа create. Ожидается 200 и exercise; used — есть ли оно хотя бы в одном плане или в одной тренировке. Нужно хотя бы одно из полей name, notes, archived. name сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes: null очищает заметки; archived: true архивирует, false возвращает из архива.
 }

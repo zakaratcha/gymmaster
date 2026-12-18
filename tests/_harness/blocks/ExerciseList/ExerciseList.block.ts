@@ -40,15 +40,30 @@ export class ExerciseListBlock extends Block {
       .click();
   }
 
-  async clickArchiveByName(name: string): Promise<void> {
+  async clickDeleteByName(name: string): Promise<void> {
     await this.waitForListReady();
-    await this.page.getByRole('button', { name: `Архивировать ${name}`, exact: true }).click();
+    await this.page.getByRole('button', { name: `Удалить ${name}`, exact: true }).click();
+  }
+
+  async expectNoArchiveButtons(): Promise<void> {
+    await this.waitForListReady();
+    await expect(this.findBySelector('root').getByRole('button', { name: /архивировать/i })).toHaveCount(0);
   }
 
   /** Строки рабочего списка идут ровно в этом порядке. */
   async expectExerciseNames(names: readonly string[]): Promise<void> {
     await this.waitForListReady();
     await expect(this.findAllBySelector('exerciseRow')).toHaveText([...names]);
+  }
+
+  async scrollToRow(name: string): Promise<void> {
+    await this.waitForListReady();
+    await this.list().item(name).scrollIntoViewIfNeeded();
+  }
+
+  async expectRowOutOfViewport(name: string): Promise<void> {
+    await this.waitForListReady();
+    await expect(this.list().item(name)).not.toBeInViewport();
   }
 
   async expectRowInViewport(name: string): Promise<void> {

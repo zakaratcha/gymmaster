@@ -1,0 +1,15 @@
+meta {
+  name: delete
+  type: http
+  seq: 4
+}
+
+delete {
+  url: {{baseUrl}}/api/exercises/{{exerciseId}}
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте exerciseId из ответа create. Ожидается 200. Неиспользованное упражнение удаляется насовсем: { "result": "deleted" }. Если оно есть хотя бы в одном плане или в одной тренировке, оно уходит в архив: { "result": "archived", "exercise": … } с archivedAt и used: true; у уже архивного archivedAt не меняется. Чужое или несуществующее упражнение — 404 not_found.
+}

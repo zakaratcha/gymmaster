@@ -16,7 +16,7 @@ type WorkoutSessionsService = typeof import('../workoutSessions/workoutSessionsS
 type SplitTagsService = typeof import('./splitTagsService.ts');
 
 type DbApi = {
-  migrate(): Promise<void>;
+  migrate(): void;
   createPlan: PlansService['createPlan'];
   updatePlan: PlansService['updatePlan'];
   createWorkoutSession: WorkoutSessionsService['createWorkoutSession'];
@@ -138,7 +138,7 @@ describe('сведение тега к пулу внутри транзакци�
 
   beforeAll(async () => {
     api = await loadDbApi();
-    await api.migrate();
+    api.migrate();
     const trainerId = randomUUID();
     api.insertTrainer(trainerId);
     auth = { trainerId, email: `split-tags-${trainerId}@local`, status: 'active', roles: [] };
@@ -205,7 +205,7 @@ describe('renameSplitTag', () => {
 
   beforeAll(async () => {
     api = await loadDbApi();
-    await api.migrate();
+    api.migrate();
     const trainerId = randomUUID();
     api.insertTrainer(trainerId);
     auth = { trainerId, email: `split-tags-${trainerId}@local`, status: 'active', roles: [] };

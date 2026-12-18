@@ -24,7 +24,7 @@ type DbApi = {
   readonly dataTableNames: readonly string[];
   /** Email dev-учёток из `DEV_TRAINER_EMAILS`. */
   readonly devTrainerEmails: readonly string[];
-  migrate(): Promise<void>;
+  migrate(): void;
   clear(): void;
   seedAccount(email: string, createdAt: string): string;
   trainerIds(): readonly string[];
@@ -253,7 +253,7 @@ let unmarked: readonly string[] = [];
 
 beforeAll(async () => {
   api = await loadDbApi();
-  await api.migrate();
+  api.migrate();
   unmarked = [...api.devTrainerEmails, legacyTrainer, 'x@local'];
 });
 

@@ -33,7 +33,7 @@ if (!config.cookieSecure) {
   );
 }
 
-await migrate();
+migrate();
 
 const exposedDevTrainerEmails = await findExposedDevTrainerEmails();
 if (exposedDevTrainerEmails.length > 0) {

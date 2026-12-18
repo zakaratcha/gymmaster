@@ -1,10 +1,15 @@
-import { type DataTable, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
+import {
+  addArchivedExerciseToPlanInOtherTab,
+  addExerciseToPlanInOtherTab,
+  deleteOnlyPlanInOtherTab
+} from '../../commands/exercises/otherTabExercises';
 import type { CustomWorld } from '../../world';
 import { ExerciseFormDialogBlock } from '../ExerciseFormDialog/ExerciseFormDialog.block';
 import { ExerciseListBlock } from '../ExerciseList/ExerciseList.block';
-import { ExercisesArchiveDialogBlock } from './ArchiveDialog/Exercises-ArchiveDialog.block';
+import { ExercisesDeleteDialogBlock } from './DeleteDialog/Exercises-DeleteDialog.block';
 import { ExercisesBlock } from './Exercises.block';
 
 When('я ищу упражнение {string}', async function (this: CustomWorld, query: string) {
@@ -59,11 +64,43 @@ When('я сохраняю упражнение', async function (this: CustomWor
   await form.waitForHidden();
 });
 
-When('я архивирую упражнение {string}', async function (this: CustomWorld, name: string) {
-  const list = new ExerciseListBlock(this.page);
-  await list.clickArchiveByName(name);
-  const dialog = new ExercisesArchiveDialogBlock(this.page);
-  await dialog.confirm();
+Given(
+  'строка упражнения {string} не помещается в окно без прокрутки',
+  async function (this: CustomWorld, name: string) {
+    await new ExerciseListBlock(this.page).expectRowOutOfViewport(name);
+  }
+);
+
+When('я прокручиваю список до упражнения {string}', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).scrollToRow(name);
+});
+
+When('я нажимаю «Удалить» у упражнения {string}', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).clickDeleteByName(name);
+  await new ExercisesDeleteDialogBlock(this.page).expectOpen();
+});
+
+When('я удаляю упражнение {string}', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).clickDeleteByName(name);
+  await new ExercisesDeleteDialogBlock(this.page).confirm();
+});
+
+When(
+  'я в другой вкладке добавляю упражнение {string} в план клиента {string}',
+  async function (this: CustomWorld, exerciseName: string, clientName: string) {
+    await addExerciseToPlanInOtherTab(this.page, exerciseName, clientName);
+  }
+);
+
+When(
+  'я в другой вкладке возвращаю упражнение {string} из архива, добавляю его в план клиента {string} и снова архивирую',
+  async function (this: CustomWorld, exerciseName: string, clientName: string) {
+    await addArchivedExerciseToPlanInOtherTab(this.page, exerciseName, clientName);
+  }
+);
+
+When('я в другой вкладке удаляю план клиента {string}', async function (this: CustomWorld, clientName: string) {
+  await deleteOnlyPlanInOtherTab(this.page, clientName);
 });
 
 When('я перезагружаю страницу упражнений', async function (this: CustomWorld) {
@@ -104,6 +141,10 @@ Then(
 
 Then('рабочий список упражнений идёт в порядке:', async function (this: CustomWorld, table: DataTable) {
   await new ExerciseListBlock(this.page).expectExerciseNames(table.raw().flat());
+});
+
+Then('в рабочем списке нет кнопок «Архивировать»', async function (this: CustomWorld) {
+  await new ExerciseListBlock(this.page).expectNoArchiveButtons();
 });
 
 Then('строка упражнения {string} видна в окне', async function (this: CustomWorld, name: string) {

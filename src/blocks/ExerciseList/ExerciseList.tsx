@@ -1,6 +1,6 @@
 import { type FC, type ReactNode, type SyntheticEvent, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
-import { ArchiveIcon } from '@radix-ui/react-icons';
+import { TrashIcon } from '@radix-ui/react-icons';
 
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { AlphabeticalList } from '../AlphabeticalList/AlphabeticalList';
@@ -17,7 +17,7 @@ type ExerciseListProps = {
   readonly revealId?: string;
   onRevealHandled?(): void;
   onEdit(exercise: Exercise): void;
-  onArchive(exercise: Exercise): void;
+  onDelete(exercise: Exercise): void;
 };
 
 export const ExerciseList: FC<ExerciseListProps> = ({
@@ -26,7 +26,7 @@ export const ExerciseList: FC<ExerciseListProps> = ({
   revealId,
   onRevealHandled,
   onEdit,
-  onArchive
+  onDelete
 }) => {
   const handleRowClick = useCallback(
     (event: SyntheticEvent<HTMLButtonElement>) => {
@@ -39,16 +39,16 @@ export const ExerciseList: FC<ExerciseListProps> = ({
     [exercises, onEdit]
   );
 
-  const handleArchiveClick = useCallback(
+  const handleDeleteClick = useCallback(
     (event: SyntheticEvent<HTMLButtonElement>) => {
       const item = event.currentTarget.closest(`.${cnExerciseList('Item')}`);
       const exerciseId = item?.querySelector<HTMLElement>('[data-exercise-id]')?.dataset.exerciseId;
       const exercise = exercises.find(entry => entry.id === exerciseId);
       if (exercise !== undefined) {
-        onArchive(exercise);
+        onDelete(exercise);
       }
     },
-    [exercises, onArchive]
+    [exercises, onDelete]
   );
 
   const renderItem = useCallback(
@@ -58,18 +58,18 @@ export const ExerciseList: FC<ExerciseListProps> = ({
           <span className={cnExerciseList('RowName')}>{exercise.name}</span>
         </button>
         <Button
-          aria-label={`Архивировать ${exercise.name}`}
-          className={cnExerciseList('ArchiveButton')}
+          aria-label={`Удалить ${exercise.name}`}
+          className={cnExerciseList('DeleteButton')}
           color='ghost'
-          onClick={handleArchiveClick}
+          onClick={handleDeleteClick}
           size='s'
           type='button'
         >
-          <ArchiveIcon aria-hidden='true' />
+          <TrashIcon aria-hidden='true' />
         </Button>
       </div>
     ),
-    [handleRowClick, handleArchiveClick]
+    [handleRowClick, handleDeleteClick]
   );
 
   return (

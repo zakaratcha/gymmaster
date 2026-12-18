@@ -11,7 +11,7 @@ process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
 type IssueSession = (trainerId: string, expectedPasswordHash: string) => string | undefined;
 
 type DbApi = {
-  migrate(): Promise<void>;
+  migrate(): void;
   hashPassword(plain: string): Promise<string>;
   issueSession: IssueSession;
   insertTrainer(id: string, email: string, passwordHash: string): void;
@@ -73,7 +73,7 @@ describe('issueSession', () => {
 
   beforeAll(async () => {
     api = await loadDbApi();
-    await api.migrate();
+    api.migrate();
     currentHash = await api.hashPassword('secret-123');
     api.insertTrainer(trainerId, `race-${trainerId}@local`, currentHash);
   });

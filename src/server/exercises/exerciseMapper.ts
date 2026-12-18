@@ -2,12 +2,13 @@ import type { Exercise } from '../../services/exercises/exercises.models.ts';
 import { cleanExerciseName } from '../../services/exercises/exercises.utils.ts';
 import type { ExerciseRow } from '../db/schema.ts';
 
-export function toPublicExercise(row: ExerciseRow): Exercise {
+export function toPublicExercise(row: ExerciseRow, used: boolean): Exercise {
   return {
     id: row.id,
     name: row.name,
     ...(row.notes === null ? {} : { notes: row.notes }),
-    ...(row.archivedAt === null ? {} : { archivedAt: row.archivedAt })
+    ...(row.archivedAt === null ? {} : { archivedAt: row.archivedAt }),
+    used
   };
 }
 

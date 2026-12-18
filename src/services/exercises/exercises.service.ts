@@ -1,5 +1,10 @@
 import { exercisesClient } from './exercises.client';
-import type { CreateExerciseRequest, Exercise, UpdateExerciseRequest } from './exercises.models.ts';
+import type {
+  CreateExerciseRequest,
+  DeleteExerciseResponse,
+  Exercise,
+  UpdateExerciseRequest
+} from './exercises.models.ts';
 
 export async function listExercises(includeArchived = false): Promise<readonly Exercise[]> {
   const response = await exercisesClient.list(includeArchived);
@@ -19,4 +24,8 @@ export async function getExerciseById(id: string): Promise<Exercise> {
 export async function updateExercise(id: string, payload: UpdateExerciseRequest): Promise<Exercise> {
   const response = await exercisesClient.update(id, payload);
   return response.exercise;
+}
+
+export async function deleteExercise(id: string): Promise<DeleteExerciseResponse> {
+  return await exercisesClient.delete(id);
 }

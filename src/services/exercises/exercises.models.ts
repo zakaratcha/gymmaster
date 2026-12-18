@@ -3,6 +3,8 @@ export type Exercise = {
   readonly name: string;
   readonly notes?: string;
   readonly archivedAt?: string;
+  /** Есть хотя бы в одном плане или в одной тренировке тренера. */
+  readonly used: boolean;
 };
 
 export type CreateExerciseRequest = {
@@ -23,3 +25,8 @@ export type ExercisesListResponse = {
 export type ExerciseResponse = {
   readonly exercise: Exercise;
 };
+
+/** Неиспользованное упражнение удалено насовсем, используемое перенесено в архив или осталось в нём. */
+export type DeleteExerciseResponse =
+  | { readonly result: 'deleted' }
+  | { readonly result: 'archived'; readonly exercise: Exercise };

@@ -257,6 +257,22 @@ async function stopProcess(child: ChildProcess): Promise<void> {
   }
 }
 
+/** Перезапускает сервер на той же БД; вывод прежнего процесса забывается: по нему ждут строку о прослушивании. */
+export async function restartProductionServer(
+  server: ProductionServer,
+  vars: Readonly<Record<string, string>> = {}
+): Promise<ProductionServerStart> {
+  if (server.process === undefined) {
+    throw new Error('Прод-сервер сценария не запущен');
+  }
+
+  await stopProcess(server.process);
+  server.output.length = 0;
+  server.process = undefined;
+  server.start = undefined;
+  return await startProductionServer(server, vars);
+}
+
 /** Завершает процесс сервера, освобождает занятый порт и удаляет временный каталог. */
 export async function stopProductionServer(server: ProductionServer): Promise<void> {
   try {

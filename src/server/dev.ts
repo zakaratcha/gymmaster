@@ -17,7 +17,7 @@ import { apiRouter } from './routes.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-await migrate();
+migrate();
 await seedDevTrainers();
 
 async function main(): Promise<void> {

@@ -18,6 +18,7 @@ type ExercisesArchiveProps = {
   readonly restoring: boolean;
   readonly error: string | undefined;
   onRestore(exercise: Exercise): void;
+  onDelete(exercise: Exercise): void;
 };
 
 export const ExercisesArchive: FC<ExercisesArchiveProps> = ({
@@ -25,7 +26,8 @@ export const ExercisesArchive: FC<ExercisesArchiveProps> = ({
   searchActive,
   restoring,
   error,
-  onRestore
+  onRestore,
+  onDelete
 }) => {
   return (
     <section className={cnExercisesArchive()}>
@@ -36,7 +38,13 @@ export const ExercisesArchive: FC<ExercisesArchiveProps> = ({
       ) : (
         <ExercisesArchiveList>
           {exercises.map(exercise => (
-            <ExercisesArchiveItem key={exercise.id} exercise={exercise} restoring={restoring} onRestore={onRestore} />
+            <ExercisesArchiveItem
+              key={exercise.id}
+              exercise={exercise}
+              restoring={restoring}
+              onDelete={onDelete}
+              onRestore={onRestore}
+            />
           ))}
         </ExercisesArchiveList>
       )}

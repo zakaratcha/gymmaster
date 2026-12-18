@@ -8,6 +8,7 @@ import {
   requireScenarioTrainer
 } from '../commands/admin/scenarioTrainer';
 import { DEFAULT_ADDRESS_ALIAS, scenarioAddress } from '../commands/auth/scenarioAddresses';
+import { deleteProductionExercise, listProductionExercises } from '../commands/productionServer/productionExercises';
 import {
   createProductionAccount,
   findNonLoopbackIpv4,
@@ -17,8 +18,10 @@ import {
   prepareProductionServer,
   probeProductionServer,
   type ProductionServer,
+  type ProductionServerStart,
   productionServerUrl,
   productionStartupOutput,
+  restartProductionServer,
   startProductionServer
 } from '../commands/productionServer/productionServer';
 import { isClearingSetCookie, rawLogin, rawLogout, setCookieAttributes } from '../commands/productionServer/rawAuth';
@@ -52,7 +55,10 @@ function parseVariable(assignment: string): Readonly<Record<string, string>> {
 
 async function startListening(this: ApiWorld, vars: Readonly<Record<string, string>>): Promise<void> {
   const server = await ensureProductionServer.call(this);
-  const start = await startProductionServer(server, vars);
+  expectListening(server, await startProductionServer(server, vars));
+}
+
+function expectListening(server: ProductionServer, start: ProductionServerStart): void {
   if (start.status !== 'listening') {
     throw new Error(`Прод-сервер завершился с кодом ${String(start.code)}:\n${server.output.join('\n')}`);
   }
@@ -91,12 +97,16 @@ async function loginRaw(
   this.loginSetCookie = response.sessionSetCookie;
 }
 
-async function logoutRaw(this: ApiWorld, baseUrl: string, headers?: Record<string, string>): Promise<void> {
+function requireLoginSetCookie(this: ApiWorld): string {
   if (this.loginSetCookie === undefined) {
     throw new Error('Учётка сценария не входила сырым запросом');
   }
 
-  const response = await rawLogout(baseUrl, this.loginSetCookie, headers);
+  return this.loginSetCookie;
+}
+
+async function logoutRaw(this: ApiWorld, baseUrl: string, headers?: Record<string, string>): Promise<void> {
+  const response = await rawLogout(baseUrl, requireLoginSetCookie.call(this), headers);
   expect(response.status).toBe(204);
   this.sessionSetCookie = response.sessionSetCookie;
 }
@@ -143,6 +153,27 @@ Given('созданная учётка вошла в прод-сервер с п
 Given('созданная учётка вошла в dev-сервер с паролем {string}', async function (this: ApiWorld, password: string) {
   await loginRaw.call(this, getBaseUrl(), password, devHeaders());
   requireSessionSetCookie.call(this);
+});
+
+Given('созданная учётка удалила на прод-сервере все упражнения стартового набора', async function (this: ApiWorld) {
+  const server = requireProductionServer.call(this);
+  const cookie = requireLoginSetCookie.call(this);
+  const exercises = await listProductionExercises(server, cookie);
+  // Пустой список до удаления прошёл бы сценарий вхолостую.
+  expect(exercises.length).toBeGreaterThan(0);
+  for (const { id } of exercises) {
+    expect(await deleteProductionExercise(server, cookie, id)).toEqual({ result: 'deleted' });
+  }
+  expect(await listProductionExercises(server, cookie)).toEqual([]);
+});
+
+When('прод-сервер перезапускается без настройки окружения', async function (this: ApiWorld) {
+  const server = requireProductionServer.call(this);
+  expectListening(server, await restartProductionServer(server));
+});
+
+When('созданная учётка запрашивает на прод-сервере список упражнений с архивными', async function (this: ApiWorld) {
+  this.exercises = await listProductionExercises(requireProductionServer.call(this), requireLoginSetCookie.call(this));
 });
 
 When('запускается прод-сервер без настройки окружения', async function (this: ApiWorld) {
