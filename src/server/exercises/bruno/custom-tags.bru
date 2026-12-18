@@ -1,0 +1,15 @@
+meta {
+  name: custom-tags
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/exercises/custom-tags
+  body: none
+  auth: none
+}
+
+docs {
+  Сначала login из auth-коллекции (cookie gm_session). Ожидается 200 и { "customTags": [...] }: по одному разу каждый свой тег тренера, который стоит хотя бы у одного его упражнения, рабочего или архивного, по алфавиту по-русски. Тегов других тренеров в списке нет. Без авторизации — 403.
+}

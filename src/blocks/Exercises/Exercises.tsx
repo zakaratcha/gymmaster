@@ -7,10 +7,18 @@ import type { CreateExerciseRequest, Exercise } from '../../services/exercises/e
 import {
   createExercise,
   deleteExercise,
+  listCustomTags,
   listExercises,
   updateExercise
 } from '../../services/exercises/exercises.service';
 import { selectExercises } from '../../services/exercises/exercises.utils';
+import {
+  type Equipment,
+  type ExerciseTags,
+  type MuscleGroup,
+  noExerciseTags
+} from '../../services/exercises/exerciseTags.models';
+import { cleanCustomTags, resolveCustomTag, sortCustomTags } from '../../services/exercises/exerciseTags.utils';
 import { sortByName } from '../../services/util/collation.utils';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
@@ -42,6 +50,12 @@ type ExercisesState = {
   editExercise?: Exercise;
   formName: string;
   formNotes: string;
+  formMuscleGroups: readonly MuscleGroup[];
+  formEquipment: readonly Equipment[];
+  formCustomTags: readonly string[];
+  /** Свои теги в открытой форме: теги тренера, теги упражнения и добавленные; снятый тег остаётся до закрытия. */
+  customTagOptions: readonly string[];
+  customTagInput: string;
   submitting: boolean;
   formError?: string;
   deleteTarget?: Exercise;
@@ -67,6 +81,13 @@ type ExercisesState = {
   closeEditForm(): void;
   setFormName(value: string): void;
   setFormNotes(value: string): void;
+  setFormTags(value: ExerciseTags): void;
+  setFormMuscleGroups(value: readonly MuscleGroup[]): void;
+  setFormEquipment(value: readonly Equipment[]): void;
+  setFormCustomTags(value: readonly string[]): void;
+  setCustomTagInput(value: string): void;
+  offerCustomTags(trainerTags: readonly string[]): void;
+  addCustomTag(): void;
   setSubmitting(value: boolean): void;
   setFormError(value: string | undefined): void;
   openDeleteDialog(exercise: Exercise): void;
@@ -79,6 +100,7 @@ type ExercisesState = {
   setRevealExerciseId(value: string | undefined): void;
   get activeExercises(): Exercise[];
   get archivedExercises(): Exercise[];
+  get formTags(): ExerciseTags;
 };
 
 function buildCreatePayload(name: string, notes: string): CreateExerciseRequest | undefined {
@@ -122,6 +144,11 @@ export const Exercises: FC = observer(() => {
     createFormOpen: false,
     formName: '',
     formNotes: '',
+    formMuscleGroups: [],
+    formEquipment: [],
+    formCustomTags: [],
+    customTagOptions: [],
+    customTagInput: '',
     submitting: false,
     deleteSubmitting: false,
     restoring: false,
@@ -160,12 +187,14 @@ export const Exercises: FC = observer(() => {
       this.editExercise = undefined;
       this.formName = '';
       this.formNotes = '';
+      this.setFormTags(noExerciseTags);
       this.formError = undefined;
     },
     openEditForm(exercise) {
       this.editExercise = exercise;
       this.formName = exercise.name;
       this.formNotes = exercise.notes ?? '';
+      this.setFormTags(exercise);
       this.formError = undefined;
       this.notice = undefined;
       this.createFormOpen = true;
@@ -179,6 +208,37 @@ export const Exercises: FC = observer(() => {
     },
     setFormNotes(value) {
       this.formNotes = value;
+    },
+    setFormTags({ muscleGroups, equipment, customTags }) {
+      this.formMuscleGroups = muscleGroups;
+      this.formEquipment = equipment;
+      this.formCustomTags = customTags;
+      this.customTagOptions = customTags;
+      this.customTagInput = '';
+    },
+    setFormMuscleGroups(value) {
+      this.formMuscleGroups = value;
+    },
+    setFormEquipment(value) {
+      this.formEquipment = value;
+    },
+    setFormCustomTags(value) {
+      this.formCustomTags = value;
+    },
+    setCustomTagInput(value) {
+      this.customTagInput = value;
+    },
+    offerCustomTags(trainerTags) {
+      // Теги тренера — первыми: у тега, введённого до загрузки списка, остаётся их написание.
+      this.customTagOptions = sortCustomTags(cleanCustomTags([...trainerTags, ...this.customTagOptions]));
+    },
+    addCustomTag() {
+      const tag = resolveCustomTag(this.customTagOptions, this.customTagInput);
+      this.customTagInput = '';
+      if (tag !== undefined) {
+        this.customTagOptions = sortCustomTags(cleanCustomTags([...this.customTagOptions, tag]));
+        this.formCustomTags = cleanCustomTags([...this.formCustomTags, tag]);
+      }
     },
     setSubmitting(value) {
       this.submitting = value;
@@ -217,6 +277,13 @@ export const Exercises: FC = observer(() => {
     },
     get archivedExercises() {
       return selectExercises(this.exercises, true, this.searchQuery);
+    },
+    get formTags() {
+      return {
+        muscleGroups: this.formMuscleGroups,
+        equipment: this.formEquipment,
+        customTags: this.formCustomTags
+      };
     }
   }));
 
@@ -237,6 +304,29 @@ export const Exercises: FC = observer(() => {
   useEffect(() => {
     void loadExercises();
   }, [loadExercises]);
+
+  useEffect(() => {
+    if (!state.createFormOpen) {
+      return;
+    }
+
+    let formClosed = false;
+    const offerTrainerTags = async (): Promise<void> => {
+      try {
+        const trainerTags = await listCustomTags();
+        if (!formClosed) {
+          state.offerCustomTags(trainerTags);
+        }
+      } catch {
+        // Без списка форма работает с тегами упражнения, а прежнее написание тега выберет сервер.
+      }
+    };
+    void offerTrainerTags();
+
+    return () => {
+      formClosed = true;
+    };
+  }, [state, state.createFormOpen]);
 
   const handleCreateCancel = useCallback(() => {
     if (state.submitting) {
@@ -265,14 +355,16 @@ export const Exercises: FC = observer(() => {
         return;
       }
 
+      state.addCustomTag();
       state.setSubmitting(true);
       try {
         const savedExercise =
           state.editExercise === undefined
-            ? await createExercise(
-                buildCreatePayload(state.formName, state.formNotes) ?? { name: state.formName.trim() }
-              )
-            : await updateExercise(state.editExercise.id, payload);
+            ? await createExercise({
+                ...(buildCreatePayload(state.formName, state.formNotes) ?? { name: state.formName.trim() }),
+                ...state.formTags
+              })
+            : await updateExercise(state.editExercise.id, { ...payload, ...state.formTags });
         if (state.editExercise === undefined) {
           state.setExercises(sortByName([...state.exercises, savedExercise]));
         } else {
@@ -412,11 +504,21 @@ export const Exercises: FC = observer(() => {
 
       {state.createFormOpen && (
         <ExerciseFormDialog
+          customTagInput={state.customTagInput}
+          customTagOptions={state.customTagOptions}
+          customTags={state.formCustomTags}
+          equipment={state.formEquipment}
           error={state.formError}
           mode={state.editExercise === undefined ? 'create' : 'edit'}
+          muscleGroups={state.formMuscleGroups}
           name={state.formName}
           notes={state.formNotes}
           onCancel={state.editExercise === undefined ? handleCreateCancel : handleEditCancel}
+          onCustomTagAdd={state.addCustomTag}
+          onCustomTagInputChange={state.setCustomTagInput}
+          onCustomTagsChange={state.setFormCustomTags}
+          onEquipmentChange={state.setFormEquipment}
+          onMuscleGroupsChange={state.setFormMuscleGroups}
           onNameChange={state.setFormName}
           onNotesChange={state.setFormNotes}
           onSubmit={saveExercise}

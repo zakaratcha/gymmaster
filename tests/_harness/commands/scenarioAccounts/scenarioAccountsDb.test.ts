@@ -44,6 +44,7 @@ async function loadDbApi(): Promise<DbApi> {
     clients,
     clientSplitTags,
     exercises,
+    exerciseTags,
     plannedExercises,
     plannedSets,
     plannedWorkouts,
@@ -57,6 +58,7 @@ async function loadDbApi(): Promise<DbApi> {
     clients,
     clientSplitTags,
     exercises,
+    exerciseTags,
     plannedExercises,
     plannedSets,
     plannedWorkouts,
@@ -134,6 +136,17 @@ async function loadDbApi(): Promise<DbApi> {
         .run();
       const exerciseId = randomUUID();
       db.insert(exercises).values({ id: exerciseId, trainerId, name: 'Жим', createdAt: at, updatedAt: at }).run();
+      db.insert(exerciseTags)
+        .values({
+          id: randomUUID(),
+          trainerId,
+          exerciseId,
+          kind: 'custom',
+          tag: 'Резинка',
+          tagKey: 'резинка',
+          createdAt: at
+        })
+        .run();
       const plannedWorkoutId = randomUUID();
       db.insert(plannedWorkouts)
         .values({
@@ -210,10 +223,11 @@ let api: DbApi;
 /** Учётки фикстуры: id по email. */
 type Accounts = Readonly<Record<string, string>>;
 
-/** Строки данных одной учётки фикстуры по таблицам: сессия, клиент, сплит-тег, упражнение, план, две тренировки. */
+/** Строки данных одной учётки фикстуры по таблицам: сессия, клиент, сплит-тег, упражнение с тегом, план, две тренировки. */
 const ROWS_PER_ACCOUNT = {
   client_split_tags: 1,
   clients: 1,
+  exercise_tags: 1,
   exercises: 1,
   planned_exercises: 1,
   planned_sets: 1,

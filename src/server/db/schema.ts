@@ -65,6 +65,33 @@ export const exercises = sqliteTable(
   ]
 );
 
+/** Вид тега упражнения: группа мышц, оборудование или свой тег тренера. */
+export type ExerciseTagKind = 'custom' | 'equipment' | 'muscle_group';
+
+export const exerciseTags = sqliteTable(
+  'exercise_tags',
+  {
+    id: text('id').primaryKey(),
+    trainerId: text('trainer_id')
+      .notNull()
+      .references(() => trainers.id, { onDelete: 'cascade' }),
+    exerciseId: text('exercise_id')
+      .notNull()
+      .references(() => exercises.id, { onDelete: 'cascade' }),
+    kind: text('kind').$type<ExerciseTagKind>().notNull(),
+    /** Код группы или оборудования, у своего тега — написание. */
+    tag: text('tag').notNull(),
+    tagKey: text('tag_key').notNull(),
+    createdAt: text('created_at').notNull()
+  },
+  table => [
+    index('idx_exercise_tags_trainer_kind_key').on(table.trainerId, table.kind, table.tagKey),
+    unique().on(table.exerciseId, table.kind, table.tagKey),
+    check('chk_exercise_tags_kind', sql`${table.kind} in ('muscle_group', 'equipment', 'custom')`),
+    check('chk_exercise_tags_tag', sql`length(trim(${table.tag})) > 0`)
+  ]
+);
+
 export const plannedWorkouts = sqliteTable(
   'planned_workouts',
   {
@@ -243,6 +270,7 @@ export type TrainerRow = typeof trainers.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;
 export type ExerciseRow = typeof exercises.$inferSelect;
+export type ExerciseTagRow = typeof exerciseTags.$inferSelect;
 export type PlannedWorkoutRow = typeof plannedWorkouts.$inferSelect;
 export type PlannedExerciseRow = typeof plannedExercises.$inferSelect;
 export type PlannedSetRow = typeof plannedSets.$inferSelect;

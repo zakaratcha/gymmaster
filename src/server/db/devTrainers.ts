@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { hashPassword, verifyPassword } from '../auth/password.ts';
-import { buildExerciseSeedRows } from '../exercises/exerciseSeed.ts';
+import { insertExerciseSeed } from '../exercises/exerciseSeed.ts';
 import { getDb, getSqlite } from './client.ts';
-import { exercises, trainers } from './schema.ts';
+import { trainers } from './schema.ts';
 
 /** Dev-only пароль dev-учёток (ADMIN-BOOT-001): опубликован в README. */
 export const DEV_TRAINER_PASSWORD = 'changeme';
@@ -46,7 +46,7 @@ export async function seedDevTrainers(): Promise<void> {
           updatedAt: now
         })
         .run();
-      db.insert(exercises).values(buildExerciseSeedRows(id, now)).run();
+      insertExerciseSeed(id, now);
     })();
   }
 }

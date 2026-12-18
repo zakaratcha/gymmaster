@@ -106,6 +106,18 @@ export function insertLegacyExercise(server: ProductionServer, legacy: LegacySet
   }
 }
 
+/** Архивное упражнение тренера базы: название записывается как есть. */
+export function insertLegacyArchivedExercise(server: ProductionServer, legacy: LegacySetsDatabase, name: string): void {
+  const db = openDatabase(server);
+  const now = new Date().toISOString();
+  try {
+    const id = ensureExercise(db, legacy, name, now);
+    db.prepare('UPDATE exercises SET archived_at = ? WHERE id = ?').run(now, id);
+  } finally {
+    db.close();
+  }
+}
+
 /** Запускает прод-сервер на базе прежней версии по HTTP и ждёт прослушивания. */
 export async function startOnLegacyDatabase(server: ProductionServer): Promise<void> {
   const start = await startProductionServer(server, { GYMMASTER_COOKIE_SECURE: 'false' });
@@ -177,7 +189,8 @@ export type LegacySetsResponses = {
   active?: WorkoutSessionActiveResponse;
 };
 
-async function login(server: ProductionServer, legacy: LegacySetsDatabase): Promise<string> {
+/** Cookie сессии тренера базы после входа в прод-сервер. */
+export async function loginLegacyTrainer(server: ProductionServer, legacy: LegacySetsDatabase): Promise<string> {
   const response = await rawLogin(productionServerUrl(server), { email: legacy.email, password: legacy.password });
   if (response.status !== 200 || response.sessionSetCookie === undefined) {
     throw new Error(`Вход в прод-сервер не удался: ${String(response.status)}`);
@@ -209,7 +222,7 @@ export async function readLegacyCompleted(
     throw new Error('В базе нет завершённой тренировки');
   }
 
-  const cookie = await login(server, legacy);
+  const cookie = await loginLegacyTrainer(server, legacy);
   return {
     completed: await getJson(
       server,
@@ -230,7 +243,7 @@ export async function readLegacyActive(
     throw new Error('В базе нет тренировки в процессе');
   }
 
-  const cookie = await login(server, legacy);
+  const cookie = await loginLegacyTrainer(server, legacy);
   return { active: await getJson(server, cookie, `${sessionsPath(session.clientId)}/active`) };
 }
 
@@ -239,6 +252,6 @@ export async function readLegacyExercises(
   server: ProductionServer,
   legacy: LegacySetsDatabase
 ): Promise<ExercisesListResponse> {
-  const cookie = await login(server, legacy);
+  const cookie = await loginLegacyTrainer(server, legacy);
   return await getJson(server, cookie, '/api/exercises');
 }

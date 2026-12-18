@@ -34,6 +34,26 @@
     То список упражнений через API содержит стартовый набор
     И список клиентов через API пуст
 
+  Сценарий: Теги стартового набора новой учётки
+    Допустим создана учётка сценария с паролем "secret-123"
+    Когда созданный тренер запрашивает список упражнений через API
+    То список упражнений через API целиком с тегами и без своих тегов:
+      | упражнение              | muscleGroups                   | equipment   |
+      | Приседание со штангой   | quads, glutes                  | free_weight |
+      | Жим лёжа                | chest, triceps                 | free_weight |
+      | Становая тяга           | hamstrings, glutes, lower_back | free_weight |
+      | Тяга верхнего блока     | lats                           | machine     |
+      | Тяга штанги в наклоне   | lats                           | free_weight |
+      | Жим гантелей            | chest                          | free_weight |
+      | Выпады                  | quads, glutes                  | free_weight |
+      | Румынская тяга          | hamstrings, glutes             | free_weight |
+      | Подтягивания            | lats, biceps                   | none        |
+      | Отжимания               | chest, triceps                 | none        |
+      | Планка                  | abs                            | none        |
+      | Сгибание рук со штангой | biceps                         | free_weight |
+      | Разгибание рук на блоке | triceps                        | machine     |
+      | Подъём на носки         | calves                         | machine     |
+
   Сценарий: Занятый email
     Допустим создана учётка сценария с паролем "secret-123"
     Когда я создаю учётку через API с email учётки сценария с заглавной первой буквой и паролем "secret-123"

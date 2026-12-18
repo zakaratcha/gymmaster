@@ -5,8 +5,8 @@ import type { AdminTrainer, AdminTrainersResponse } from '../../services/trainer
 import type { AuthContext } from '../auth/authContext.ts';
 import { hashPassword } from '../auth/password.ts';
 import { getDb, getSqlite } from '../db/client.ts';
-import { exercises, sessions, type TrainerRow, trainers } from '../db/schema.ts';
-import { buildExerciseSeedRows } from '../exercises/exerciseSeed.ts';
+import { sessions, type TrainerRow, trainers } from '../db/schema.ts';
+import { insertExerciseSeed } from '../exercises/exerciseSeed.ts';
 import {
   normalizeEmail,
   toAdminTrainer,
@@ -103,10 +103,7 @@ export async function createTrainerAccount(
         throw new Error('Failed to create trainer');
       }
 
-      const seedInsert = db.insert(exercises).values(buildExerciseSeedRows(id, now)).run();
-      if (seedInsert.changes === 0) {
-        throw new Error('Failed to seed exercises');
-      }
+      insertExerciseSeed(id, now);
     })();
   } catch (error) {
     if (isEmailUniqueError(error)) {

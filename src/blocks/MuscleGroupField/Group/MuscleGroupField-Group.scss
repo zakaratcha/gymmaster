@@ -1,0 +1,13 @@
+.MuscleGroupField-Group {
+  max-width: 100%;
+
+  // Группа с вложенными занимает строку целиком, группы без вложенных стоят в ряд.
+  &_nested {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: var(--space-sm);
+
+    width: 100%;
+  }
+}

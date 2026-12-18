@@ -1,4 +1,6 @@
-export type Exercise = {
+import type { ExerciseTags } from './exerciseTags.models.ts';
+
+export type Exercise = ExerciseTags & {
   readonly id: string;
   readonly name: string;
   readonly notes?: string;
@@ -7,12 +9,13 @@ export type Exercise = {
   readonly used: boolean;
 };
 
-export type CreateExerciseRequest = {
+export type CreateExerciseRequest = Partial<ExerciseTags> & {
   readonly name: string;
   readonly notes?: string;
 };
 
-export type UpdateExerciseRequest = {
+/** Каждый переданный список тегов целиком заменяет прежний. */
+export type UpdateExerciseRequest = Partial<ExerciseTags> & {
   readonly name?: string;
   readonly notes?: string | null;
   readonly archived?: boolean;
@@ -20,6 +23,11 @@ export type UpdateExerciseRequest = {
 
 export type ExercisesListResponse = {
   readonly exercises: readonly Exercise[];
+};
+
+/** Свои теги тренера, которые стоят хотя бы у одного его упражнения, по алфавиту. */
+export type CustomTagsResponse = {
+  readonly customTags: readonly string[];
 };
 
 export type ExerciseResponse = {

@@ -17,10 +17,15 @@ headers {
 body:json {
   {
     "name": "Тяга сумо",
-    "notes": "Спину держать прямо"
+    "notes": "Спину держать прямо",
+    "muscleGroups": ["lats", "biceps"],
+    "equipment": ["free_weight", "accessory"],
+    "customTags": ["Резинка"]
   }
 }
 
 docs {
   Сначала login из auth-коллекции (cookie gm_session). Ожидается 201 и exercise с id и used: false (новое упражнение не используется). name обязателен и сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes необязателен.
+
+  Списки тегов необязательны, без них они пустые. muscleGroups — коды групп мышц: upper, chest, back, lats, traps, shoulders, arms, biceps, triceps, forearms, legs, quads, hamstrings, glutes, calves, adductors, core, abs, obliques, lower_back. equipment — machine, free_weight, accessory в любом сочетании или только none. customTags — свои теги: без пробелов по краям, пустые не сохраняются, одинаковые без учёта регистра — один тег в прежнем написании тренера. В ответе muscleGroups и equipment идут в порядке каталога, customTags — по алфавиту. Ошибки 400: список тегов — не список строк (в том числе null), неизвестная группа или оборудование, none вместе с другим оборудованием.
 }

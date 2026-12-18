@@ -52,6 +52,8 @@ export class ApiWorld extends World {
   completedWorkoutSessions?: readonly CompletedWorkoutSessionSummary[];
   /** Ответ API на последнее удаление упражнения. */
   deleteExerciseResponse?: DeleteExerciseResponse;
+  /** Свои теги тренера из последнего ответа со списком. */
+  customTags?: readonly string[];
   exercise?: Exercise;
   exerciseHistory?: ExerciseHistoryResponse;
   /** Истории упражнений по названию, запрошенные одним шагом. */

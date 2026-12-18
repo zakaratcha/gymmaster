@@ -18,10 +18,15 @@ body:json {
   {
     "name": "Тяга румынская",
     "notes": null,
-    "archived": false
+    "archived": false,
+    "muscleGroups": ["lats", "biceps"],
+    "equipment": ["free_weight", "accessory"],
+    "customTags": ["Резинка"]
   }
 }
 
 docs {
-  Сначала login из auth-коллекции (cookie gm_session). Подставьте exerciseId из ответа create. Ожидается 200 и exercise; used — есть ли оно хотя бы в одном плане или в одной тренировке. Нужно хотя бы одно из полей name, notes, archived. name сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes: null очищает заметки; archived: true архивирует, false возвращает из архива.
+  Сначала login из auth-коллекции (cookie gm_session). Подставьте exerciseId из ответа create. Ожидается 200 и exercise; used — есть ли оно хотя бы в одном плане или в одной тренировке. Нужно хотя бы одно из полей name, notes, archived, muscleGroups, equipment, customTags. name сохраняется без пробелов по краям и без повторяющихся пробелов внутри; notes: null очищает заметки; archived: true архивирует, false возвращает из архива.
+
+  Каждый переданный список тегов целиком заменяет прежний, пустой снимает все теги этого вида, не переданный не меняется. muscleGroups — коды групп мышц: upper, chest, back, lats, traps, shoulders, arms, biceps, triceps, forearms, legs, quads, hamstrings, glutes, calves, adductors, core, abs, obliques, lower_back. equipment — machine, free_weight, accessory в любом сочетании или только none. customTags — свои теги: без пробелов по краям, пустые не сохраняются, одинаковые без учёта регистра — один тег в прежнем написании тренера. В ответе muscleGroups и equipment идут в порядке каталога, customTags — по алфавиту. Ошибки 400: список тегов — не список строк (в том числе null), неизвестная группа или оборудование, none вместе с другим оборудованием.
 }

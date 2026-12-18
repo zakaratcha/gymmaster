@@ -11,6 +11,11 @@ export async function listExercises(includeArchived = false): Promise<readonly E
   return response.exercises;
 }
 
+export async function listCustomTags(): Promise<readonly string[]> {
+  const response = await exercisesClient.listCustomTags();
+  return response.customTags;
+}
+
 export async function createExercise(payload: CreateExerciseRequest): Promise<Exercise> {
   const response = await exercisesClient.create(payload);
   return response.exercise;

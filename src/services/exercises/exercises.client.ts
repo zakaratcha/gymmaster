@@ -4,6 +4,7 @@ import { api } from '../api/api.service';
 import { ApiClient } from '../api/ApiClient';
 import type {
   CreateExerciseRequest,
+  CustomTagsResponse,
   DeleteExerciseResponse,
   ExerciseResponse,
   ExercisesListResponse,
@@ -31,6 +32,10 @@ class ExercisesClient extends ApiClient {
       cache: { disabled: true },
       params: includeArchived ? { includeArchived: 'true' } : undefined
     });
+  }
+
+  async listCustomTags(): Promise<CustomTagsResponse> {
+    return await api.get<CustomTagsResponse>(`${this.getExercisesUrl()}/custom-tags`, { cache: { disabled: true } });
   }
 
   async create(payload: CreateExerciseRequest): Promise<ExerciseResponse> {

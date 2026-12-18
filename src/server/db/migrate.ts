@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { normalizeStoredExerciseNames } from '../exercises/exerciseNames.ts';
+import { tagExistingSeedExercises } from '../exercises/exerciseSeedTags.ts';
 import { getSqlite } from './client.ts';
 
 /** SQL лежит рядом с модулем: `src/server/db/migrations` в dev, `dist/server/db/migrations` в сборке. */
@@ -43,6 +44,26 @@ function runSqlMigrationIfColumn(filename: string, table: string, column: string
   })();
 }
 
+function hasTable(table: string): boolean {
+  const row = getSqlite().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  return row !== undefined;
+}
+
+/**
+ * Миграция, создающая таблицу: признак применения — сама таблица. `fill` заполняет её один раз, в той же транзакции:
+ * при сбое не остаётся и таблицы, и следующий запуск повторит миграцию целиком.
+ */
+function runSqlMigrationUnlessTable(filename: string, table: string, fill: () => void): void {
+  const sqlite = getSqlite();
+  const sql = readMigration(filename);
+  sqlite.transaction(() => {
+    if (!hasTable(table)) {
+      sqlite.exec(sql);
+      fill();
+    }
+  })();
+}
+
 export function migrate(): void {
   runSqlMigration('0001_init.sql');
   runSqlMigration('0002_clients.sql');
@@ -53,6 +74,7 @@ export function migrate(): void {
   runSqlMigrationUnlessColumn('0007_session_set_status.sql', 'session_sets', 'status');
   runSqlMigrationIfColumn('0009_drop_planned_exercise_rest.sql', 'planned_exercises', 'rest_seconds');
   runSqlMigrationUnlessColumn('0010_session_exercise_removed_before.sql', 'session_exercises', 'removed_before');
+  runSqlMigrationUnlessTable('0011_exercise_tags.sql', 'exercise_tags', tagExistingSeedExercises);
   normalizeStoredExerciseNames();
 }
 
