@@ -76,18 +76,7 @@ function pickUnitCount(
   random: number
 ): CompletionSummaryUnitCount | undefined {
   const suitable = units.map(unit => countUnits(volumeKg, unit)).filter(item => item.count >= MIN_UNIT_COUNT);
-  if (suitable.length > 0) {
-    return suitable[Math.floor(random * suitable.length)];
-  }
-
-  let lightest: CompletionSummaryUnit | undefined;
-  for (const unit of units) {
-    if (lightest === undefined || unit.massKg < lightest.massKg) {
-      lightest = unit;
-    }
-  }
-
-  return lightest === undefined ? undefined : countUnits(volumeKg, lightest);
+  return suitable[Math.floor(random * suitable.length)];
 }
 
 function formatUnitCount({ unit, count }: CompletionSummaryUnitCount): string {
@@ -96,7 +85,7 @@ function formatUnitCount({ unit, count }: CompletionSummaryUnitCount): string {
   }
 
   const countText = String(count).replace('.', ',');
-  return `${countText} ${unit.few}`;
+  return `${countText} ${unit.genitive}`;
 }
 
 export function buildCompletionSummary(input: CompletionSummaryInput): CompletionSummary {

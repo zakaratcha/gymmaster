@@ -13,9 +13,23 @@ import type { WorkoutSessionSetStatus } from './workoutSessions.models.ts';
 const startedAt = '2026-05-07T10:00:00.000Z';
 const startedAtMs = Date.parse(startedAt);
 
-const elephant: CompletionSummaryUnit = { massKg: 5000, one: 'слон', few: 'слона', many: 'слонов' };
-const whale: CompletionSummaryUnit = { massKg: 100_000, one: 'кит', few: 'кита', many: 'китов' };
-const cat: CompletionSummaryUnit = { massKg: 4.5, one: 'кот', few: 'кота', many: 'котов' };
+const elephant: CompletionSummaryUnit = { massKg: 5000, one: 'слон', few: 'слона', many: 'слонов', genitive: 'слона' };
+const whale: CompletionSummaryUnit = { massKg: 100_000, one: 'кит', few: 'кита', many: 'китов', genitive: 'кита' };
+const cat: CompletionSummaryUnit = { massKg: 4.5, one: 'кот', few: 'кота', many: 'котов', genitive: 'кота' };
+const hatch: CompletionSummaryUnit = {
+  massKg: 60,
+  one: 'чугунный люк',
+  few: 'чугунных люка',
+  many: 'чугунных люков',
+  genitive: 'чугунного люка'
+};
+const cementBag: CompletionSummaryUnit = {
+  massKg: 50,
+  one: 'мешок цемента',
+  few: 'мешка цемента',
+  many: 'мешков цемента',
+  genitive: 'мешка цемента'
+};
 
 function sets(count: number, reps = 1, weightKg = 1, status: WorkoutSessionSetStatus = 'done'): CompletionSummarySet[] {
   return Array.from({ length: count }, () => ({ reps, weightKg, status }));
@@ -219,9 +233,17 @@ describe('buildCompletionSummary: шуточная фраза', () => {
     expect(phraseFor(0)).toBeUndefined();
   });
 
-  it('при дробном N единица в форме few', () => {
+  it('при дробном N единица в родительном падеже единственного числа', () => {
     expect(phraseFor(4000)).toBe('Это как 0,8 слона');
     expect(phraseFor(12_500)).toBe('Это как 2,5 слона');
+    expect(phraseFor(30, [hatch])).toBe('Это как 0,5 чугунного люка');
+    expect(phraseFor(150, [hatch])).toBe('Это как 2,5 чугунного люка');
+  });
+
+  it('при целом N единица с прилагательным согласуется с числом', () => {
+    expect(phraseFor(60, [hatch])).toBe('Это как 1 чугунный люк');
+    expect(phraseFor(120, [hatch])).toBe('Это как 2 чугунных люка');
+    expect(phraseFor(300, [hatch])).toBe('Это как 5 чугунных люков');
   });
 
   it.each([
@@ -249,8 +271,14 @@ describe('buildCompletionSummary: шуточная фраза', () => {
     expect(phraseFor(500, [elephant, cat], 0)).toBe('Это как 0,1 слона');
   });
 
-  it('без подходящих единиц берёт самую лёгкую', () => {
-    expect(phraseFor(200, [whale, elephant], 0.5)).toBe('Это как 0 слонов');
+  it('без подходящих единиц фразы нет', () => {
+    expect(phraseFor(200, [whale, elephant], 0)).toBeUndefined();
+    expect(phraseFor(200, [whale, elephant], 0.999)).toBeUndefined();
+  });
+
+  it('фраза появляется, когда N после округления не меньше 0,1', () => {
+    expect(phraseFor(2.4, [cementBag])).toBeUndefined();
+    expect(phraseFor(2.5, [cementBag])).toBe('Это как 0,1 мешка цемента');
   });
 
   it('без единиц фразы нет', () => {
@@ -258,18 +286,106 @@ describe('buildCompletionSummary: шуточная фраза', () => {
   });
 });
 
+const REMOVED_UNIT_NAMES = [
+  'контейнер',
+  'морж',
+  'акула',
+  'крокодил',
+  'медведь',
+  'сейф',
+  'тигр',
+  'мотоцикл',
+  'лев',
+  'олень',
+  'горилла',
+  'дельфин',
+  'кабан',
+  'страус',
+  'тюлень',
+  'панда',
+  'шкаф',
+  'баран',
+  'пингвин',
+  'собака',
+  'чемодан',
+  'гиря',
+  'телевизор',
+  'велосипед',
+  'микроволновка',
+  'арбуз',
+  'пылесос',
+  'тыква',
+  'кот',
+  'кирпич',
+  'ноутбук',
+  'ананас',
+  'батон',
+  'яблоко',
+  'яйцо'
+];
+
+/** Добавленные единицы: название, масса, фразы при N = 1, 2, 5 и 0,5. */
+const ADDED_UNITS: readonly (readonly [string, number, readonly [string, string, string, string]])[] = [
+  ['паровоз', 90_000, ['1 паровоз', '2 паровоза', '5 паровозов', '0,5 паровоза']],
+  ['кашалот', 40_000, ['1 кашалот', '2 кашалота', '5 кашалотов', '0,5 кашалота']],
+  ['Царь-пушка', 39_300, ['1 Царь-пушка', '2 Царь-пушки', '5 Царь-пушек', '0,5 Царь-пушки']],
+  ['бронтозавр', 20_000, ['1 бронтозавр', '2 бронтозавра', '5 бронтозавров', '0,5 бронтозавра']],
+  ['бульдозер', 17_000, ['1 бульдозер', '2 бульдозера', '5 бульдозеров', '0,5 бульдозера']],
+  ['троллейбус', 10_000, ['1 троллейбус', '2 троллейбуса', '5 троллейбусов', '0,5 троллейбуса']],
+  ['КАМАЗ', 9000, ['1 КАМАЗ', '2 КАМАЗа', '5 КАМАЗов', '0,5 КАМАЗа']],
+  ['трицератопс', 9000, ['1 трицератопс', '2 трицератопса', '5 трицератопсов', '0,5 трицератопса']],
+  ['вертолёт', 7000, ['1 вертолёт', '2 вертолёта', '5 вертолётов', '0,5 вертолёта']],
+  ['яхта', 5000, ['1 яхта', '2 яхты', '5 яхт', '0,5 яхты']],
+  ['«Газель»', 2000, ['1 «Газель»', '2 «Газели»', '5 «Газелей»', '0,5 «Газели»']],
+  ['буйвол', 700, ['1 буйвол', '2 буйвола', '5 буйволов', '0,5 буйвола']],
+  ['«Запорожец»', 650, ['1 «Запорожец»', '2 «Запорожца»', '5 «Запорожцев»', '0,5 «Запорожца»']],
+  ['як', 500, ['1 як', '2 яка', '5 яков', '0,5 яка']],
+  ['банкомат', 500, ['1 банкомат', '2 банкомата', '5 банкоматов', '0,5 банкомата']],
+  ['бильярдный стол', 400, ['1 бильярдный стол', '2 бильярдных стола', '5 бильярдных столов', '0,5 бильярдного стола']],
+  ['квадроцикл', 300, ['1 квадроцикл', '2 квадроцикла', '5 квадроциклов', '0,5 квадроцикла']],
+  ['пианино', 250, ['1 пианино', '2 пианино', '5 пианино', '0,5 пианино']],
+  ['сумоист', 150, ['1 сумоист', '2 сумоиста', '5 сумоистов', '0,5 сумоиста']],
+  ['чугунная ванна', 120, ['1 чугунная ванна', '2 чугунные ванны', '5 чугунных ванн', '0,5 чугунной ванны']],
+  ['наковальня', 100, ['1 наковальня', '2 наковальни', '5 наковален', '0,5 наковальни']],
+  ['чугунный люк', 60, ['1 чугунный люк', '2 чугунных люка', '5 чугунных люков', '0,5 чугунного люка']],
+  ['мешок картошки', 50, ['1 мешок картошки', '2 мешка картошки', '5 мешков картошки', '0,5 мешка картошки']]
+];
+
+const PHRASE_COUNTS = [1, 2, 5, 0.5];
+
 describe('COMPLETION_SUMMARY_UNITS', () => {
   it('содержит не меньше 50 единиц', () => {
     expect(COMPLETION_SUMMARY_UNITS.length).toBeGreaterThanOrEqual(50);
   });
 
-  it('у каждой единицы положительная масса и три непустые формы', () => {
+  it('у каждой единицы положительная масса и четыре непустые формы', () => {
     for (const unit of COMPLETION_SUMMARY_UNITS) {
       expect(unit.massKg).toBeGreaterThan(0);
       expect(unit.one.trim()).not.toBe('');
       expect(unit.few.trim()).not.toBe('');
       expect(unit.many.trim()).not.toBe('');
+      expect(unit.genitive.trim()).not.toBe('');
     }
+  });
+
+  it('самая лёгкая единица весит 50 кг', () => {
+    expect(Math.min(...COMPLETION_SUMMARY_UNITS.map(unit => unit.massKg))).toBe(50);
+  });
+
+  it('убранных единиц нет', () => {
+    const names = COMPLETION_SUMMARY_UNITS.map(unit => unit.one);
+    for (const name of REMOVED_UNIT_NAMES) {
+      expect(names).not.toContain(name);
+    }
+  });
+
+  it.each(ADDED_UNITS)('%s — %i кг, фразы при N = 1, 2, 5 и 0,5', (name, massKg, phrases) => {
+    const unit = COMPLETION_SUMMARY_UNITS.find(item => item.one === name);
+
+    expect(unit?.massKg).toBe(massKg);
+    expect(PHRASE_COUNTS.map(count => phraseFor(massKg * count, unit === undefined ? [] : [unit]))).toEqual(
+      phrases.map(phrase => `Это как ${phrase}`)
+    );
   });
 
   it('названия единиц уникальны', () => {

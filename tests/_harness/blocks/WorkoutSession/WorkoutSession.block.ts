@@ -796,6 +796,11 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.summaryPhrase()).toHaveText(new RegExp(String.raw`^${PHRASE_PREFIX}\S`));
   }
 
+  async expectSummaryPhraseStartsWith(prefix: string): Promise<void> {
+    const escapedPrefix = prefix.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+    await expect(this.summaryPhrase()).toHaveText(new RegExp(String.raw`^${escapedPrefix}\S`));
+  }
+
   async expectNoSummaryPhrase(): Promise<void> {
     await expect(this.findBySelector('completeDialog')).toBeVisible();
     await expect(this.summaryValue('Объём')).toBeVisible();

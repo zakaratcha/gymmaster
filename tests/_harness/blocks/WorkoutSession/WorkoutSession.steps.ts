@@ -443,6 +443,10 @@ Then('сводка завершения показывает фразу, нач�
   await new WorkoutSessionBlock(this.page).expectSummaryPhrase();
 });
 
+Then('сводка завершения показывает фразу, начинающуюся с {string}', async function (this: CustomWorld, prefix: string) {
+  await new WorkoutSessionBlock(this.page).expectSummaryPhraseStartsWith(prefix);
+});
+
 Then('в сводке завершения нет фразы «Это как …»', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).expectNoSummaryPhrase();
 });
