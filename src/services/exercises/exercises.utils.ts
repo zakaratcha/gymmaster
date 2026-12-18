@@ -1,4 +1,4 @@
-import type { Exercise } from './exercises.models.ts';
+import type { CreateExerciseRequest, Exercise, ExerciseDraft } from './exercises.models.ts';
 
 export function filterExercisesBySearch(exercises: readonly Exercise[], query: string): Exercise[] {
   const needle = normalizeExerciseName(query);
@@ -7,11 +7,6 @@ export function filterExercisesBySearch(exercises: readonly Exercise[], query: s
   }
 
   return exercises.filter(exercise => normalizeExerciseName(exercise.name).includes(needle));
-}
-
-export function selectExercises(exercises: readonly Exercise[], archived: boolean, query: string): Exercise[] {
-  const selected = exercises.filter(exercise => (exercise.archivedAt !== undefined) === archived);
-  return filterExercisesBySearch(selected, query);
 }
 
 /** Название в сохраняемом виде: без пробелов по краям, идущие подряд пробельные символы — одним пробелом. */
@@ -33,4 +28,31 @@ export function findExerciseByName(exercises: readonly Exercise[], name: string)
 
   const matches = exercises.filter(exercise => normalizeExerciseName(exercise.name) === wanted);
   return matches.find(exercise => exercise.archivedAt === undefined) ?? matches[0];
+}
+
+/** Тело запроса создания: пустые заметки не передаются, теги передаются всегда. */
+export function buildCreateExerciseRequest({
+  name,
+  notes,
+  muscleGroups,
+  equipment,
+  customTags
+}: ExerciseDraft): CreateExerciseRequest {
+  const trimmedNotes = notes.trim();
+  return {
+    name: name.trim(),
+    ...(trimmedNotes.length > 0 && { notes: trimmedNotes }),
+    muscleGroups,
+    equipment,
+    customTags
+  };
+}
+
+/** Позиция первой записи плана или тренировки с этим упражнением справочника. */
+export function findExercisePosition(
+  entries: readonly { readonly exerciseId: string }[],
+  exerciseId: string
+): number | undefined {
+  const position = entries.findIndex(entry => entry.exerciseId === exerciseId);
+  return position === -1 ? undefined : position;
 }

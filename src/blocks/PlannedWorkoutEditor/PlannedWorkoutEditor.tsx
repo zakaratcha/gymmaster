@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
+import { findExercisePosition } from '../../services/exercises/exercises.utils';
 import type {
   CreatePlannedWorkoutRequest,
   PlannedExerciseInput,
@@ -14,7 +15,9 @@ import type {
 } from '../../services/plans/plans.models';
 import { createPlan, getPlanById, updatePlan } from '../../services/plans/plans.service';
 import { listSplitTags } from '../../services/splitTags/splitTags.service';
+import { ExerciseCatalogStore } from '../../stores/exerciseCatalog.store';
 import { Button } from '../Button/Button';
+import { ExercisePicker } from '../ExercisePicker/ExercisePicker';
 import { Input } from '../Input/Input';
 import { Loading } from '../Loading/Loading';
 import { SplitTagField } from '../SplitTagField/SplitTagField';
@@ -38,9 +41,9 @@ type PlannedWorkoutEditorState = {
   plannedDate: string;
   splitTag: string;
   splitTags: readonly string[];
-  exercises: readonly Exercise[];
+  readonly catalog: ExerciseCatalogStore;
   drafts: DraftExercise[];
-  selectedExerciseId: string;
+  pickerOpen: boolean;
   plan?: PlannedWorkout;
   loading: boolean;
   error?: string;
@@ -49,9 +52,8 @@ type PlannedWorkoutEditorState = {
   setPlannedDate(value: string): void;
   setSplitTag(value: string): void;
   setSplitTags(value: readonly string[]): void;
-  setExercises(value: readonly Exercise[]): void;
   setDrafts(value: DraftExercise[]): void;
-  setSelectedExerciseId(value: string): void;
+  setPickerOpen(value: boolean): void;
   setPlan(value: PlannedWorkout | undefined): void;
   setLoading(value: boolean): void;
   setError(value: string | undefined): void;
@@ -260,9 +262,9 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     plannedDate: formatDateInput(new Date()),
     splitTag: '',
     splitTags: [],
-    exercises: [],
+    catalog: new ExerciseCatalogStore(),
     drafts: [],
-    selectedExerciseId: '',
+    pickerOpen: false,
     loading: true,
     submitting: false,
     setPlannedDate(value) {
@@ -274,14 +276,11 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     setSplitTags(value) {
       this.splitTags = value;
     },
-    setExercises(value) {
-      this.exercises = value;
-    },
     setDrafts(value) {
       this.drafts = value;
     },
-    setSelectedExerciseId(value) {
-      this.selectedExerciseId = value;
+    setPickerOpen(value) {
+      this.pickerOpen = value;
     },
     setPlan(value) {
       this.plan = value;
@@ -388,9 +387,7 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     state.setError(undefined);
     const splitTagsRequest = listSplitTagsOrEmpty(clientId);
     try {
-      const exercises = await listExercises();
-      state.setExercises(exercises);
-      state.setSelectedExerciseId(exercises[0]?.id ?? '');
+      state.catalog.set(await listExercises(true));
 
       if (editing && planId !== undefined) {
         const plan = await getPlanById(clientId, planId);
@@ -418,23 +415,27 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     [state]
   );
 
-  const handleExerciseChange = useCallback(
-    (event: ChangeEvent<HTMLSelectElement>) => {
-      state.setSelectedExerciseId(event.target.value);
+  const handleOpenPicker = useCallback(() => {
+    state.setPickerOpen(true);
+  }, [state]);
+
+  const handleClosePicker = useCallback(() => {
+    state.setPickerOpen(false);
+  }, [state]);
+
+  const handlePickExercise = useCallback(
+    (exercise: Exercise): string | undefined => {
+      if (findExercisePosition(state.drafts, exercise.id) !== undefined) {
+        return `Упражнение «${exercise.name}» уже в плане`;
+      }
+
+      state.setFormError(undefined);
+      state.addExercise(exercise.id, exercise.name);
+      state.setPickerOpen(false);
+      return undefined;
     },
     [state]
   );
-
-  const handleAddExercise = useCallback(() => {
-    const selected = state.exercises.find(exercise => exercise.id === state.selectedExerciseId);
-    if (selected === undefined) {
-      state.setFormError('Выберите упражнение');
-      return;
-    }
-
-    state.setFormError(undefined);
-    state.addExercise(selected.id, selected.name);
-  }, [state]);
 
   const handleExerciseAction = useCallback(
     (action: ExerciseAction, exercisePosition: number) => {
@@ -562,24 +563,9 @@ export const PlannedWorkoutEditor: FC = observer(() => {
             <section className={cnPlannedWorkoutEditor('ExercisesSection')}>
               <div className={cnPlannedWorkoutEditor('ExercisesHeader')}>
                 <h2 className={cnPlannedWorkoutEditor('SectionTitle')}>Упражнения</h2>
-                <div className={cnPlannedWorkoutEditor('AddExercise')}>
-                  <select
-                    aria-label='Упражнение'
-                    className={cnPlannedWorkoutEditor('ExerciseSelect')}
-                    disabled={state.exercises.length === 0}
-                    onChange={handleExerciseChange}
-                    value={state.selectedExerciseId}
-                  >
-                    {state.exercises.map(exercise => (
-                      <option key={exercise.id} value={exercise.id}>
-                        {exercise.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Button color='secondary' disabled={state.exercises.length === 0} onClick={handleAddExercise}>
-                    + Упражнение
-                  </Button>
-                </div>
+                <Button color='secondary' onClick={handleOpenPicker}>
+                  + Упражнение
+                </Button>
               </div>
 
               {state.drafts.length === 0 && <p className={cnPlannedWorkoutEditor('Empty')}>Упражнения не добавлены</p>}
@@ -669,6 +655,15 @@ export const PlannedWorkoutEditor: FC = observer(() => {
           </form>
         )}
       </main>
+      {/* Вне формы плана: у окна своя форма, и её отправка не должна сохранять план. */}
+      {state.pickerOpen && (
+        <ExercisePicker
+          catalog={state.catalog}
+          title='Добавить упражнение'
+          onClose={handleClosePicker}
+          onPick={handlePickExercise}
+        />
+      )}
     </div>
   );
 });

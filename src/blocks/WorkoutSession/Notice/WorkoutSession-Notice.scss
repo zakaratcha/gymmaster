@@ -1,10 +1,19 @@
 .WorkoutSession-Notice {
+  position: sticky;
+
+  // Выше карточек смены упражнения: уезжающая позиционирована и стоит в разметке позже.
+  z-index: 1;
+  top: 0;
+
   margin: 0;
   padding: var(--space-sm) var(--space-md);
 
   color: var(--color-accent);
   border-radius: var(--radius-md);
-  background-color: var(--color-accent-subtle);
+
+  // Акцентный фон почти прозрачен, поэтому под ним непрозрачный фон вкладки.
+  background-color: var(--color-bg);
+  background-image: linear-gradient(var(--color-accent-subtle), var(--color-accent-subtle));
 
   font-size: var(--font-size-sm);
   font-weight: 600;

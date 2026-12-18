@@ -16,17 +16,13 @@ import type { CustomWorld } from '../../world';
 import { ActiveWorkoutTabsBlock } from '../ActiveWorkoutTabs/ActiveWorkoutTabs.block';
 import { AppBlock } from '../App/App.block';
 import { ClientHubBlock } from '../ClientHub/ClientHub.block';
+import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 import { ExercisesBlock } from '../Exercises/Exercises.block';
 import { LoginFormBlock } from '../LoginForm/LoginForm.block';
 import { PreviousWorkoutComparisonBlock } from '../PreviousWorkoutComparison/PreviousWorkoutComparison.block';
 import { ShellBlock } from '../Shell/Shell.block';
 import { WorkoutComparisonBlock } from '../WorkoutComparison/WorkoutComparison.block';
-import {
-  type NewExerciseAction,
-  type SaveStatusAction,
-  type SetMarkAction,
-  WorkoutSessionBlock
-} from './WorkoutSession.block';
+import { type SaveStatusAction, type SetMarkAction, WorkoutSessionBlock } from './WorkoutSession.block';
 
 async function requireExerciseId(exerciseName: string): Promise<string> {
   const response = await listExercisesAsAdmin();
@@ -221,6 +217,14 @@ Then('действия «Пропустить упражнение» нет', as
 
 Then('вкладка показывает сообщение {string}', async function (this: CustomWorld, text: string) {
   await new WorkoutSessionBlock(this.page).expectNotice(text);
+});
+
+Given('вкладка показала сообщение {string}', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectNotice(text);
+});
+
+Then('сообщение вкладки {string} целиком видно на экране', async function (this: CustomWorld, text: string) {
+  await new WorkoutSessionBlock(this.page).expectNoticeFullyVisible(text);
 });
 
 Then('вкладка не показывает сообщение {string}', async function (this: CustomWorld, text: string) {
@@ -761,20 +765,16 @@ When('я открываю «Другое упражнение»', async function
   await new WorkoutSessionBlock(this.page).openPicker();
 });
 
+Given('я прокручиваю вкладку до «Другое упражнение»', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).scrollToOtherExercise();
+});
+
 When('я выбираю {string} в разделе «В этой тренировке»', async function (this: CustomWorld, exerciseName: string) {
   await new WorkoutSessionBlock(this.page).pickSessionExercise(exerciseName);
 });
 
 When('я выбираю {string} в разделе «Из справочника»', async function (this: CustomWorld, exerciseName: string) {
   await new WorkoutSessionBlock(this.page).pickCatalogExercise(exerciseName);
-});
-
-Then('раздел «Из справочника» содержит {string}', async function (this: CustomWorld, exerciseName: string) {
-  await new WorkoutSessionBlock(this.page).expectCatalogContains(exerciseName);
-});
-
-Then('раздел «Из справочника» не содержит {string}', async function (this: CustomWorld, exerciseName: string) {
-  await new WorkoutSessionBlock(this.page).expectCatalogNotContains(exerciseName);
 });
 
 Then('главная зона показывает один пустой подход', async function (this: CustomWorld) {
@@ -1099,132 +1099,16 @@ When('я нажимаю «Добавить упражнение» в пусто�
   await new WorkoutSessionBlock(this.page).openFirstExercisePicker();
 });
 
-When('я ввожу в поиск окна выбора {string}', async function (this: CustomWorld, query: string) {
-  await new WorkoutSessionBlock(this.page).searchInPicker(query);
-});
-
-When('я нажимаю «Новое упражнение»', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).openNewExercise();
-});
-
-When('я нажимаю «Назад» в форме нового упражнения', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).backFromNewExercise();
-});
-
-When('я ввожу название нового упражнения {string}', async function (this: CustomWorld, name: string) {
-  await new WorkoutSessionBlock(this.page).fillNewExerciseName(name);
-});
-
-When(
-  /^я нажимаю «(Создать и добавить|Добавить существующее|Вернуть из архива и добавить|Всё равно создать)» в форме нового упражнения$/,
-  async function (this: CustomWorld, action: NewExerciseAction) {
-    await new WorkoutSessionBlock(this.page).clickNewExerciseAction(action);
-  }
-);
-
-When('я повторно нажимаю «Создать и добавить» в форме нового упражнения', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).retryCreate();
-});
-
-When('я создаю из окна выбора упражнение {string}', async function (this: CustomWorld, name: string) {
-  await new WorkoutSessionBlock(this.page).submitNewExercise(name);
-});
-
-Given('я создал из окна выбора упражнение {string}', async function (this: CustomWorld, name: string) {
-  await new WorkoutSessionBlock(this.page).createFromPicker(name);
-});
-
-When('я закрываю окно выбора', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).closePicker();
-});
-
 When('я открываю экран «Упражнения» из тренировки', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectPickerClosed();
+  await new ExercisePickerBlock(this.page).expectClosed();
   const tabs = new ActiveWorkoutTabsBlock(this.page);
   await tabs.openHome();
   await new ShellBlock(this.page).openExercisesTab();
   await new ExercisesBlock(this.page).waitForListReady();
 });
 
-Given('создание упражнения завершится ошибкой сервера', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).failExerciseCreation();
-});
-
-Given('первое создание упражнения завершится ошибкой сервера', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).failExerciseCreation(1);
-});
-
-Given('ответ на создание упражнения задерживается', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).delayExerciseCreation();
-});
-
-Given('создание упражнения дойдёт до сервера, но ответ не придёт', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).loseExerciseCreationResponse();
-});
-
-Given('повторное чтение справочника завершится ошибкой сервера', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).failExerciseReading();
-});
-
-Given('возврат упражнения из архива завершится ошибкой сервера', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).failExerciseUpdate();
-});
-
 Then('раздел «В этой тренировке» содержит {string}', async function (this: CustomWorld, exerciseName: string) {
   await new WorkoutSessionBlock(this.page).expectSessionSectionContains(exerciseName);
-});
-
-Then('раздел «Из справочника» показывает {string}', async function (this: CustomWorld, message: string) {
-  await new WorkoutSessionBlock(this.page).expectCatalogMessage(message);
-});
-
-Then('поле «Поиск упражнения» содержит {string}', async function (this: CustomWorld, value: string) {
-  await new WorkoutSessionBlock(this.page).expectSearchValue(value);
-});
-
-Then('поле «Поиск упражнения» не в фокусе', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectSearchNotFocused();
-});
-
-Then('поле «Название» в фокусе', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectNewExerciseNameFocused();
-});
-
-Then('окно выбора показывает действие «Новое упражнение»', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectPickerAction('Новое упражнение');
-});
-
-Then('поле «Название» содержит {string}', async function (this: CustomWorld, name: string) {
-  await new WorkoutSessionBlock(this.page).expectNewExerciseName(name);
-});
-
-Then('форма нового упражнения показывает {string}', async function (this: CustomWorld, message: string) {
-  await new WorkoutSessionBlock(this.page).expectNewExerciseMessage(message);
-});
-
-Then('форма нового упражнения не показывает {string}', async function (this: CustomWorld, message: string) {
-  await new WorkoutSessionBlock(this.page).expectNoNewExerciseMessage(message);
-});
-
-Then('форма нового упражнения показывает действие {string}', async function (this: CustomWorld, action: string) {
-  await new WorkoutSessionBlock(this.page).expectPickerAction(action);
-});
-
-Then(
-  'форма нового упражнения показывает действия {string} и {string}',
-  async function (this: CustomWorld, first: string, second: string) {
-    const block = new WorkoutSessionBlock(this.page);
-    await block.expectPickerAction(first);
-    await block.expectPickerAction(second);
-  }
-);
-
-Then('форма нового упражнения не показывает действие {string}', async function (this: CustomWorld, action: string) {
-  await new WorkoutSessionBlock(this.page).expectNoNewExerciseAction(action);
-});
-
-Then('кнопка «Создать и добавить» неактивна', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectNewExerciseActionDisabled('Создать и добавить');
 });
 
 // Компактные подходы, нижняя панель и шапка

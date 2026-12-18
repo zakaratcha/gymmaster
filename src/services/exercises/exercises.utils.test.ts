@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Exercise } from './exercises.models.ts';
+import type { Exercise, ExerciseDraft } from './exercises.models.ts';
 import {
+  buildCreateExerciseRequest,
   cleanExerciseName,
   filterExercisesBySearch,
   findExerciseByName,
-  normalizeExerciseName,
-  selectExercises
+  findExercisePosition,
+  normalizeExerciseName
 } from './exercises.utils.ts';
 import { noExerciseTags } from './exerciseTags.models.ts';
 
@@ -65,23 +66,6 @@ describe('filterExercisesBySearch', () => {
 
   it('keeps the order of the list', () => {
     expect(filterExercisesBySearch([romanian, bench, deadlift], 'тяга')).toEqual([romanian, deadlift]);
-  });
-});
-
-describe('selectExercises', () => {
-  it('selects working exercises for an empty or blank query', () => {
-    expect(selectExercises(catalog, false, '')).toEqual([squat, bench, deadlift]);
-    expect(selectExercises(catalog, false, '  ')).toEqual([squat, bench, deadlift]);
-  });
-
-  it('selects archived exercises for an empty query', () => {
-    expect(selectExercises(catalog, true, '')).toEqual([romanian]);
-  });
-
-  it('applies the search within the selected part', () => {
-    expect(selectExercises(catalog, false, 'тяга')).toEqual([deadlift]);
-    expect(selectExercises(catalog, true, 'ТЯГА')).toEqual([romanian]);
-    expect(selectExercises(catalog, true, 'присед')).toEqual([]);
   });
 });
 
@@ -169,5 +153,67 @@ describe('findExerciseByName', () => {
 
   it.each(['', ' '.repeat(3)])('returns nothing for a blank name %j', name => {
     expect(findExerciseByName([{ id: '9', name: ' ', used: false, ...noExerciseTags }], name)).toBeUndefined();
+  });
+});
+
+describe('buildCreateExerciseRequest', () => {
+  const draft: ExerciseDraft = { name: 'Тяга сумо', notes: '', ...noExerciseTags };
+
+  it('trims the name and the notes and keeps inner whitespace', () => {
+    expect(buildCreateExerciseRequest({ ...draft, name: ' Тяга  сумо ', notes: '\n Пятки\n вместе ' })).toEqual({
+      name: 'Тяга  сумо',
+      notes: 'Пятки\n вместе',
+      ...noExerciseTags
+    });
+  });
+
+  it.each(['', ' \n\t '])('omits blank notes %j', notes => {
+    expect(buildCreateExerciseRequest({ ...draft, notes })).not.toHaveProperty('notes');
+  });
+
+  it('always sends all tag lists, empty ones too', () => {
+    expect(buildCreateExerciseRequest(draft)).toEqual({
+      name: 'Тяга сумо',
+      muscleGroups: [],
+      equipment: [],
+      customTags: []
+    });
+    expect(
+      buildCreateExerciseRequest({
+        ...draft,
+        muscleGroups: ['glutes'],
+        equipment: ['free_weight'],
+        customTags: ['Дом', 'Резинка']
+      })
+    ).toEqual({
+      name: 'Тяга сумо',
+      muscleGroups: ['glutes'],
+      equipment: ['free_weight'],
+      customTags: ['Дом', 'Резинка']
+    });
+  });
+
+  it('takes only the form fields', () => {
+    const form = { ...draft, customTagInput: 'рез' };
+
+    expect(buildCreateExerciseRequest(form)).toEqual({ name: 'Тяга сумо', ...noExerciseTags });
+  });
+});
+
+describe('findExercisePosition', () => {
+  const entries = [{ exerciseId: 'squat' }, { exerciseId: 'bench' }, { exerciseId: 'row' }, { exerciseId: 'bench' }];
+
+  it('returns nothing without an occurrence', () => {
+    expect(findExercisePosition(entries, 'deadlift')).toBeUndefined();
+    expect(findExercisePosition([], 'squat')).toBeUndefined();
+  });
+
+  it('returns the position of the only occurrence, the first one too', () => {
+    expect(findExercisePosition(entries, 'squat')).toBe(0);
+    expect(findExercisePosition(entries, 'row')).toBe(2);
+  });
+
+  it('returns the first of several occurrences', () => {
+    expect(findExercisePosition(entries, 'bench')).toBe(1);
   });
 });

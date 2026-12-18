@@ -9,6 +9,12 @@ export type Exercise = ExerciseTags & {
   readonly used: boolean;
 };
 
+/** Поля формы упражнения в том виде, как их ввёл тренер. */
+export type ExerciseDraft = ExerciseTags & {
+  readonly name: string;
+  readonly notes: string;
+};
+
 export type CreateExerciseRequest = Partial<ExerciseTags> & {
   readonly name: string;
   readonly notes?: string;

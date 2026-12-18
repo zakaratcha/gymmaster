@@ -1,0 +1,22 @@
+.ExercisePicker-Notice {
+  position: sticky;
+
+  // Выше пилюль открытого фильтра: они позиционированы и стоят в разметке позже.
+  z-index: 1;
+  top: 0;
+
+  margin: 0;
+  padding: var(--space-sm) var(--space-md);
+
+  color: var(--color-accent);
+  border-radius: var(--radius-md);
+
+  // Акцентный фон почти прозрачен, поэтому под ним непрозрачный фон окна.
+  background-color: var(--color-surface);
+  background-image: linear-gradient(var(--color-accent-subtle), var(--color-accent-subtle));
+
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+
+  overflow-wrap: anywhere;
+}

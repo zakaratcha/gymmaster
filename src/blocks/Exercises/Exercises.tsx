@@ -13,7 +13,7 @@ import {
   isExerciseFilterActive,
   keepOfferedCustomTags
 } from '../../services/exercises/exerciseFilter.utils';
-import type { CreateExerciseRequest, Exercise } from '../../services/exercises/exercises.models';
+import type { Exercise } from '../../services/exercises/exercises.models';
 import {
   createExercise,
   deleteExercise,
@@ -21,14 +21,9 @@ import {
   listExercises,
   updateExercise
 } from '../../services/exercises/exercises.service';
-import {
-  type Equipment,
-  type ExerciseTags,
-  type MuscleGroup,
-  noExerciseTags
-} from '../../services/exercises/exerciseTags.models';
-import { cleanCustomTags, resolveCustomTag, sortCustomTags } from '../../services/exercises/exerciseTags.utils';
+import { buildCreateExerciseRequest } from '../../services/exercises/exercises.utils';
 import { sortByName } from '../../services/util/collation.utils';
+import { ExerciseFormStore } from '../../stores/exerciseForm.store';
 import { ExerciseFilter } from '../ExerciseFilter/ExerciseFilter';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
@@ -57,14 +52,7 @@ type ExercisesState = {
   error?: string;
   createFormOpen: boolean;
   editExercise?: Exercise;
-  formName: string;
-  formNotes: string;
-  formMuscleGroups: readonly MuscleGroup[];
-  formEquipment: readonly Equipment[];
-  formCustomTags: readonly string[];
-  /** Свои теги в открытой форме: теги тренера, теги упражнения и добавленные; снятый тег остаётся до закрытия. */
-  customTagOptions: readonly string[];
-  customTagInput: string;
+  readonly form: ExerciseFormStore;
   submitting: boolean;
   formError?: string;
   deleteTarget?: Exercise;
@@ -88,15 +76,6 @@ type ExercisesState = {
   resetForm(): void;
   openEditForm(exercise: Exercise): void;
   closeEditForm(): void;
-  setFormName(value: string): void;
-  setFormNotes(value: string): void;
-  setFormTags(value: ExerciseTags): void;
-  setFormMuscleGroups(value: readonly MuscleGroup[]): void;
-  setFormEquipment(value: readonly Equipment[]): void;
-  setFormCustomTags(value: readonly string[]): void;
-  setCustomTagInput(value: string): void;
-  offerCustomTags(trainerTags: readonly string[]): void;
-  addCustomTag(): void;
   setSubmitting(value: boolean): void;
   setFormError(value: string | undefined): void;
   openDeleteDialog(exercise: Exercise): void;
@@ -112,18 +91,7 @@ type ExercisesState = {
   get filteredExercises(): Exercise[];
   get activeExercises(): Exercise[];
   get archivedExercises(): Exercise[];
-  get formTags(): ExerciseTags;
 };
-
-function buildCreatePayload(name: string, notes: string): CreateExerciseRequest | undefined {
-  const trimmedName = name.trim();
-  if (trimmedName.length === 0) {
-    return undefined;
-  }
-
-  const trimmedNotes = notes.trim();
-  return trimmedNotes.length > 0 ? { name: trimmedName, notes: trimmedNotes } : { name: trimmedName };
-}
 
 function buildUpdatePayload(name: string, notes: string): { readonly name: string; readonly notes: string | null } {
   return {
@@ -154,13 +122,7 @@ export const Exercises: FC = observer(() => {
     exercises: [],
     loading: true,
     createFormOpen: false,
-    formName: '',
-    formNotes: '',
-    formMuscleGroups: [],
-    formEquipment: [],
-    formCustomTags: [],
-    customTagOptions: [],
-    customTagInput: '',
+    form: new ExerciseFormStore(),
     submitting: false,
     deleteSubmitting: false,
     restoring: false,
@@ -199,16 +161,12 @@ export const Exercises: FC = observer(() => {
     },
     resetForm() {
       this.editExercise = undefined;
-      this.formName = '';
-      this.formNotes = '';
-      this.setFormTags(noExerciseTags);
+      this.form.reset();
       this.formError = undefined;
     },
     openEditForm(exercise) {
       this.editExercise = exercise;
-      this.formName = exercise.name;
-      this.formNotes = exercise.notes ?? '';
-      this.setFormTags(exercise);
+      this.form.reset(exercise);
       this.formError = undefined;
       this.notice = undefined;
       this.createFormOpen = true;
@@ -216,43 +174,6 @@ export const Exercises: FC = observer(() => {
     closeEditForm() {
       this.createFormOpen = false;
       this.editExercise = undefined;
-    },
-    setFormName(value) {
-      this.formName = value;
-    },
-    setFormNotes(value) {
-      this.formNotes = value;
-    },
-    setFormTags({ muscleGroups, equipment, customTags }) {
-      this.formMuscleGroups = muscleGroups;
-      this.formEquipment = equipment;
-      this.formCustomTags = customTags;
-      this.customTagOptions = customTags;
-      this.customTagInput = '';
-    },
-    setFormMuscleGroups(value) {
-      this.formMuscleGroups = value;
-    },
-    setFormEquipment(value) {
-      this.formEquipment = value;
-    },
-    setFormCustomTags(value) {
-      this.formCustomTags = value;
-    },
-    setCustomTagInput(value) {
-      this.customTagInput = value;
-    },
-    offerCustomTags(trainerTags) {
-      // Теги тренера — первыми: у тега, введённого до загрузки списка, остаётся их написание.
-      this.customTagOptions = sortCustomTags(cleanCustomTags([...trainerTags, ...this.customTagOptions]));
-    },
-    addCustomTag() {
-      const tag = resolveCustomTag(this.customTagOptions, this.customTagInput);
-      this.customTagInput = '';
-      if (tag !== undefined) {
-        this.customTagOptions = sortCustomTags(cleanCustomTags([...this.customTagOptions, tag]));
-        this.formCustomTags = cleanCustomTags([...this.formCustomTags, tag]);
-      }
     },
     setSubmitting(value) {
       this.submitting = value;
@@ -297,13 +218,6 @@ export const Exercises: FC = observer(() => {
     },
     get archivedExercises() {
       return this.filteredExercises.filter(exercise => exercise.archivedAt !== undefined);
-    },
-    get formTags() {
-      return {
-        muscleGroups: this.formMuscleGroups,
-        equipment: this.formEquipment,
-        customTags: this.formCustomTags
-      };
     }
   }));
 
@@ -335,7 +249,7 @@ export const Exercises: FC = observer(() => {
       try {
         const trainerTags = await listCustomTags();
         if (!formClosed) {
-          state.offerCustomTags(trainerTags);
+          state.form.offerCustomTags(trainerTags);
         }
       } catch {
         // Без списка форма работает с тегами упражнения, а прежнее написание тега выберет сервер.
@@ -369,22 +283,19 @@ export const Exercises: FC = observer(() => {
       event.preventDefault();
       state.setFormError(undefined);
 
-      const payload = buildUpdatePayload(state.formName, state.formNotes);
+      const payload = buildUpdatePayload(state.form.name, state.form.notes);
       if (payload.name.length === 0) {
         state.setFormError('Укажите название упражнения');
         return;
       }
 
-      state.addCustomTag();
+      state.form.addCustomTag();
       state.setSubmitting(true);
       try {
         const savedExercise =
           state.editExercise === undefined
-            ? await createExercise({
-                ...(buildCreatePayload(state.formName, state.formNotes) ?? { name: state.formName.trim() }),
-                ...state.formTags
-              })
-            : await updateExercise(state.editExercise.id, { ...payload, ...state.formTags });
+            ? await createExercise(buildCreateExerciseRequest(state.form))
+            : await updateExercise(state.editExercise.id, { ...payload, ...state.form.tags });
         if (state.editExercise === undefined) {
           state.setExercises(sortByName([...state.exercises, savedExercise]));
         } else {
@@ -524,23 +435,10 @@ export const Exercises: FC = observer(() => {
 
       {state.createFormOpen && (
         <ExerciseFormDialog
-          customTagInput={state.customTagInput}
-          customTagOptions={state.customTagOptions}
-          customTags={state.formCustomTags}
-          equipment={state.formEquipment}
           error={state.formError}
+          form={state.form}
           mode={state.editExercise === undefined ? 'create' : 'edit'}
-          muscleGroups={state.formMuscleGroups}
-          name={state.formName}
-          notes={state.formNotes}
           onCancel={state.editExercise === undefined ? handleCreateCancel : handleEditCancel}
-          onCustomTagAdd={state.addCustomTag}
-          onCustomTagInputChange={state.setCustomTagInput}
-          onCustomTagsChange={state.setFormCustomTags}
-          onEquipmentChange={state.setFormEquipment}
-          onMuscleGroupsChange={state.setFormMuscleGroups}
-          onNameChange={state.setFormName}
-          onNotesChange={state.setFormNotes}
           onSubmit={saveExercise}
           submitting={state.submitting}
         />

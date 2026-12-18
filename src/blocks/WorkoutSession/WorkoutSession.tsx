@@ -10,6 +10,7 @@ import { getClientById } from '../../services/clients/clients.service';
 import { prefersReducedMotion } from '../../services/common/prefersReducedMotion';
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
+import { findExercisePosition } from '../../services/exercises/exercises.utils';
 import type { PlannedExercise } from '../../services/plans/plans.models';
 import {
   COMPLETION_SUMMARY_UNITS,
@@ -47,12 +48,14 @@ import {
   isUnmarkedExercise,
   skipPendingSets
 } from '../../services/workoutSessions/workoutSets.utils';
+import { ExerciseCatalogStore } from '../../stores/exerciseCatalog.store';
 import { TransientNoticeStore } from '../../stores/transientNotice.store';
 import { type WorkoutFactStore, workoutFactStores } from '../../stores/workoutFact.store';
 import { workoutTabsStore } from '../../stores/workoutTabs.store';
 import { Button } from '../Button/Button';
 import { Dialog } from '../Dialog/Dialog';
 import { ExerciseHistory } from '../ExerciseHistory/ExerciseHistory';
+import { ExercisePicker } from '../ExercisePicker/ExercisePicker';
 import { WorkoutComparison } from '../WorkoutComparison/WorkoutComparison';
 import { WorkoutSessionActions } from './Actions/WorkoutSession-Actions';
 import { WorkoutSessionCancelDialog } from './CancelDialog/WorkoutSession-CancelDialog';
@@ -63,7 +66,6 @@ import { WorkoutSessionEmpty } from './Empty/WorkoutSession-Empty';
 import { WorkoutSessionErrorBlock } from './ErrorBlock/WorkoutSession-ErrorBlock';
 import { WorkoutSessionExerciseList } from './ExerciseList/WorkoutSession-ExerciseList';
 import { WorkoutSessionExerciseNav } from './ExerciseNav/WorkoutSession-ExerciseNav';
-import { WorkoutSessionExercisePicker } from './ExercisePicker/WorkoutSession-ExercisePicker';
 import { WorkoutSessionExerciseSwitch } from './ExerciseSwitch/WorkoutSession-ExerciseSwitch';
 import { WorkoutSessionForm } from './Form/WorkoutSession-Form';
 import { WorkoutSessionHeader } from './Header/WorkoutSession-Header';
@@ -93,10 +95,7 @@ type WorkoutSessionState = {
   client?: Client;
   session?: WorkoutSessionModel;
   previousSession: WorkoutSessionModel | null;
-  // Весь справочник тренера, вместе с архивом.
-  exercises: readonly Exercise[];
-  // Создание упражнения завершилось ошибкой, а справочник после этого не перечитан.
-  catalogStale: boolean;
+  readonly catalog: ExerciseCatalogStore;
   // Стор факта тренировки в процессе; у завершённой тренировки его нет.
   fact?: WorkoutFactStore;
   // Упражнения и подходы: из стора факта, у завершённой тренировки — с сервера.
@@ -118,7 +117,7 @@ type WorkoutSessionState = {
   completionError?: string;
   // Текст ошибки сервера с подсказкой, когда при завершении отклонено сохранение факта.
   completionErrorDetail?: string;
-  // Сообщение об автопереходе к следующему упражнению.
+  // Сообщение о переходе: автоматическом к следующему упражнению или к уже добавленному, выбранному повторно.
   readonly notice: TransientNoticeStore;
   cancelDialogOpen: boolean;
   cancelling: boolean;
@@ -126,9 +125,6 @@ type WorkoutSessionState = {
   setClient(value: Client): void;
   setSession(value: WorkoutSessionModel, fact: WorkoutFactStore | undefined, focus: WorkoutFocus | null): void;
   setPreviousSession(value: WorkoutSessionModel | null): void;
-  setExercises(value: readonly Exercise[]): void;
-  upsertExercise(value: Exercise): void;
-  markCatalogStale(): void;
   // Вызывается после изменения drafts и currentPosition; leaving — упражнение, которое было текущим.
   startExerciseSwitch(leaving: LeavingExercise | undefined, direction: ExerciseSwitch['direction']): void;
   finishExerciseSwitch(): void;
@@ -242,8 +238,7 @@ export const WorkoutSession: FC = observer(() => {
   const currentExerciseRef = useRef<HTMLElement>(null);
   const state = useLocalObservable<WorkoutSessionState>(() => ({
     previousSession: null,
-    exercises: [],
-    catalogStale: false,
+    catalog: new ExerciseCatalogStore(),
     get drafts(): DraftExercise[] {
       if (this.fact !== undefined) {
         return this.fact.drafts;
@@ -271,18 +266,6 @@ export const WorkoutSession: FC = observer(() => {
     },
     setPreviousSession(value) {
       this.previousSession = value;
-    },
-    setExercises(value) {
-      this.exercises = value;
-      this.catalogStale = false;
-    },
-    upsertExercise(value) {
-      this.exercises = this.exercises.some(exercise => exercise.id === value.id)
-        ? this.exercises.map(exercise => (exercise.id === value.id ? value : exercise))
-        : [...this.exercises, value];
-    },
-    markCatalogStale() {
-      this.catalogStale = true;
     },
     startExerciseSwitch(leaving, direction) {
       const animated = leaving !== undefined && this.drafts.length > 0 && !this.loading && !prefersReducedMotion();
@@ -525,7 +508,7 @@ export const WorkoutSession: FC = observer(() => {
     state.setLoading(true);
     state.setError(undefined);
     state.setFormError(undefined);
-    // Блок не пересоздаётся при смене тренировки: сообщение об автопереходе прежней тренировки снимается.
+    // Блок не пересоздаётся при смене тренировки: сообщение о переходе в прежней тренировке снимается.
     state.notice.hide();
     try {
       const [session, exercises, client, previousSession] = await Promise.all([
@@ -546,7 +529,7 @@ export const WorkoutSession: FC = observer(() => {
         void navigate(pathname, { replace: true, state: null });
       }
       state.setPreviousSession(previousSession);
-      state.setExercises(exercises);
+      state.catalog.set(exercises);
       state.setClient(client);
     } catch {
       if (generation === loadGenerationRef.current) {
@@ -629,9 +612,14 @@ export const WorkoutSession: FC = observer(() => {
   );
 
   const handlePickCatalogExercise = useCallback(
-    (exercise: Exercise) => {
-      state.upsertExercise(exercise);
-      state.addExercise(exercise.id, exercise.name);
+    (exercise: Exercise): undefined => {
+      const addedPosition = findExercisePosition(state.drafts, exercise.id);
+      if (addedPosition === undefined) {
+        state.addExercise(exercise.id, exercise.name);
+      } else {
+        state.setCurrentPosition(addedPosition);
+        state.notice.show(`Упражнение «${exercise.name}» уже в тренировке`);
+      }
       state.setPickerOpen(false);
     },
     [state]
@@ -973,17 +961,22 @@ export const WorkoutSession: FC = observer(() => {
         )}
       </WorkoutSessionMain>
       {inProgress && state.pickerOpen && (
-        <WorkoutSessionExercisePicker
-          catalogStale={state.catalogStale}
-          drafts={state.drafts}
-          exercises={state.exercises}
+        <ExercisePicker
+          addedSection={
+            state.drafts.length > 0
+              ? {
+                  title: 'В этой тренировке',
+                  names: state.drafts.map(draft => draft.exerciseName),
+                  onSelect: handlePickSessionExercise
+                }
+              : undefined
+          }
+          catalog={state.catalog}
+          disabled={mutationDisabled}
           key={session.id}
-          mutationDisabled={mutationDisabled}
-          onAdd={handlePickCatalogExercise}
-          onCatalogChange={state.setExercises}
+          title={state.drafts.length > 0 ? 'Другое упражнение' : 'Добавить упражнение'}
           onClose={handleClosePicker}
-          onCreateFailed={state.markCatalogStale}
-          onSelect={handlePickSessionExercise}
+          onPick={handlePickCatalogExercise}
         />
       )}
       {inProgress && completionSummary !== undefined && (

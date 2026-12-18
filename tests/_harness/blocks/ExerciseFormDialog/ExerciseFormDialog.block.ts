@@ -49,6 +49,10 @@ export class ExerciseFormDialogBlock extends Block {
     await expect(this.findBySelector('nameInput')).toHaveValue(name);
   }
 
+  async expectNotes(notes: string): Promise<void> {
+    await expect(this.findBySelector('notesInput')).toHaveValue(notes);
+  }
+
   async submit(): Promise<void> {
     await this.findBySelector('submitButton').click();
   }

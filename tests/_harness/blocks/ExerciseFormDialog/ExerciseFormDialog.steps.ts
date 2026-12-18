@@ -16,6 +16,10 @@ Then('поле названия в форме упражнения содерж�
   await new ExerciseFormDialogBlock(this.page).expectName(name);
 });
 
+Then('поле заметок в форме упражнения содержит {string}', async function (this: CustomWorld, notes: string) {
+  await new ExerciseFormDialogBlock(this.page).expectNotes(notes);
+});
+
 Then('форма упражнения закрыта', async function (this: CustomWorld) {
   await new ExerciseFormDialogBlock(this.page).waitForHidden();
 });

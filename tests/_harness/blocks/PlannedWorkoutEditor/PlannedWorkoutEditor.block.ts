@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Page as PlaywrightPage, Request } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 // Создание — POST `/api/clients/<id>/plans`, правка — PATCH `/api/clients/<id>/plans/<planId>`.
 const PLANS_PATH = /^\/api\/clients\/[^/]+\/plans(?:\/.*)?$/;
@@ -17,8 +18,6 @@ export class PlannedWorkoutEditorBlock extends Block {
     date: '.PlannedWorkoutEditor-Form #planned-date',
     dateWarning: '.PlannedWorkoutEditor-DateWarning',
     tag: '.PlannedWorkoutEditor-Form #split-tag',
-    exerciseSelect: '.PlannedWorkoutEditor-ExerciseSelect',
-    addExercise: '.PlannedWorkoutEditor-AddExercise button',
     save: '.PlannedWorkoutEditor-Save',
     error: '.PlannedWorkoutEditor-FormError',
     exerciseCard: '.PlannedWorkoutEditor-ExerciseCard',
@@ -61,9 +60,40 @@ export class PlannedWorkoutEditorBlock extends Block {
     await expect(this.findBySelector('tag')).toHaveValue(splitTag);
   }
 
+  async isOpen(): Promise<boolean> {
+    return (await this.findBySelector('root').count()) > 0;
+  }
+
+  async openPicker(): Promise<void> {
+    await this.findBySelector('form').getByRole('button', { name: '+ Упражнение', exact: true }).click();
+    await new ExercisePickerBlock(this.page).expectOpen();
+  }
+
   async addExercise(name: string): Promise<void> {
-    await this.findBySelector('exerciseSelect').selectOption({ label: name });
-    await this.findBySelector('addExercise').click();
+    const picker = new ExercisePickerBlock(this.page);
+    await this.openPicker();
+    await picker.clickCatalogExercise(name);
+    await picker.expectClosed();
+    await this.expectLastExercise(name);
+  }
+
+  async expectLastExercise(name: string): Promise<void> {
+    const titles = this.findBySelector('exerciseCard').locator('strong');
+    await expect(titles.last()).toHaveText(`${String(await titles.count())}. ${name}`);
+  }
+
+  /** Подходы упражнения: ровно эти пары «повторы, вес» из полей. */
+  async expectSets(
+    exercisePosition: number,
+    sets: readonly (readonly [reps: string, weightKg: string])[]
+  ): Promise<void> {
+    const rows = this.findBySelector('exerciseCard').nth(exercisePosition).locator(this.getSelector('setRow'));
+    await expect(rows).toHaveCount(sets.length);
+    for (const [index, [reps, weightKg]] of sets.entries()) {
+      const inputs = rows.nth(index).locator('input[type="number"]');
+      await expect(inputs.nth(0)).toHaveValue(reps);
+      await expect(inputs.nth(1)).toHaveValue(weightKg);
+    }
   }
 
   async fillSet(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
@@ -113,8 +143,9 @@ export class PlannedWorkoutEditorBlock extends Block {
   }
 
   async expectExerciseNames(names: readonly string[]): Promise<void> {
-    const texts = await this.findBySelector('exerciseCard').locator('strong').allTextContents();
-    expect(texts.map(text => text.replace(/^\d+\.\s*/, ''))).toEqual(names);
+    await expect(this.findBySelector('exerciseCard').locator('strong')).toHaveText(
+      names.map((name, index) => `${String(index + 1)}. ${name}`)
+    );
   }
 
   async expectError(): Promise<void> {
