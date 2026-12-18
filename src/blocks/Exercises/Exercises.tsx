@@ -6,6 +6,7 @@ import { PlusIcon } from '@radix-ui/react-icons';
 import type { CreateExerciseRequest, Exercise } from '../../services/exercises/exercises.models';
 import { createExercise, listExercises, updateExercise } from '../../services/exercises/exercises.service';
 import { selectExercises } from '../../services/exercises/exercises.utils';
+import { sortByName } from '../../services/util/collation.utils';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
 import { Fab } from '../Fab/Fab';
@@ -42,6 +43,8 @@ type ExercisesState = {
   archiveError?: string;
   restoring: boolean;
   restoreError?: string;
+  /** Упражнение, которое рабочий список покажет: прокрутит к нему и подсветит. */
+  revealExerciseId?: string;
   setView(value: ExercisesView): void;
   setSearchQuery(value: string): void;
   setExercises(value: readonly Exercise[]): void;
@@ -63,6 +66,7 @@ type ExercisesState = {
   setArchiveError(value: string | undefined): void;
   setRestoring(value: boolean): void;
   setRestoreError(value: string | undefined): void;
+  setRevealExerciseId(value: string | undefined): void;
   get activeExercises(): Exercise[];
   get archivedExercises(): Exercise[];
 };
@@ -107,7 +111,7 @@ export const Exercises: FC = observer(() => {
       this.exercises = value;
     },
     replaceExercise(value) {
-      this.exercises = this.exercises.map(exercise => (exercise.id === value.id ? value : exercise));
+      this.exercises = sortByName(this.exercises.map(exercise => (exercise.id === value.id ? value : exercise)));
     },
     setLoading(value) {
       this.loading = value;
@@ -169,6 +173,9 @@ export const Exercises: FC = observer(() => {
     },
     setRestoreError(value) {
       this.restoreError = value;
+    },
+    setRevealExerciseId(value) {
+      this.revealExerciseId = value;
     },
     get activeExercises() {
       return selectExercises(this.exercises, false, this.searchQuery);
@@ -232,9 +239,13 @@ export const Exercises: FC = observer(() => {
               )
             : await updateExercise(state.editExercise.id, payload);
         if (state.editExercise === undefined) {
-          state.setExercises([...state.exercises, savedExercise]);
+          state.setExercises(sortByName([...state.exercises, savedExercise]));
         } else {
           state.replaceExercise(savedExercise);
+        }
+        // Строку, скрытую поиском, не показываем: запрос остался бы висеть до очистки поиска.
+        if (state.activeExercises.some(exercise => exercise.id === savedExercise.id)) {
+          state.setRevealExerciseId(savedExercise.id);
         }
         state.closeCreateForm();
         state.closeEditForm();
@@ -288,6 +299,10 @@ export const Exercises: FC = observer(() => {
     void loadExercises();
   }, [loadExercises]);
 
+  const handleRevealHandled = useCallback(() => {
+    state.setRevealExerciseId(undefined);
+  }, [state]);
+
   const searchActive = state.searchQuery.trim().length > 0;
   const showLists = !state.loading && state.error === undefined;
 
@@ -309,9 +324,11 @@ export const Exercises: FC = observer(() => {
           {showLists && state.view === 'active' && (
             <ExerciseList
               exercises={state.activeExercises}
+              revealId={state.revealExerciseId}
               searchActive={searchActive}
               onArchive={state.openArchiveDialog}
               onEdit={state.openEditForm}
+              onRevealHandled={handleRevealHandled}
             />
           )}
 

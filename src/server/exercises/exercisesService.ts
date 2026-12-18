@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import type { ExerciseResponse, ExercisesListResponse } from '../../services/exercises/exercises.models.ts';
+import { sortByName } from '../../services/util/collation.utils.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb } from '../db/client.ts';
 import { exercises } from '../db/schema.ts';
@@ -14,15 +15,14 @@ import {
 export async function listExercises(auth: AuthContext, includeArchived: boolean): Promise<ExercisesListResponse> {
   const db = getDb();
   const rows = includeArchived
-    ? await db.select().from(exercises).where(eq(exercises.trainerId, auth.trainerId)).orderBy(asc(exercises.name))
+    ? await db.select().from(exercises).where(eq(exercises.trainerId, auth.trainerId))
     : await db
         .select()
         .from(exercises)
-        .where(and(eq(exercises.trainerId, auth.trainerId), isNull(exercises.archivedAt)))
-        .orderBy(asc(exercises.name));
+        .where(and(eq(exercises.trainerId, auth.trainerId), isNull(exercises.archivedAt)));
 
   return {
-    exercises: rows.map(toPublicExercise)
+    exercises: sortByName(rows.map(toPublicExercise))
   };
 }
 

@@ -1,7 +1,9 @@
+import { expect } from '@playwright/test';
 import type { Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
 import { findClientByName } from '../../commands/clients/findClientByName';
+import { AlphabeticalListBlock } from '../AlphabeticalList/AlphabeticalList.block';
 
 export class ClientsBlock extends Block {
   readonly selectors = {
@@ -67,6 +69,37 @@ export class ClientsBlock extends Block {
       .click();
   }
 
+  /** Строки основного списка идут ровно в этом порядке. */
+  async expectClientNames(names: readonly string[]): Promise<void> {
+    await this.waitForListReady();
+    await expect(this.findAllBySelector('clientRow')).toHaveText([...names]);
+  }
+
+  async expectRowInViewport(name: string): Promise<void> {
+    await this.list().expectInViewport(name);
+  }
+
+  async expectRowInViewportNow(name: string): Promise<void> {
+    await this.list().expectInViewportNow(name);
+  }
+
+  async expectRowHighlighted(name: string): Promise<void> {
+    await this.list().expectHighlighted(name);
+  }
+
+  async expectRowNotHighlighted(name: string): Promise<void> {
+    await this.list().expectNotHighlighted(name);
+  }
+
+  async expectNoRowHighlighted(): Promise<void> {
+    await this.waitForListReady();
+    await this.list().expectNoneHighlighted();
+  }
+
+  async expectRowHighlightWithoutMotion(name: string): Promise<void> {
+    await this.list().expectHighlightWithoutMotion(name);
+  }
+
   async waitForListReady(): Promise<void> {
     await this.waitForVisible();
 
@@ -76,5 +109,10 @@ export class ClientsBlock extends Block {
       await loading.waitFor({ state: 'hidden' });
     }
     await content.locator('.Clients-Empty, .Clients-RowName, .Clients-Error').first().waitFor({ state: 'visible' });
+  }
+
+  /** Основной список; подсветку ищет во всём экране, в том числе в разделе недавних. */
+  private list(): AlphabeticalListBlock {
+    return new AlphabeticalListBlock(this.page, this.findBySelector('root'), this.selectors.clientRow);
   }
 }

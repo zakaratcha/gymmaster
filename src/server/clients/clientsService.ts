@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import type { ClientResponse, ClientsListResponse } from '../../services/clients/clients.models.ts';
+import { sortByName } from '../../services/util/collation.utils.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb } from '../db/client.ts';
 import { clients } from '../db/schema.ts';
@@ -9,10 +10,10 @@ import { toPublicClient, type ValidatedCreateClientInput, type ValidatedUpdateCl
 
 export async function listClients(auth: AuthContext): Promise<ClientsListResponse> {
   const db = getDb();
-  const rows = await db.select().from(clients).where(eq(clients.trainerId, auth.trainerId)).orderBy(asc(clients.name));
+  const rows = await db.select().from(clients).where(eq(clients.trainerId, auth.trainerId));
 
   return {
-    clients: rows.map(toPublicClient)
+    clients: sortByName(rows.map(toPublicClient))
   };
 }
 

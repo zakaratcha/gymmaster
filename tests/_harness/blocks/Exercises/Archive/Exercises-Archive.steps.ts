@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import type { CustomWorld } from '../../../world';
@@ -48,4 +48,8 @@ Then('в архиве упражнений отображается подска
 
 Then('архив упражнений показывает ошибку {string}', async function (this: CustomWorld, text: string) {
   await new ExercisesArchiveBlock(this.page).expectError(text);
+});
+
+Then('архив упражнений идёт в порядке:', async function (this: CustomWorld, table: DataTable) {
+  await new ExercisesArchiveBlock(this.page).expectExerciseNames(table.raw().flat());
 });

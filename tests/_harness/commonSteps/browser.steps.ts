@@ -21,6 +21,10 @@ Given('размер экрана {int}×{int} px', async function (this: CustomW
   await this.page.setViewportSize({ width, height });
 });
 
+Given('в браузере включено уменьшение движения', async function (this: CustomWorld) {
+  await this.page.emulateMedia({ reducedMotion: 'reduce' });
+});
+
 // Часы ставятся до первой загрузки страницы и идут с реальной скоростью, пока их не остановят.
 Given('время в браузере управляется тестом', async function (this: CustomWorld) {
   await this.page.clock.install();

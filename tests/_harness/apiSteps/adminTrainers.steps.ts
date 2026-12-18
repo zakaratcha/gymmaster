@@ -173,6 +173,16 @@ When('созданный тренер запрашивает список упр
   }
 });
 
+When('созданный тренер запрашивает список упражнений с архивными через API', async function (this: ApiWorld) {
+  try {
+    this.exercises = await listScenarioTrainerExercises(true);
+    this.lastError = undefined;
+  } catch (error) {
+    this.exercises = undefined;
+    setApiError.call(this, error);
+  }
+});
+
 When('созданный тренер запрашивает список клиентов через API', async function (this: ApiWorld) {
   try {
     this.clients = await listScenarioTrainerClients();

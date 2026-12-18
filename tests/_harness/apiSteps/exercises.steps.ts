@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
@@ -202,6 +202,11 @@ When('я обновляю созданное упражнение через API
 
 Then('список упражнений через API пуст', function (this: ApiWorld) {
   expect(this.exercises).toEqual([]);
+});
+
+Then('упражнения в списке через API идут в порядке:', function (this: ApiWorld, table: DataTable) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.exercises?.map(exercise => exercise.name)).toEqual(table.raw().flat());
 });
 
 Then('список упражнений через API содержит упражнение {string}', function (this: ApiWorld, name: string) {

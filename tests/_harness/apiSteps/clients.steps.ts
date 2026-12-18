@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
@@ -217,6 +217,11 @@ When('я обновляю созданного клиента через API с 
 
 Then('список клиентов через API пуст', function (this: ApiWorld) {
   expect(this.clients).toEqual([]);
+});
+
+Then('клиенты в списке через API идут в порядке:', function (this: ApiWorld, table: DataTable) {
+  expect(this.lastError).toBeUndefined();
+  expect(this.clients?.map(client => client.name)).toEqual(table.raw().flat());
 });
 
 Then('созданный клиент через API имеет имя {string} без веса', function (this: ApiWorld, name: string) {

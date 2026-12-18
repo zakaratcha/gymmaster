@@ -25,6 +25,12 @@ export class ExercisesArchiveBlock extends Block {
     return texts.map(text => text.trim());
   }
 
+  /** Упражнения архива идут ровно в этом порядке. */
+  async expectExerciseNames(names: readonly string[]): Promise<void> {
+    await this.waitForListReady();
+    await expect(this.findAllBySelector('exerciseName')).toHaveText([...names]);
+  }
+
   async expectEmptyState(text: string): Promise<void> {
     await expect(this.findBySelector('emptyState')).toHaveText(text);
   }

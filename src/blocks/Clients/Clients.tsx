@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FC, type SyntheticEvent, useCallback, useEffect } from 'react';
+import { type ChangeEvent, type FC, type ReactNode, type SyntheticEvent, useCallback, useEffect } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 import { PlusIcon } from '@radix-ui/react-icons';
@@ -13,6 +13,7 @@ import {
   resolveRecentClientIds
 } from '../../services/clients/clients.service';
 import { getFirstName, getInitials } from '../../services/util/format.utils';
+import { AlphabeticalList } from '../AlphabeticalList/AlphabeticalList';
 import { Button } from '../Button/Button';
 import { ClientCreateForm } from '../ClientCreateForm/ClientCreateForm';
 import { Fab } from '../Fab/Fab';
@@ -40,6 +41,8 @@ type ClientsState = {
   createBodyWeightKg: string;
   submitting: boolean;
   createError?: string;
+  /** Клиент, которого основной список покажет: прокрутит к нему и подсветит. */
+  revealClientId?: string;
   setSearchQuery(value: string): void;
   setClients(value: readonly Client[]): void;
   appendClient(client: Client): void;
@@ -54,6 +57,7 @@ type ClientsState = {
   setCreateBodyWeightKg(value: string): void;
   setSubmitting(value: boolean): void;
   setCreateError(value: string | undefined): void;
+  setRevealClientId(value: string | undefined): void;
   get filteredClients(): Client[];
   get recentClients(): Client[];
 };
@@ -165,6 +169,9 @@ export const Clients: FC<ClientsProps> = observer(({ initialClients, initialRece
     setCreateError(value) {
       this.createError = value;
     },
+    setRevealClientId(value) {
+      this.revealClientId = value;
+    },
     get filteredClients() {
       return filterClientsBySearch(this.clients, this.searchQuery);
     },
@@ -225,6 +232,10 @@ export const Clients: FC<ClientsProps> = observer(({ initialClients, initialRece
       try {
         const client = await createClient(payload);
         state.appendClient(client);
+        // Клиента, скрытого поиском, не показываем: запрос остался бы висеть до очистки поиска.
+        if (state.filteredClients.some(item => item.id === client.id)) {
+          state.setRevealClientId(client.id);
+        }
         pushRecentClientId(client.id);
         state.setRecentClientIds(resolveRecentClientIds([...state.clients, client]));
         state.closeCreateForm();
@@ -254,6 +265,25 @@ export const Clients: FC<ClientsProps> = observer(({ initialClients, initialRece
       void navigate(`/clients/${clientId}`);
     },
     [navigate, state]
+  );
+
+  const handleRevealHandled = useCallback(() => {
+    state.setRevealClientId(undefined);
+  }, [state]);
+
+  const renderClient = useCallback(
+    (client: Client): ReactNode => (
+      <button className={cnClients('Row')} data-client-id={client.id} onClick={handleClientClick} type='button'>
+        <span aria-hidden='true' className={cnClients('RowAvatar')}>
+          {getInitials(client.name)}
+        </span>
+        <span className={cnClients('RowName')}>{client.name}</span>
+        <span aria-hidden='true' className={cnClients('RowChevron')}>
+          ›
+        </span>
+      </button>
+    ),
+    [handleClientClick]
   );
 
   const searchActive = state.searchQuery.trim().length > 0;
@@ -315,26 +345,12 @@ export const Clients: FC<ClientsProps> = observer(({ initialClients, initialRece
                 {showEmpty ? (
                   <p className={cnClients('Empty')}>{searchActive ? 'Ничего не найдено' : 'Добавить клиента'}</p>
                 ) : (
-                  <ul className={cnClients('List')}>
-                    {state.filteredClients.map(client => (
-                      <li key={client.id} className={cnClients('ListItem')}>
-                        <button
-                          className={cnClients('Row')}
-                          data-client-id={client.id}
-                          onClick={handleClientClick}
-                          type='button'
-                        >
-                          <span aria-hidden='true' className={cnClients('RowAvatar')}>
-                            {getInitials(client.name)}
-                          </span>
-                          <span className={cnClients('RowName')}>{client.name}</span>
-                          <span aria-hidden='true' className={cnClients('RowChevron')}>
-                            ›
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <AlphabeticalList
+                    items={state.filteredClients}
+                    onRevealHandled={handleRevealHandled}
+                    renderItem={renderClient}
+                    revealId={state.revealClientId}
+                  />
                 )}
               </section>
             </>

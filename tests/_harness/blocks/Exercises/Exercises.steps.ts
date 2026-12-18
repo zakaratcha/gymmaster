@@ -1,4 +1,4 @@
-import { Then, When } from '@cucumber/cucumber';
+import { type DataTable, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import type { CustomWorld } from '../../world';
@@ -66,6 +66,11 @@ When('я архивирую упражнение {string}', async function (this
   await dialog.confirm();
 });
 
+When('я перезагружаю страницу упражнений', async function (this: CustomWorld) {
+  await this.page.reload();
+  await new ExercisesBlock(this.page).waitForListReady();
+});
+
 Then('отображается экран упражнений', async function (this: CustomWorld) {
   const block = new ExercisesBlock(this.page);
   await block.waitForVisible();
@@ -94,5 +99,36 @@ Then(
   'рабочий список содержит {int} упражнение/упражнения {string}',
   async function (this: CustomWorld, count: number, name: string) {
     await new ExercisesBlock(this.page).expectActiveCount(name, count);
+  }
+);
+
+Then('рабочий список упражнений идёт в порядке:', async function (this: CustomWorld, table: DataTable) {
+  await new ExerciseListBlock(this.page).expectExerciseNames(table.raw().flat());
+});
+
+Then('строка упражнения {string} видна в окне', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).expectRowInViewport(name);
+});
+
+Then('строка упражнения {string} видна в окне сразу', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).expectRowInViewportNow(name);
+});
+
+Then('строка упражнения {string} подсвечена', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).expectRowHighlighted(name);
+});
+
+Then('строка упражнения {string} не подсвечена', async function (this: CustomWorld, name: string) {
+  await new ExerciseListBlock(this.page).expectRowNotHighlighted(name);
+});
+
+Then('ни одна строка списка упражнений не подсвечена', async function (this: CustomWorld) {
+  await new ExerciseListBlock(this.page).expectNoRowHighlighted();
+});
+
+Then(
+  'у подсветки строки упражнения {string} нет анимации и перехода',
+  async function (this: CustomWorld, name: string) {
+    await new ExerciseListBlock(this.page).expectRowHighlightWithoutMotion(name);
   }
 );

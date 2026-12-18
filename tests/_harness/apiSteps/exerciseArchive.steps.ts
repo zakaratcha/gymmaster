@@ -11,6 +11,7 @@ import {
   listScenarioTrainerExercises,
   updateScenarioTrainerExercise
 } from '../commands/admin/trainers';
+import { deleteScenarioTrainerExercises } from '../commands/exercises/deleteScenarioTrainerExercises';
 import { parsePlanText } from '../utils/planText';
 import type { ApiWorld } from '../world.api';
 
@@ -27,8 +28,19 @@ async function updateScenarioExerciseByName(
   return await updateScenarioTrainerExercise(exercise.id, payload);
 }
 
+Given('у созданного тренера нет упражнений', function () {
+  deleteScenarioTrainerExercises();
+});
+
 Given('у созданного тренера есть упражнение {string}', async function (name: string) {
   await createScenarioTrainerExercise({ name });
+});
+
+// Имена «Упражнение 01», «Упражнение 02»… — с нулём впереди, чтобы порядок по алфавиту совпадал с номером.
+Given('у созданного тренера есть {int} упражнений', async function (count: number) {
+  for (let index = 1; index <= count; index += 1) {
+    await createScenarioTrainerExercise({ name: `Упражнение ${String(index).padStart(2, '0')}` });
+  }
 });
 
 Given('у созданного тренера есть архивное упражнение {string}', async function (name: string) {
@@ -38,6 +50,12 @@ Given('у созданного тренера есть архивное упра
 
 Given('у созданного тренера есть клиент {string}', async function (name: string) {
   await createScenarioTrainerClient({ name });
+});
+
+Given('у созданного тренера есть {int} клиентов', async function (count: number) {
+  for (let index = 1; index <= count; index += 1) {
+    await createScenarioTrainerClient({ name: `Клиент ${String(index).padStart(2, '0')}` });
+  }
 });
 
 Given('все упражнения созданного тренера архивированы через API', async function () {
