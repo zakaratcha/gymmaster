@@ -3,7 +3,7 @@ import { cn } from '@bem-react/classname';
 
 import { type Equipment, equipmentOptions } from '../../services/exercises/exerciseTags.models';
 import { isEquipment } from '../../services/exercises/exerciseTags.typeguards';
-import { toggleEquipment } from '../../services/exercises/exerciseTags.utils';
+import { sortEquipment, toggleEquipment } from '../../services/exercises/exerciseTags.utils';
 import { CheckboxChip } from '../CheckboxChip/CheckboxChip';
 
 import './EquipmentField.scss';
@@ -12,18 +12,24 @@ const cnEquipmentField = cn('EquipmentField');
 
 export type EquipmentFieldProps = {
   readonly disabled?: boolean;
+  /** «Без оборудования» выбирается вместе с другими значениями, а не вместо них. */
+  readonly noneCombinable?: boolean;
   readonly value: readonly Equipment[];
   onChange(value: readonly Equipment[]): void;
 };
 
-export const EquipmentField: FC<EquipmentFieldProps> = ({ disabled, value, onChange }) => {
+function toggleIndependently(value: readonly Equipment[], id: Equipment): Equipment[] {
+  return value.includes(id) ? value.filter(item => item !== id) : sortEquipment([...value, id]);
+}
+
+export const EquipmentField: FC<EquipmentFieldProps> = ({ disabled, noneCombinable = false, value, onChange }) => {
   const handleToggle = useCallback(
     (id: string) => {
       if (isEquipment(id)) {
-        onChange(toggleEquipment(value, id));
+        onChange(noneCombinable ? toggleIndependently(value, id) : toggleEquipment(value, id));
       }
     },
-    [onChange, value]
+    [noneCombinable, onChange, value]
   );
 
   return (

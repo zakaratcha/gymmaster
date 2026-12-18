@@ -3,6 +3,16 @@ import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 import { PlusIcon } from '@radix-ui/react-icons';
 
+import {
+  type ExerciseFilter as ExerciseFilterValue,
+  noExerciseFilter
+} from '../../services/exercises/exerciseFilter.models';
+import {
+  collectCustomTags,
+  filterExercises,
+  isExerciseFilterActive,
+  keepOfferedCustomTags
+} from '../../services/exercises/exerciseFilter.utils';
 import type { CreateExerciseRequest, Exercise } from '../../services/exercises/exercises.models';
 import {
   createExercise,
@@ -11,7 +21,6 @@ import {
   listExercises,
   updateExercise
 } from '../../services/exercises/exercises.service';
-import { selectExercises } from '../../services/exercises/exercises.utils';
 import {
   type Equipment,
   type ExerciseTags,
@@ -20,6 +29,7 @@ import {
 } from '../../services/exercises/exerciseTags.models';
 import { cleanCustomTags, resolveCustomTag, sortCustomTags } from '../../services/exercises/exerciseTags.utils';
 import { sortByName } from '../../services/util/collation.utils';
+import { ExerciseFilter } from '../ExerciseFilter/ExerciseFilter';
 import { ExerciseFormDialog } from '../ExerciseFormDialog/ExerciseFormDialog';
 import { ExerciseList } from '../ExerciseList/ExerciseList';
 import { Fab } from '../Fab/Fab';
@@ -31,7 +41,6 @@ import { ExercisesHeader } from './Header/Exercises-Header';
 import { ExercisesLoading } from './Loading/Exercises-Loading';
 import { ExercisesMain } from './Main/Exercises-Main';
 import { ExercisesNotice } from './Notice/Exercises-Notice';
-import { ExercisesSearch } from './Search/Exercises-Search';
 import { ExercisesTitle } from './Title/Exercises-Title';
 import { type ExercisesView } from './types';
 import { ExercisesViewSwitch } from './ViewSwitch/Exercises-ViewSwitch';
@@ -42,7 +51,7 @@ const cnExercises = cn('Exercises');
 
 type ExercisesState = {
   view: ExercisesView;
-  searchQuery: string;
+  filter: ExerciseFilterValue;
   exercises: readonly Exercise[];
   loading: boolean;
   error?: string;
@@ -68,7 +77,7 @@ type ExercisesState = {
   /** Упражнение, которое рабочий список покажет: прокрутит к нему и подсветит. */
   revealExerciseId?: string;
   setView(value: ExercisesView): void;
-  setSearchQuery(value: string): void;
+  setFilter(value: ExerciseFilterValue): void;
   setExercises(value: readonly Exercise[]): void;
   replaceExercise(value: Exercise): void;
   removeExercise(id: string): void;
@@ -98,6 +107,9 @@ type ExercisesState = {
   setRestoring(value: boolean): void;
   setRestoreError(value: string | undefined): void;
   setRevealExerciseId(value: string | undefined): void;
+  /** Свои теги всех упражнений, рабочих и архивных. */
+  get customTags(): string[];
+  get filteredExercises(): Exercise[];
   get activeExercises(): Exercise[];
   get archivedExercises(): Exercise[];
   get formTags(): ExerciseTags;
@@ -138,7 +150,7 @@ function buildDeleteNotice(target: Exercise, archived?: Exercise): string {
 export const Exercises: FC = observer(() => {
   const state = useLocalObservable<ExercisesState>(() => ({
     view: 'active',
-    searchQuery: '',
+    filter: noExerciseFilter,
     exercises: [],
     loading: true,
     createFormOpen: false,
@@ -157,17 +169,19 @@ export const Exercises: FC = observer(() => {
       this.notice = undefined;
       this.restoreError = undefined;
     },
-    setSearchQuery(value) {
-      this.searchQuery = value;
+    setFilter(value) {
+      this.filter = value;
     },
     setExercises(value) {
       this.exercises = value;
+      // Исчезнувший тег снимается здесь, а не при отборе: иначе, появившись снова, он опять включил бы фильтр.
+      this.filter = keepOfferedCustomTags(this.filter, this.customTags);
     },
     replaceExercise(value) {
-      this.exercises = sortByName(this.exercises.map(exercise => (exercise.id === value.id ? value : exercise)));
+      this.setExercises(sortByName(this.exercises.map(exercise => (exercise.id === value.id ? value : exercise))));
     },
     removeExercise(id) {
-      this.exercises = this.exercises.filter(exercise => exercise.id !== id);
+      this.setExercises(this.exercises.filter(exercise => exercise.id !== id));
     },
     setLoading(value) {
       this.loading = value;
@@ -272,11 +286,17 @@ export const Exercises: FC = observer(() => {
     setRevealExerciseId(value) {
       this.revealExerciseId = value;
     },
+    get customTags() {
+      return collectCustomTags(this.exercises);
+    },
+    get filteredExercises() {
+      return filterExercises(this.exercises, this.filter);
+    },
     get activeExercises() {
-      return selectExercises(this.exercises, false, this.searchQuery);
+      return this.filteredExercises.filter(exercise => exercise.archivedAt === undefined);
     },
     get archivedExercises() {
-      return selectExercises(this.exercises, true, this.searchQuery);
+      return this.filteredExercises.filter(exercise => exercise.archivedAt !== undefined);
     },
     get formTags() {
       return {
@@ -370,7 +390,7 @@ export const Exercises: FC = observer(() => {
         } else {
           state.replaceExercise(savedExercise);
         }
-        // Строку, скрытую поиском, не показываем: запрос остался бы висеть до очистки поиска.
+        // Строку, скрытую поиском или фильтром, не показываем: запрос остался бы висеть до их сброса.
         if (state.activeExercises.some(exercise => exercise.id === savedExercise.id)) {
           state.setRevealExerciseId(savedExercise.id);
         }
@@ -449,7 +469,7 @@ export const Exercises: FC = observer(() => {
     state.setRevealExerciseId(undefined);
   }, [state]);
 
-  const searchActive = state.searchQuery.trim().length > 0;
+  const filterActive = isExerciseFilterActive(state.filter);
   const showLists = !state.loading && state.error === undefined;
 
   return (
@@ -459,7 +479,7 @@ export const Exercises: FC = observer(() => {
           <ExercisesTitle>Упражнения</ExercisesTitle>
         </ExercisesHeader>
 
-        <ExercisesSearch value={state.searchQuery} onChange={state.setSearchQuery} />
+        <ExerciseFilter customTags={state.customTags} value={state.filter} onChange={state.setFilter} />
         <ExercisesViewSwitch view={state.view} onChange={state.setView} />
 
         <ExercisesContent>
@@ -473,7 +493,7 @@ export const Exercises: FC = observer(() => {
             <ExerciseList
               exercises={state.activeExercises}
               revealId={state.revealExerciseId}
-              searchActive={searchActive}
+              filterActive={filterActive}
               onDelete={state.openDeleteDialog}
               onEdit={state.openEditForm}
               onRevealHandled={handleRevealHandled}
@@ -485,7 +505,7 @@ export const Exercises: FC = observer(() => {
               error={state.restoreError}
               exercises={state.archivedExercises}
               restoring={state.restoring}
-              searchActive={searchActive}
+              filterActive={filterActive}
               onDelete={state.openDeleteDialog}
               onRestore={handleRestore}
             />

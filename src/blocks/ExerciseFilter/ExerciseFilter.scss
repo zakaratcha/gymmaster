@@ -1,0 +1,28 @@
+.ExerciseFilter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+
+  &-Row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+
+  // Ширина, в которую помещается подсказка поиска; если её нет, кнопка переносится под строку.
+  &-Search {
+    flex: 1 1 12.5rem;
+
+    min-width: 0;
+  }
+
+  &-Toggle {
+    flex-shrink: 0;
+
+    white-space: nowrap;
+  }
+
+  &-Reset {
+    align-self: flex-start;
+  }
+}

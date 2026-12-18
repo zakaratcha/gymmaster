@@ -111,13 +111,15 @@ export const ExerciseFormDialog: FC<ExerciseFormDialogProps> = ({
           <EquipmentField disabled={submitting} value={equipment} onChange={onEquipmentChange} />
           <CustomTagField
             disabled={submitting}
-            inputId='exercise-custom-tag'
-            inputValue={customTagInput}
+            entry={{
+              inputId: 'exercise-custom-tag',
+              inputValue: customTagInput,
+              onAdd: onCustomTagAdd,
+              onInputChange: onCustomTagInputChange
+            }}
             tags={customTagOptions}
             value={customTags}
-            onAdd={onCustomTagAdd}
             onChange={onCustomTagsChange}
-            onInputChange={onCustomTagInputChange}
           />
         </form>
       </DialogContent>

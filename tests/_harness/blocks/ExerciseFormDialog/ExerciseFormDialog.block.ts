@@ -2,11 +2,16 @@ import { expect } from '@playwright/test';
 import type { Locator, Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import {
+  type ExerciseTagField,
+  expectOfferedTags,
+  expectSelectedTags,
+  findTagField,
+  selectTags,
+  unselectTag
+} from '../../utils/exerciseTagFields';
 
 const CUSTOM_TAGS_URL = '**/api/exercises/custom-tags';
-
-/** Подпись поля тегов в форме. */
-export type ExerciseTagField = 'Группы мышц' | 'Оборудование' | 'Свои теги';
 
 export class ExerciseFormDialogBlock extends Block {
   readonly selectors = {
@@ -53,17 +58,11 @@ export class ExerciseFormDialogBlock extends Block {
   }
 
   async selectTags(field: ExerciseTagField, names: readonly string[]): Promise<void> {
-    for (const name of names) {
-      const chip = this.tagChip(field, name);
-      await expect(chip).not.toBeChecked();
-      await chip.click();
-    }
+    await selectTags(this.findBySelector('root'), field, names);
   }
 
   async unselectTag(field: ExerciseTagField, name: string): Promise<void> {
-    const chip = this.tagChip(field, name);
-    await expect(chip).toBeChecked();
-    await chip.click();
+    await unselectTag(this.findBySelector('root'), field, name);
   }
 
   async fillCustomTag(text: string): Promise<void> {
@@ -75,17 +74,17 @@ export class ExerciseFormDialogBlock extends Block {
   }
 
   async clickAddCustomTag(): Promise<void> {
-    await this.tagField('Свои теги').getByRole('button', { name: 'Добавить', exact: true }).click();
+    await this.customTagField().getByRole('button', { name: 'Добавить', exact: true }).click();
   }
 
   /** Выбраны ровно эти теги поля в этом порядке, остальные сняты. */
   async expectSelectedTags(field: ExerciseTagField, names: readonly string[]): Promise<void> {
-    await this.expectChipNames(this.tagField(field).getByRole('checkbox', { checked: true }), names);
+    await expectSelectedTags(this.findBySelector('root'), field, names);
   }
 
   /** Поле показывает ровно эти теги в этом порядке, выбранные и нет. */
   async expectOfferedTags(field: ExerciseTagField, names: readonly string[]): Promise<void> {
-    await this.expectChipNames(this.tagField(field).getByRole('checkbox'), names);
+    await expectOfferedTags(this.findBySelector('root'), field, names);
   }
 
   /** Запрос списка своих тегов отвечает 500 до конца сценария. */
@@ -95,24 +94,11 @@ export class ExerciseFormDialogBlock extends Block {
     });
   }
 
-  private async expectChipNames(chips: Locator, names: readonly string[]): Promise<void> {
-    await expect
-      .poll(
-        async () =>
-          await chips.evaluateAll(inputs => inputs.map(input => input.closest('label')?.textContent?.trim() ?? ''))
-      )
-      .toEqual([...names]);
-  }
-
-  private tagField(field: ExerciseTagField): Locator {
-    return this.findBySelector('root').getByRole('group', { name: field, exact: true });
-  }
-
-  private tagChip(field: ExerciseTagField, name: string): Locator {
-    return this.tagField(field).getByRole('checkbox', { name, exact: true });
+  private customTagField(): Locator {
+    return findTagField(this.findBySelector('root'), 'Свои теги');
   }
 
   private customTagInput(): Locator {
-    return this.tagField('Свои теги').getByLabel('Новый тег', { exact: true });
+    return this.customTagField().getByLabel('Новый тег', { exact: true });
   }
 }

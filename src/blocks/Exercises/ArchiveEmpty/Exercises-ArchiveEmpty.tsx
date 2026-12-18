@@ -6,9 +6,9 @@ import './Exercises-ArchiveEmpty.scss';
 const cnExercisesArchiveEmpty = cn('Exercises', 'ArchiveEmpty');
 
 type ExercisesArchiveEmptyProps = {
-  readonly searchActive: boolean;
+  readonly filterActive: boolean;
 };
 
-export const ExercisesArchiveEmpty: FC<ExercisesArchiveEmptyProps> = ({ searchActive }) => {
-  return <p className={cnExercisesArchiveEmpty()}>{searchActive ? 'Ничего не найдено' : 'Архив пуст'}</p>;
+export const ExercisesArchiveEmpty: FC<ExercisesArchiveEmptyProps> = ({ filterActive }) => {
+  return <p className={cnExercisesArchiveEmpty()}>{filterActive ? 'Ничего не найдено' : 'Архив пуст'}</p>;
 };

@@ -5,6 +5,10 @@ import './ClientHub-ExerciseHistoryEmpty.scss';
 
 const cnClientHubExerciseHistoryEmpty = cn('ClientHub', 'ExerciseHistoryEmpty');
 
-export const ClientHubExerciseHistoryEmpty: FC = () => {
-  return <p className={cnClientHubExerciseHistoryEmpty()}>Справочник пуст</p>;
+type ClientHubExerciseHistoryEmptyProps = {
+  readonly filterActive: boolean;
+};
+
+export const ClientHubExerciseHistoryEmpty: FC<ClientHubExerciseHistoryEmptyProps> = ({ filterActive }) => {
+  return <p className={cnClientHubExerciseHistoryEmpty()}>{filterActive ? 'Ничего не найдено' : 'Справочник пуст'}</p>;
 };

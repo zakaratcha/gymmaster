@@ -18,7 +18,10 @@ type ButtonProps = {
   readonly startIcon?: ReactNode;
   readonly endIcon?: ReactNode;
   readonly children?: ReactNode;
-} & Pick<ButtonHTMLAttributes<HTMLButtonElement>, 'aria-label' | 'disabled' | 'form' | 'onClick' | 'type'>;
+} & Pick<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  'aria-expanded' | 'aria-label' | 'disabled' | 'form' | 'onClick' | 'type'
+>;
 
 export const Button: FC<ButtonProps> = ({
   className,
@@ -31,6 +34,7 @@ export const Button: FC<ButtonProps> = ({
   disabled,
   onClick,
   type = 'button',
+  'aria-expanded': ariaExpanded,
   'aria-label': ariaLabel,
   form
 }) => {
@@ -49,6 +53,7 @@ export const Button: FC<ButtonProps> = ({
 
   return (
     <button
+      aria-expanded={ariaExpanded}
       aria-label={ariaLabel}
       className={buttonClassName}
       disabled={disabled}

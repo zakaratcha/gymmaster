@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { FC } from 'react';
 
 import { cleanCustomTags, resolveCustomTag, sortCustomTags } from '../../services/exercises/exerciseTags.utils';
-import { CustomTagField, type CustomTagFieldProps } from './CustomTagField';
+import { CustomTagField, type CustomTagFieldEntry, type CustomTagFieldProps } from './CustomTagField';
 
 type CustomTagFieldStoryState = {
   inputValue: string;
@@ -16,7 +16,7 @@ type CustomTagFieldStoryState = {
 
 const CustomTagFieldStory: FC<CustomTagFieldProps> = observer(props => {
   const state = useLocalObservable<CustomTagFieldStoryState>(() => ({
-    inputValue: props.inputValue,
+    inputValue: props.entry?.inputValue ?? '',
     tags: props.tags,
     value: props.value,
     addTag() {
@@ -38,25 +38,33 @@ const CustomTagFieldStory: FC<CustomTagFieldProps> = observer(props => {
   return (
     <CustomTagField
       {...props}
-      inputValue={state.inputValue}
+      entry={
+        props.entry && {
+          ...props.entry,
+          inputValue: state.inputValue,
+          onAdd: state.addTag,
+          onInputChange: state.setInputValue
+        }
+      }
       tags={state.tags}
       value={state.value}
-      onAdd={state.addTag}
       onChange={state.setValue}
-      onInputChange={state.setInputValue}
     />
   );
 });
+
+const storyEntry: CustomTagFieldEntry = {
+  inputId: 'story-custom-tag',
+  inputValue: '',
+  onAdd: () => null,
+  onInputChange: () => null
+};
 
 const meta = {
   title: 'Blocks/CustomTagField',
   component: CustomTagField,
   args: {
-    inputId: 'story-custom-tag',
-    inputValue: '',
-    onAdd: () => null,
     onChange: () => null,
-    onInputChange: () => null,
     tags: [],
     value: []
   },
@@ -67,10 +75,15 @@ export default meta;
 
 type Story = StoryObj<typeof meta>;
 
-export const Empty: Story = {};
+export const Empty: Story = {
+  args: {
+    entry: storyEntry
+  }
+};
 
 export const Selected: Story = {
   args: {
+    entry: storyEntry,
     tags: ['дом', 'Ёлка', 'Резинка'],
     value: ['Резинка']
   }
@@ -79,6 +92,7 @@ export const Selected: Story = {
 export const Disabled: Story = {
   args: {
     disabled: true,
+    entry: storyEntry,
     tags: ['дом', 'Ёлка', 'Резинка'],
     value: ['Резинка']
   }
@@ -86,7 +100,15 @@ export const Disabled: Story = {
 
 export const LongTag: Story = {
   args: {
+    entry: storyEntry,
     tags: ['Реабилитация после травмы плеча, только с очень лёгкой резинкой и под присмотром тренера', 'дом'],
     value: ['Реабилитация после травмы плеча, только с очень лёгкой резинкой и под присмотром тренера']
+  }
+};
+
+export const WithoutEntry: Story = {
+  args: {
+    tags: ['дом', 'Ёлка', 'Резинка'],
+    value: ['Резинка']
   }
 };

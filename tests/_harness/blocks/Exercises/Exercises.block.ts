@@ -2,12 +2,12 @@ import { expect } from '@playwright/test';
 import type { Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import { ExerciseFilterBlock } from '../ExerciseFilter/ExerciseFilter.block';
 
 export class ExercisesBlock extends Block {
   readonly selectors = {
     root: '.Exercises',
     title: '.Exercises-Title',
-    searchInput: '.Exercises-SearchField .Input-Control',
     fab: '.Exercises-Fab',
     error: '.Exercises-Error',
     viewSwitch: '.Exercises-ViewSwitch'
@@ -22,7 +22,7 @@ export class ExercisesBlock extends Block {
   }
 
   async search(query: string): Promise<void> {
-    await this.findBySelector('searchInput').fill(query);
+    await new ExerciseFilterBlock(this.page).search(query);
   }
 
   async openArchive(): Promise<void> {

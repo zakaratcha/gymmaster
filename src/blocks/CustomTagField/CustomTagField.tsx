@@ -10,30 +10,26 @@ import './CustomTagField.scss';
 
 const cnCustomTagField = cn('CustomTagField');
 
-export type CustomTagFieldProps = {
-  readonly disabled?: boolean;
+export type CustomTagFieldEntry = {
   readonly inputId: string;
   readonly inputValue: string;
+  /** Добавить тег из строки ввода. */
+  onAdd(): void;
+  onInputChange(value: string): void;
+};
+
+export type CustomTagFieldProps = {
+  readonly disabled?: boolean;
+  /** Строка ввода нового тега; без неё поле только выбирает из `tags`. */
+  readonly entry?: CustomTagFieldEntry;
   /** Все пилюли поля: теги тренера и теги, добавленные в открытой форме. */
   readonly tags: readonly string[];
   /** Выбранные теги; с пилюлями сравниваются без регистра и пробелов по краям. */
   readonly value: readonly string[];
-  /** Добавить тег из строки ввода. */
-  onAdd(): void;
   onChange(value: readonly string[]): void;
-  onInputChange(value: string): void;
 };
 
-export const CustomTagField: FC<CustomTagFieldProps> = ({
-  disabled,
-  inputId,
-  inputValue,
-  tags,
-  value,
-  onAdd,
-  onChange,
-  onInputChange
-}) => {
+export const CustomTagField: FC<CustomTagFieldProps> = ({ disabled, entry, tags, value, onChange }) => {
   const handleToggle = useCallback(
     (tag: string) => {
       const key = toCustomTagKey(tag);
@@ -44,9 +40,9 @@ export const CustomTagField: FC<CustomTagFieldProps> = ({
 
   const handleInputChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
-      onInputChange(event.target.value);
+      entry?.onInputChange(event.target.value);
     },
-    [onInputChange]
+    [entry]
   );
 
   const handleKeyDown = useCallback<NonNullable<InputProps['onKeyDown']>>(
@@ -54,10 +50,10 @@ export const CustomTagField: FC<CustomTagFieldProps> = ({
       if (event.key === 'Enter') {
         // Иначе Enter отправил бы форму, в которой стоит поле.
         event.preventDefault();
-        onAdd();
+        entry?.onAdd();
       }
     },
-    [onAdd]
+    [entry]
   );
 
   return (
@@ -79,20 +75,22 @@ export const CustomTagField: FC<CustomTagFieldProps> = ({
           ))}
         </div>
       )}
-      <div className={cnCustomTagField('Entry')}>
-        <Input
-          disabled={disabled}
-          id={inputId}
-          label='Новый тег'
-          onChange={handleInputChange}
-          onKeyDown={handleKeyDown}
-          placeholder='Например, дом'
-          value={inputValue}
-        />
-        <Button disabled={disabled} onClick={onAdd}>
-          Добавить
-        </Button>
-      </div>
+      {entry !== undefined && (
+        <div className={cnCustomTagField('Entry')}>
+          <Input
+            disabled={disabled}
+            id={entry.inputId}
+            label='Новый тег'
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            placeholder='Например, дом'
+            value={entry.inputValue}
+          />
+          <Button disabled={disabled} onClick={entry.onAdd}>
+            Добавить
+          </Button>
+        </div>
+      )}
     </fieldset>
   );
 };

@@ -49,3 +49,10 @@ export const Disabled: Story = {
     value: ['none']
   }
 };
+
+export const NoneCombinable: Story = {
+  args: {
+    noneCombinable: true,
+    value: ['machine', 'none']
+  }
+};

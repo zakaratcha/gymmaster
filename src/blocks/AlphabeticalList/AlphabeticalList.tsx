@@ -77,6 +77,14 @@ function AlphabeticalListView<T extends NamedItem>({
     onRevealHandled?.();
   }, [revealId, onRevealHandled, state]);
 
+  // Строка исчезла из списка: без сброса она вернулась бы подсвеченной, если таймер ещё не сработал.
+  useEffect(() => {
+    if (state.highlightedId !== undefined && !items.some(item => item.id === state.highlightedId)) {
+      window.clearTimeout(highlightTimerRef.current);
+      state.setHighlightedId(undefined);
+    }
+  }, [items, state]);
+
   useEffect(
     () => () => {
       window.clearTimeout(highlightTimerRef.current);

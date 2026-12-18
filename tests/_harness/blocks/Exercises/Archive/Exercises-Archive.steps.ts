@@ -36,6 +36,11 @@ When('я перехожу в раздел клиентов', async function (thi
   await new ShellBlock(this.page).openClientsTab();
 });
 
+When('я возвращаюсь в раздел упражнений', async function (this: CustomWorld) {
+  await new ShellBlock(this.page).openExercisesTab();
+  await new ExercisesBlock(this.page).waitForListReady();
+});
+
 Then('в архиве упражнений отображается упражнение {string}', async function (this: CustomWorld, name: string) {
   const archive = new ExercisesArchiveBlock(this.page);
   await archive.waitForListReady();

@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 
 import { findClientByName } from '../../commands/clients/findClientByName';
 import { createExercise } from '../../commands/exercises/createExercise';
@@ -64,6 +64,10 @@ When('я открываю выбор истории упражнения', async
   await new ClientHubBlock(this.page).openExerciseHistoryDialog();
 });
 
+When('я выбираю в окне истории упражнение {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new ClientHubBlock(this.page).chooseExerciseHistory(exerciseName);
+});
+
 When(
   'я открываю историю упражнения {string} с карточки клиента',
   async function (this: CustomWorld, exerciseName: string) {
@@ -118,6 +122,14 @@ Then('список выбора истории не содержит {string}', 
 
 Then('список выбора истории содержит {string}', async function (this: CustomWorld, exerciseName: string) {
   await new ClientHubBlock(this.page).expectExerciseHistoryChoice(exerciseName);
+});
+
+Then('окно выбора истории предлагает ровно:', async function (this: CustomWorld, table: DataTable) {
+  await new ClientHubBlock(this.page).expectExerciseHistoryChoices(table.raw().flat());
+});
+
+Then('окно выбора истории показывает {string}', async function (this: CustomWorld, text: string) {
+  await new ClientHubBlock(this.page).expectExerciseHistoryHint(text);
 });
 
 Then('поверх вкладки открыта история {string}', async function (this: CustomWorld, title: string) {

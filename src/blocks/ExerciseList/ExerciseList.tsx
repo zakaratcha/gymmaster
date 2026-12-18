@@ -12,7 +12,7 @@ const cnExerciseList = cn('ExerciseList');
 
 type ExerciseListProps = {
   readonly exercises: readonly Exercise[];
-  readonly searchActive: boolean;
+  readonly filterActive: boolean;
   /** Упражнение, к которому прокрутить и подсветить; см. `AlphabeticalList`. */
   readonly revealId?: string;
   onRevealHandled?(): void;
@@ -22,7 +22,7 @@ type ExerciseListProps = {
 
 export const ExerciseList: FC<ExerciseListProps> = ({
   exercises,
-  searchActive,
+  filterActive,
   revealId,
   onRevealHandled,
   onEdit,
@@ -76,7 +76,7 @@ export const ExerciseList: FC<ExerciseListProps> = ({
     <section className={cnExerciseList()}>
       <h2 className={cnExerciseList('SectionTitle')}>Справочник</h2>
       {exercises.length === 0 ? (
-        <p className={cnExerciseList('Empty')}>{searchActive ? 'Ничего не найдено' : 'Добавить упражнение'}</p>
+        <p className={cnExerciseList('Empty')}>{filterActive ? 'Ничего не найдено' : 'Добавить упражнение'}</p>
       ) : (
         <AlphabeticalList
           items={exercises}

@@ -14,7 +14,7 @@ const cnExercisesArchive = cn('Exercises', 'Archive');
 
 type ExercisesArchiveProps = {
   readonly exercises: readonly Exercise[];
-  readonly searchActive: boolean;
+  readonly filterActive: boolean;
   readonly restoring: boolean;
   readonly error: string | undefined;
   onRestore(exercise: Exercise): void;
@@ -23,7 +23,7 @@ type ExercisesArchiveProps = {
 
 export const ExercisesArchive: FC<ExercisesArchiveProps> = ({
   exercises,
-  searchActive,
+  filterActive,
   restoring,
   error,
   onRestore,
@@ -34,7 +34,7 @@ export const ExercisesArchive: FC<ExercisesArchiveProps> = ({
       <ExercisesArchiveTitle />
       {error !== undefined && <ExercisesArchiveError error={error} />}
       {exercises.length === 0 ? (
-        <ExercisesArchiveEmpty searchActive={searchActive} />
+        <ExercisesArchiveEmpty filterActive={filterActive} />
       ) : (
         <ExercisesArchiveList>
           {exercises.map(exercise => (

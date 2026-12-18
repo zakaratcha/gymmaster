@@ -383,6 +383,21 @@ export class ClientHubBlock extends Block {
     await expect(dialog.getByRole('button', { name: exerciseName, exact: true }).first()).toBeVisible();
   }
 
+  /** Окно выбора истории предлагает ровно эти упражнения в этом порядке. */
+  async expectExerciseHistoryChoices(names: readonly string[]): Promise<void> {
+    await expect(this.exerciseHistoryDialog().locator('.ClientHub-ExerciseHistoryOption')).toHaveText([...names]);
+  }
+
+  /** Окно выбора истории показывает подсказку вместо упражнений. */
+  async expectExerciseHistoryHint(text: string): Promise<void> {
+    await expect(this.exerciseHistoryDialog().locator('.ClientHub-ExerciseHistoryEmpty')).toHaveText(text);
+    await this.expectExerciseHistoryChoices([]);
+  }
+
+  private exerciseHistoryDialog(): Locator {
+    return this.page.getByRole('dialog', { name: 'Выбор упражнения' });
+  }
+
   async expectExerciseHistoryDialogClosed(): Promise<void> {
     await expect(this.page.getByRole('dialog', { name: 'Выбор упражнения' })).toHaveCount(0);
   }
