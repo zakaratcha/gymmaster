@@ -598,6 +598,71 @@ Then('вкладка показывает «Это последнее упраж
   await new WorkoutSessionBlock(this.page).expectLastHint();
 });
 
+// Анимация смены упражнения
+
+Given('анимация смены закончилась', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectSwitchFinished();
+});
+
+When('анимация смены дошла до середины', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).moveSwitchToMiddle();
+});
+
+When('я нажимаю «Отметить выполненным» на уезжающей карточке', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).pressLeavingSetDone();
+});
+
+Then(
+  'карточка {string} уезжает влево, карточка {string} приходит справа',
+  async function (this: CustomWorld, leaving: string, current: string) {
+    await new WorkoutSessionBlock(this.page).expectSwitch({ name: leaving }, { name: current }, 'left');
+  }
+);
+
+Then(
+  'карточка {string} уезжает вправо, карточка {string} приходит слева',
+  async function (this: CustomWorld, leaving: string, current: string) {
+    await new WorkoutSessionBlock(this.page).expectSwitch({ name: leaving }, { name: current }, 'right');
+  }
+);
+
+// Для одного упражнения на двух местах: по названию карточки не различить.
+Then(
+  'карточка {string} с номером {string} уезжает влево, карточка {string} с номером {string} приходит справа',
+  async function (
+    this: CustomWorld,
+    leaving: string,
+    leavingPosition: string,
+    current: string,
+    currentPosition: string
+  ) {
+    await new WorkoutSessionBlock(this.page).expectSwitch(
+      { name: leaving, position: leavingPosition },
+      { name: current, position: currentPosition },
+      'left'
+    );
+  }
+);
+
+Then('анимация смены длится {int} мс', async function (this: CustomWorld, milliseconds: number) {
+  await new WorkoutSessionBlock(this.page).expectSwitchDuration(milliseconds);
+});
+
+Then(
+  'на уезжающей карточке подход {int} показывает состояние {string}',
+  async function (this: CustomWorld, setPosition: number, state: string) {
+    await new WorkoutSessionBlock(this.page).expectLeavingSetState(setPosition - 1, state);
+  }
+);
+
+Then('в главной зоне только карточка {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectOnlyCard(exerciseName);
+});
+
+Then('анимации смены нет', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectNoSwitch();
+});
+
 When('я сворачиваю список упражнений дня', async function (this: CustomWorld) {
   await new WorkoutSessionBlock(this.page).collapseDayList();
 });

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
 
+import { prefersReducedMotion } from '../../services/common/prefersReducedMotion';
 import type { NamedItem } from '../../services/util/collation.models';
 import { sortByName } from '../../services/util/collation.utils';
 
@@ -39,10 +40,6 @@ function findItemElement(list: HTMLUListElement | null, id: string): HTMLElement
   }
 
   return undefined;
-}
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function AlphabeticalListView<T extends NamedItem>({

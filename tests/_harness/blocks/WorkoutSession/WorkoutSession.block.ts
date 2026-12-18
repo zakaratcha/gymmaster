@@ -12,6 +12,9 @@ const DAY_ITEM_PREFIX = /^\d+\.\s*/;
 /** Доступное имя кнопки дополнено названием упражнения. */
 const GO_TO_EXERCISE = /^Перейти к упражнению /;
 
+/** Текущая карточка лежит прямо в обёртке смены, уезжающая — глубже, в своём элементе. */
+const CURRENT_EXERCISE = '.WorkoutSession-ExerciseSwitch > .WorkoutSession-CurrentExercise';
+
 /** Подпись упражнения в списке дня: «2. Жим». */
 function dayNamePattern(exerciseName: string): RegExp {
   const escaped = exerciseName.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
@@ -32,6 +35,12 @@ export type CompleteDialogAction =
 const COMPLETE_KEEPING_EXERCISES = /^(?:Завершить и сохранить|Оставить и завершить)$/;
 
 export type SetInputField = 'reps' | 'weightKg';
+
+/** Карточка при смене упражнения: номер нужен, когда названия карточек совпадают. */
+export type SwitchCard = { readonly name: string; readonly position?: string };
+
+/** left — прежняя карточка уезжает влево, новая приходит справа; right — наоборот. */
+export type SwitchDirection = 'left' | 'right';
 
 export type NewExerciseAction =
   | 'Создать и добавить'
@@ -109,10 +118,14 @@ export class WorkoutSessionBlock extends Block {
     saveStatus: '.WorkoutSession-SaveStatus',
     exerciseCard: '.WorkoutSession-ExerciseCard',
     exerciseTitle: '.WorkoutSession-ExerciseCard .WorkoutSession-ExerciseHeader strong',
-    currentExercise: '.WorkoutSession-CurrentExercise',
-    currentName: '.WorkoutSession-CurrentExercise h2',
-    position: '.WorkoutSession-Position',
-    planContext: '.WorkoutSession-PlanContext',
+    exerciseSwitch: '.WorkoutSession-ExerciseSwitch',
+    leavingExercise: '.WorkoutSession-LeavingExercise',
+    // Карточка упражнения: во время анимации смены их две, текущая и уезжающая.
+    card: '.WorkoutSession-CurrentExercise',
+    currentExercise: CURRENT_EXERCISE,
+    currentName: `${CURRENT_EXERCISE} h2`,
+    position: `${CURRENT_EXERCISE} .WorkoutSession-Position`,
+    planContext: `${CURRENT_EXERCISE} .WorkoutSession-PlanContext`,
     exerciseNav: '.WorkoutSession-ExerciseNav',
     lastHint: '.WorkoutSession-LastHint',
     dayList: '.WorkoutSession-DayList',
@@ -154,6 +167,10 @@ export class WorkoutSessionBlock extends Block {
     return this.findBySelector('form');
   }
 
+  get formError(): Locator {
+    return this.form.locator(this.getSelector('error'));
+  }
+
   get completeDialog(): Locator {
     return this.findBySelector('completeDialog');
   }
@@ -172,6 +189,100 @@ export class WorkoutSessionBlock extends Block {
 
   private get currentExercise(): Locator {
     return this.findBySelector('currentExercise');
+  }
+
+  private get leavingExercise(): Locator {
+    return this.findBySelector('leavingExercise');
+  }
+
+  /** Обе карточки смены стоят на середине пути. Работает при остановленных анимациях. */
+  async moveSwitchToMiddle(): Promise<void> {
+    await expect(this.leavingExercise).toHaveCount(1);
+    for (const card of [this.leavingExercise, this.currentExercise]) {
+      const moved = await card.evaluate(element => {
+        const animations = element.getAnimations();
+        for (const animation of animations) {
+          animation.currentTime = Number(animation.effect?.getTiming().duration) / 2;
+        }
+        return animations.length;
+      });
+      expect(moved).toBe(1);
+    }
+  }
+
+  async expectSwitchFinished(): Promise<void> {
+    await expect(this.leavingExercise).toHaveCount(0);
+  }
+
+  async expectSwitchDuration(milliseconds: number): Promise<void> {
+    for (const card of [this.leavingExercise, this.currentExercise]) {
+      const durations = await card.evaluate(element =>
+        element.getAnimations().map(animation => animation.effect?.getTiming().duration)
+      );
+      expect(durations).toEqual([milliseconds]);
+    }
+  }
+
+  /** Сдвиг карточки от места, на котором она стоит без анимации. */
+  private async switchOffset(card: Locator): Promise<number> {
+    const rest = await this.findBySelector('exerciseSwitch').evaluate(element => {
+      const padding = element.ownerDocument.defaultView?.getComputedStyle(element).paddingLeft ?? '';
+      return element.getBoundingClientRect().left + Number.parseFloat(padding);
+    });
+    const left = await card.evaluate(element => element.getBoundingClientRect().left);
+    return left - rest;
+  }
+
+  async expectSwitch(leaving: SwitchCard, current: SwitchCard, direction: SwitchDirection): Promise<void> {
+    await expect(this.leavingExercise.locator('h2')).toHaveText(leaving.name);
+    if (leaving.position !== undefined) {
+      await expect(this.leavingExercise.locator('.WorkoutSession-Position')).toHaveText(leaving.position);
+    }
+    await this.expectCurrentExercise(current.name, current.position);
+
+    const leavingOffset = await this.switchOffset(this.leavingExercise);
+    const currentOffset = await this.switchOffset(this.currentExercise);
+    if (direction === 'left') {
+      expect(leavingOffset).toBeLessThan(0);
+      expect(currentOffset).toBeGreaterThan(0);
+    } else {
+      expect(leavingOffset).toBeGreaterThan(0);
+      expect(currentOffset).toBeLessThan(0);
+    }
+  }
+
+  async expectLeavingSetState(setPosition: number, state: string): Promise<void> {
+    const row = this.leavingExercise.locator(this.getSelector('setRow')).nth(setPosition);
+    await expect(row.locator(this.getSelector('setState'))).toHaveText(state);
+  }
+
+  /** Нажатие мышью по координатам: обычный `click()` ждёт доступности и недоступный элемент не нажимает. */
+  async pressLeavingSetDone(): Promise<void> {
+    const button = this.leavingExercise
+      .getByRole('button', { name: 'Отметить выполненным', exact: true, includeHidden: true })
+      .first();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const box = await button.boundingBox();
+    if (box === null) {
+      throw new Error('Кнопки «Отметить выполненным» нет на уезжающей карточке');
+    }
+
+    await this.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+
+  async expectOnlyCard(exerciseName: string): Promise<void> {
+    await this.expectCurrentExercise(exerciseName);
+    await expect(this.findBySelector('card')).toHaveCount(1);
+  }
+
+  /** При остановленных анимациях начавшаяся смена осталась бы в разметке. */
+  async expectNoSwitch(): Promise<void> {
+    await expect(this.form).toBeVisible();
+    await expect(this.leavingExercise).toHaveCount(0);
+    const animated = await this.findBySelector('card').evaluateAll(cards =>
+      cards.some(card => card.getAnimations().length > 0)
+    );
+    expect(animated).toBe(false);
   }
 
   private get picker(): Locator {

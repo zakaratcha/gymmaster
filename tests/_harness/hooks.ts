@@ -31,7 +31,8 @@ Before(async function (this: CustomWorld) {
   resetGhostAccount();
   resetScenarioAccounts();
   this.browser = await chromium.launch({ headless: getHeadless() });
-  this.context = await this.browser.newContext();
+  // Анимаций по умолчанию нет: включает их шаг «в браузере выключено уменьшение движения».
+  this.context = await this.browser.newContext({ reducedMotion: 'reduce' });
   this.page = await this.context.newPage();
 });
 

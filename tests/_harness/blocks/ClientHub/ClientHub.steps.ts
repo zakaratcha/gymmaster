@@ -421,6 +421,12 @@ When('я нажимаю «Завершить текущую»', async function (
   await new ClientHubBlock(this.page).leaveThroughConflict('Завершить текущую', destination);
 });
 
+// Некорректный подход: вместо окна завершения вкладка открывается с ошибкой формы.
+When('я нажимаю «Завершить текущую», ожидая ошибку формы', async function (this: CustomWorld) {
+  const destination = new WorkoutSessionBlock(this.page).formError;
+  await new ClientHubBlock(this.page).leaveThroughConflict('Завершить текущую', destination);
+});
+
 When('я нажимаю «Отменить текущую»', async function (this: CustomWorld) {
   await new ClientHubBlock(this.page).clickConflictButton('Отменить текущую');
 });

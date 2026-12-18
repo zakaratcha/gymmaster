@@ -27,7 +27,7 @@ type WorkoutSessionCurrentExerciseProps = {
   readonly mutationDisabled: boolean;
   readonly planExercise: PlannedExercise | undefined;
   // Переход из списка упражнений дня прокручивает к карточке и переносит на неё фокус.
-  readonly ref: Ref<HTMLElement>;
+  readonly ref?: Ref<HTMLElement>;
   onOpenHistory(exerciseId: string): void;
   onSetAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
   onSetBlur(): void;

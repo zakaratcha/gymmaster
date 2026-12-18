@@ -1,5 +1,5 @@
 import { type IWorldOptions, World } from '@cucumber/cucumber';
-import type { Browser, BrowserContext, Page } from 'playwright';
+import type { Browser, BrowserContext, CDPSession, Page } from 'playwright';
 
 import type { WorkoutSession } from '../../src/services/workoutSessions/workoutSessions.models';
 
@@ -16,6 +16,8 @@ export class CustomWorld extends World {
   respondToExerciseDeletion?: () => void;
   /** Часы страницы стоят: время двигает только шаг «проходит N секунд». */
   browserClockPaused?: boolean;
+  /** Сессия CDP страницы: скорость анимаций действует, пока сессия открыта. */
+  animationSession?: CDPSession;
 
   constructor(options: IWorldOptions) {
     super(options);

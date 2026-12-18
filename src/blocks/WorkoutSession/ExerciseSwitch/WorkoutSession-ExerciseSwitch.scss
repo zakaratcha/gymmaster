@@ -1,0 +1,13 @@
+.WorkoutSession-ExerciseSwitch {
+  position: relative;
+
+  min-width: 0;
+
+  // Карточка уходит до края экрана телефона, а clip не создаёт контейнер прокрутки.
+  &_switching {
+    overflow: clip;
+
+    margin: 0 calc(-1 * var(--space-lg));
+    padding: 0 var(--space-lg);
+  }
+}

@@ -7,8 +7,10 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { loginAgain } from '../../services/auth/auth.service';
 import type { Client } from '../../services/clients/clients.models';
 import { getClientById } from '../../services/clients/clients.service';
+import { prefersReducedMotion } from '../../services/common/prefersReducedMotion';
 import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
+import type { PlannedExercise } from '../../services/plans/plans.models';
 import {
   COMPLETION_SUMMARY_UNITS,
   type CompletionSummary
@@ -62,6 +64,7 @@ import { WorkoutSessionErrorBlock } from './ErrorBlock/WorkoutSession-ErrorBlock
 import { WorkoutSessionExerciseList } from './ExerciseList/WorkoutSession-ExerciseList';
 import { WorkoutSessionExerciseNav } from './ExerciseNav/WorkoutSession-ExerciseNav';
 import { WorkoutSessionExercisePicker } from './ExercisePicker/WorkoutSession-ExercisePicker';
+import { WorkoutSessionExerciseSwitch } from './ExerciseSwitch/WorkoutSession-ExerciseSwitch';
 import { WorkoutSessionForm } from './Form/WorkoutSession-Form';
 import { WorkoutSessionHeader } from './Header/WorkoutSession-Header';
 import { WorkoutSessionHeaderInfo } from './HeaderInfo/WorkoutSession-HeaderInfo';
@@ -72,7 +75,15 @@ import { WorkoutSessionMeta } from './Meta/WorkoutSession-Meta';
 import { WorkoutSessionNotice } from './Notice/WorkoutSession-Notice';
 import { WorkoutSessionPrevious } from './Previous/WorkoutSession-Previous';
 import { WorkoutSessionTitle } from './Title/WorkoutSession-Title';
-import type { DraftExercise, DraftSet, ExerciseAction, SetAction, SetField } from './types';
+import type {
+  DraftExercise,
+  DraftSet,
+  ExerciseAction,
+  ExerciseSwitch,
+  LeavingExercise,
+  SetAction,
+  SetField
+} from './types';
 
 import './WorkoutSession.scss';
 
@@ -92,6 +103,8 @@ type WorkoutSessionState = {
   readonly drafts: DraftExercise[];
   // Индекс текущего упражнения в drafts, -1 у пустой тренировки.
   currentPosition: number;
+  // Идущая анимация смены текущего упражнения.
+  exerciseSwitch?: ExerciseSwitch;
   // Раскрытые строки списка упражнений дня: индексы в drafts.
   expandedPositions: readonly number[];
   pickerOpen: boolean;
@@ -116,6 +129,9 @@ type WorkoutSessionState = {
   setExercises(value: readonly Exercise[]): void;
   upsertExercise(value: Exercise): void;
   markCatalogStale(): void;
+  // Вызывается после изменения drafts и currentPosition; leaving — упражнение, которое было текущим.
+  startExerciseSwitch(leaving: LeavingExercise | undefined, direction: ExerciseSwitch['direction']): void;
+  finishExerciseSwitch(): void;
   setCurrentPosition(value: number): void;
   toggleExpanded(position: number): void;
   setPickerOpen(value: boolean): void;
@@ -193,6 +209,21 @@ function createDraftSet(): DraftSet {
   return { key: createSetKey(), reps: '', weightKg: '', status: 'done', target: null };
 }
 
+// Снимок упражнения для уезжающей карточки: drafts неизменяемы, поэтому копия не нужна.
+function toLeavingExercise(drafts: readonly DraftExercise[], exercisePosition: number): LeavingExercise | undefined {
+  const draft = drafts[exercisePosition];
+  return draft === undefined ? undefined : { draft, draftCount: drafts.length, exercisePosition };
+}
+
+function findPlanExercise(
+  session: WorkoutSessionModel | undefined,
+  draft: DraftExercise | undefined
+): PlannedExercise | undefined {
+  return draft === undefined
+    ? undefined
+    : session?.plan?.exercises.find(exercise => exercise.exerciseId === draft.exerciseId);
+}
+
 function isCompletionRequested(locationState: unknown): boolean {
   return (
     typeof locationState === 'object' && locationState !== null && Reflect.get(locationState, 'openCompletion') === true
@@ -236,6 +267,7 @@ export const WorkoutSession: FC = observer(() => {
       this.fact = fact;
       this.currentPosition = resolveFocusPosition(this.drafts, focus);
       this.expandedPositions = [];
+      this.exerciseSwitch = undefined;
     },
     setPreviousSession(value) {
       this.previousSession = value;
@@ -252,8 +284,21 @@ export const WorkoutSession: FC = observer(() => {
     markCatalogStale() {
       this.catalogStale = true;
     },
+    startExerciseSwitch(leaving, direction) {
+      const animated = leaving !== undefined && this.drafts.length > 0 && !this.loading && !prefersReducedMotion();
+      this.exerciseSwitch = animated ? { direction, leaving } : undefined;
+    },
+    finishExerciseSwitch() {
+      this.exerciseSwitch = undefined;
+    },
     setCurrentPosition(value) {
+      const previous = this.currentPosition;
+      if (value === previous) {
+        return;
+      }
+
       this.currentPosition = value;
+      this.startExerciseSwitch(toLeavingExercise(this.drafts, previous), value > previous ? 'forward' : 'backward');
     },
     toggleExpanded(position) {
       this.expandedPositions = this.expandedPositions.includes(position)
@@ -301,6 +346,7 @@ export const WorkoutSession: FC = observer(() => {
       this.formError = undefined;
     },
     addExercise(exerciseId, exerciseName) {
+      const leaving = toLeavingExercise(this.drafts, this.currentPosition);
       const position = this.currentPosition + 1;
       this.changeDrafts(
         [
@@ -316,8 +362,11 @@ export const WorkoutSession: FC = observer(() => {
       );
       this.currentPosition = position;
       this.expandedPositions = this.expandedPositions.map(expanded => (expanded >= position ? expanded + 1 : expanded));
+      this.startExerciseSwitch(leaving, 'forward');
     },
     removeExercise(position) {
+      const current = position === this.currentPosition;
+      const leaving = toLeavingExercise(this.drafts, position);
       this.changeDrafts(
         this.drafts.filter((_, index) => index !== position),
         'immediate'
@@ -326,6 +375,10 @@ export const WorkoutSession: FC = observer(() => {
       this.expandedPositions = this.expandedPositions
         .filter(expanded => expanded !== position)
         .map(expanded => positionAfterRemove(expanded, position, this.drafts.length));
+      if (current) {
+        // После удаления последнего в списке текущим становится упражнение выше.
+        this.startExerciseSwitch(leaving, position === this.drafts.length ? 'backward' : 'forward');
+      }
     },
     moveExercise(from, to) {
       if (from === to || from < 0 || to < 0 || from >= this.drafts.length || to >= this.drafts.length) {
@@ -420,6 +473,7 @@ export const WorkoutSession: FC = observer(() => {
       }
 
       this.currentPosition = exercisePosition + 1;
+      this.startExerciseSwitch(toLeavingExercise(this.drafts, exercisePosition), 'forward');
       this.notice.show(`Упражнение «${draft.exerciseName}» закрыто`);
     }
   }));
@@ -802,10 +856,7 @@ export const WorkoutSession: FC = observer(() => {
   const mutationDisabled = state.completing || state.cancelling;
   const currentPosition = state.currentPosition;
   const currentDraft = state.drafts[currentPosition];
-  const planExercise =
-    currentDraft === undefined
-      ? undefined
-      : session?.plan?.exercises.find(exercise => exercise.exerciseId === currentDraft.exerciseId);
+  const leaving = state.exerciseSwitch?.leaving;
 
   return (
     <div className={cnWorkoutSession()}>
@@ -852,20 +903,43 @@ export const WorkoutSession: FC = observer(() => {
               </WorkoutSessionEmpty>
             ) : (
               <>
-                <WorkoutSessionCurrentExercise
-                  draft={currentDraft}
-                  draftCount={state.drafts.length}
-                  exercisePosition={currentPosition}
-                  invalidKeys={fact.invalidKeys}
-                  mutationDisabled={mutationDisabled}
-                  planExercise={planExercise}
-                  ref={currentExerciseRef}
-                  onOpenHistory={handleOpenHistory}
-                  onSetAction={handleSetAction}
-                  onSetBlur={handleSetBlur}
-                  onSetChange={handleSetChange}
-                  onSkipExercise={handleSkipExercise}
-                />
+                <WorkoutSessionExerciseSwitch
+                  currentRef={currentExerciseRef}
+                  exerciseSwitch={state.exerciseSwitch}
+                  leavingCard={
+                    leaving !== undefined && (
+                      <WorkoutSessionCurrentExercise
+                        draft={leaving.draft}
+                        draftCount={leaving.draftCount}
+                        exercisePosition={leaving.exercisePosition}
+                        invalidKeys={fact.invalidKeys}
+                        mutationDisabled={mutationDisabled}
+                        planExercise={findPlanExercise(session, leaving.draft)}
+                        onOpenHistory={handleOpenHistory}
+                        onSetAction={handleSetAction}
+                        onSetBlur={handleSetBlur}
+                        onSetChange={handleSetChange}
+                        onSkipExercise={handleSkipExercise}
+                      />
+                    )
+                  }
+                  onFinish={state.finishExerciseSwitch}
+                >
+                  <WorkoutSessionCurrentExercise
+                    draft={currentDraft}
+                    draftCount={state.drafts.length}
+                    exercisePosition={currentPosition}
+                    invalidKeys={fact.invalidKeys}
+                    mutationDisabled={mutationDisabled}
+                    planExercise={findPlanExercise(session, currentDraft)}
+                    ref={currentExerciseRef}
+                    onOpenHistory={handleOpenHistory}
+                    onSetAction={handleSetAction}
+                    onSetBlur={handleSetBlur}
+                    onSetChange={handleSetChange}
+                    onSkipExercise={handleSkipExercise}
+                  />
+                </WorkoutSessionExerciseSwitch>
                 <WorkoutSessionExerciseNav
                   last={currentPosition === state.drafts.length - 1}
                   onNext={handleNextExercise}
