@@ -92,6 +92,8 @@ type WorkoutSessionState = {
   readonly drafts: DraftExercise[];
   // Индекс текущего упражнения в drafts, -1 у пустой тренировки.
   currentPosition: number;
+  // Раскрытые строки списка упражнений дня: индексы в drafts.
+  expandedPositions: readonly number[];
   pickerOpen: boolean;
   historyExerciseId?: string;
   loading: boolean;
@@ -115,6 +117,7 @@ type WorkoutSessionState = {
   upsertExercise(value: Exercise): void;
   markCatalogStale(): void;
   setCurrentPosition(value: number): void;
+  toggleExpanded(position: number): void;
   setPickerOpen(value: boolean): void;
   setHistoryExerciseId(value: string | undefined): void;
   setLoading(value: boolean): void;
@@ -205,6 +208,7 @@ export const WorkoutSession: FC = observer(() => {
   const { clientId, sessionId } = useParams<{ clientId: string; sessionId: string }>();
   // Номер загрузки: ответ загрузки прежней тренировки не подменяет текущую.
   const loadGenerationRef = useRef(0);
+  const currentExerciseRef = useRef<HTMLElement>(null);
   const state = useLocalObservable<WorkoutSessionState>(() => ({
     previousSession: null,
     exercises: [],
@@ -217,6 +221,7 @@ export const WorkoutSession: FC = observer(() => {
       return this.session === undefined ? [] : toDraftExercises(this.session);
     },
     currentPosition: -1,
+    expandedPositions: [],
     pickerOpen: false,
     loading: true,
     completing: false,
@@ -230,6 +235,7 @@ export const WorkoutSession: FC = observer(() => {
       this.session = value;
       this.fact = fact;
       this.currentPosition = resolveFocusPosition(this.drafts, focus);
+      this.expandedPositions = [];
     },
     setPreviousSession(value) {
       this.previousSession = value;
@@ -248,6 +254,11 @@ export const WorkoutSession: FC = observer(() => {
     },
     setCurrentPosition(value) {
       this.currentPosition = value;
+    },
+    toggleExpanded(position) {
+      this.expandedPositions = this.expandedPositions.includes(position)
+        ? this.expandedPositions.filter(expanded => expanded !== position)
+        : [...this.expandedPositions, position];
     },
     setPickerOpen(value) {
       this.pickerOpen = value;
@@ -304,6 +315,7 @@ export const WorkoutSession: FC = observer(() => {
         'immediate'
       );
       this.currentPosition = position;
+      this.expandedPositions = this.expandedPositions.map(expanded => (expanded >= position ? expanded + 1 : expanded));
     },
     removeExercise(position) {
       this.changeDrafts(
@@ -311,6 +323,9 @@ export const WorkoutSession: FC = observer(() => {
         'immediate'
       );
       this.currentPosition = positionAfterRemove(this.currentPosition, position, this.drafts.length);
+      this.expandedPositions = this.expandedPositions
+        .filter(expanded => expanded !== position)
+        .map(expanded => positionAfterRemove(expanded, position, this.drafts.length));
     },
     moveExercise(from, to) {
       if (from === to || from < 0 || to < 0 || from >= this.drafts.length || to >= this.drafts.length) {
@@ -323,6 +338,7 @@ export const WorkoutSession: FC = observer(() => {
         next.splice(to, 0, moved);
         this.changeDrafts(next, 'immediate');
         this.currentPosition = positionAfterMove(this.currentPosition, from, to);
+        this.expandedPositions = this.expandedPositions.map(expanded => positionAfterMove(expanded, from, to));
       }
     },
     addSet(exercisePosition) {
@@ -519,9 +535,19 @@ export const WorkoutSession: FC = observer(() => {
     void loadWorkout();
   }, [loadWorkout]);
 
-  const handleSelectExercise = useCallback(
+  // Нажатая кнопка после перехода исчезает, поэтому фокус переносится на карточку: она выше списка.
+  const handleGoToExercise = useCallback(
     (exercisePosition: number) => {
       state.setCurrentPosition(exercisePosition);
+      currentExerciseRef.current?.scrollIntoView({ block: 'start' });
+      currentExerciseRef.current?.focus({ preventScroll: true });
+    },
+    [state]
+  );
+
+  const handleToggleExpanded = useCallback(
+    (exercisePosition: number) => {
+      state.toggleExpanded(exercisePosition);
     },
     [state]
   );
@@ -833,6 +859,7 @@ export const WorkoutSession: FC = observer(() => {
                   invalidKeys={fact.invalidKeys}
                   mutationDisabled={mutationDisabled}
                   planExercise={planExercise}
+                  ref={currentExerciseRef}
                   onOpenHistory={handleOpenHistory}
                   onSetAction={handleSetAction}
                   onSetBlur={handleSetBlur}
@@ -847,9 +874,11 @@ export const WorkoutSession: FC = observer(() => {
                 <WorkoutSessionDayList
                   currentPosition={currentPosition}
                   drafts={state.drafts}
+                  expandedPositions={state.expandedPositions}
                   mutationDisabled={mutationDisabled}
                   onExerciseAction={handleExerciseAction}
-                  onSelect={handleSelectExercise}
+                  onGoTo={handleGoToExercise}
+                  onToggleExpanded={handleToggleExpanded}
                 />
               </>
             )}

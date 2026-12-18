@@ -1,10 +1,7 @@
-.WorkoutSession-DaySelect {
-  flex: 1;
-  justify-content: flex-start;
+.WorkoutSession-DayName {
+  grid-column: 2;
 
   min-width: 0;
-
-  text-align: left;
 
   overflow-wrap: anywhere;
 

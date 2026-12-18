@@ -1,0 +1,12 @@
+.WorkoutSession-DayToggle {
+  display: grid;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 0 var(--space-sm);
+  grid-template-columns: auto minmax(0, 1fr);
+
+  min-width: 0;
+  padding: var(--space-sm);
+
+  text-align: left;
+}

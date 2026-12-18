@@ -9,6 +9,14 @@ const EXERCISES_PATH = /\/api\/exercises(?:\?[^/]*)?$/;
 const EXERCISE_PATH = /\/api\/exercises\/[^/?]+$/;
 const PHRASE_PREFIX = 'Это как ';
 const DAY_ITEM_PREFIX = /^\d+\.\s*/;
+/** Доступное имя кнопки дополнено названием упражнения. */
+const GO_TO_EXERCISE = /^Перейти к упражнению /;
+
+/** Подпись упражнения в списке дня: «2. Жим». */
+function dayNamePattern(exerciseName: string): RegExp {
+  const escaped = exerciseName.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+  return new RegExp(String.raw`^\d+\. ${escaped}$`);
+}
 
 export type SetMarkAction = 'Отметить выполненным' | 'Пропустить подход' | 'Снять отметку';
 
@@ -109,7 +117,11 @@ export class WorkoutSessionBlock extends Block {
     lastHint: '.WorkoutSession-LastHint',
     dayList: '.WorkoutSession-DayList',
     dayItem: '.WorkoutSession-DayItem',
-    daySelect: '.WorkoutSession-DaySelect',
+    dayName: '.WorkoutSession-DayName',
+    dayToggle: '.WorkoutSession-DayToggle',
+    dayProgress: '.WorkoutSession-DayProgress',
+    dayDetails: '.WorkoutSession-DayDetails',
+    daySet: '.WorkoutSession-DaySet',
     exercisePicker: '.WorkoutSession-ExercisePicker',
     pickerEmpty: '.WorkoutSession-PickerEmpty',
     newExercise: '.WorkoutSession-NewExercise',
@@ -172,7 +184,7 @@ export class WorkoutSessionBlock extends Block {
   }
 
   private async dayItemNames(): Promise<string[]> {
-    const contents = await this.findBySelector('daySelect').allTextContents();
+    const contents = await this.findBySelector('dayName').allTextContents();
     return contents.map(title => title.replace(DAY_ITEM_PREFIX, '').trim());
   }
 
@@ -196,7 +208,7 @@ export class WorkoutSessionBlock extends Block {
     return exerciseName;
   }
 
-  async expandDayList(): Promise<void> {
+  private async expandDayList(): Promise<void> {
     const dayList = this.findBySelector('dayList');
     await expect(dayList).toBeVisible();
     if (!(await dayList.evaluate(element => element instanceof HTMLDetailsElement && element.open))) {
@@ -212,8 +224,7 @@ export class WorkoutSessionBlock extends Block {
     const exerciseName = await this.dayItemName(exercisePosition);
     const expectedPosition = `${exercisePosition + 1} из ${names.length}`;
     if ((await this.findBySelector('position').textContent()) !== expectedPosition) {
-      await this.expandDayList();
-      await this.findBySelector('dayItem').nth(exercisePosition).locator(this.getSelector('daySelect')).click();
+      await this.goToDayItem(exercisePosition);
     }
 
     await this.expectCurrentExercise(exerciseName, expectedPosition);
@@ -275,11 +286,107 @@ export class WorkoutSessionBlock extends Block {
       .click();
   }
 
-  async selectInDayList(exerciseName: string): Promise<void> {
-    const position = await this.dayItemPosition(exerciseName);
+  /** Раскрывает строку, если она свёрнута, и нажимает в ней «Перейти к упражнению». Строка остаётся раскрытой. */
+  private async goToDayItem(exercisePosition: number): Promise<void> {
     await this.expandDayList();
-    await this.findBySelector('dayItem').nth(position).locator(this.getSelector('daySelect')).click();
+    const item = this.findBySelector('dayItem').nth(exercisePosition);
+    const toggle = item.locator(this.getSelector('dayToggle'));
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+      await toggle.click();
+    }
+    await item.getByRole('button', { name: GO_TO_EXERCISE }).click();
+  }
+
+  async goToFromDayList(exerciseName: string): Promise<void> {
+    await this.goToDayItem(await this.dayItemPosition(exerciseName));
     await this.expectCurrentExercise(exerciseName);
+  }
+
+  /** Строка списка по названию: номер позиции в нём меняется вместе с порядком. */
+  private dayItemByName(exerciseName: string): Locator {
+    const name = this.page.locator(this.getSelector('dayName')).getByText(dayNamePattern(exerciseName));
+    return this.findBySelector('dayItem').filter({ has: name });
+  }
+
+  private dayDetails(exerciseName: string): Locator {
+    return this.dayItemByName(exerciseName).locator(this.getSelector('dayDetails'));
+  }
+
+  /** Одно нажатие: раскрытую строку оно сворачивает. */
+  async clickDayItem(exerciseName: string): Promise<void> {
+    await this.dayItemByName(exerciseName).locator(this.getSelector('dayToggle')).click();
+  }
+
+  async clickGoTo(exerciseName: string): Promise<void> {
+    await this.dayDetails(exerciseName).getByRole('button', { name: GO_TO_EXERCISE }).click();
+  }
+
+  async collapseDayList(): Promise<void> {
+    await this.expectDayListOpen(true);
+    await this.findBySelector('dayList').locator('summary').click();
+    await this.expectDayListOpen(false);
+  }
+
+  async expectDayListOpen(open: boolean): Promise<void> {
+    await expect(this.findBySelector('dayList')).toHaveJSProperty('open', open);
+    await expect(this.findBySelector('dayItem').first()).toBeVisible({ visible: open });
+  }
+
+  async expectDayList(title: string, items: readonly string[]): Promise<void> {
+    await this.expectDayListOpen(true);
+    await expect(this.findBySelector('dayList').locator('summary')).toHaveText(title);
+    await expect(this.findBySelector('dayName')).toHaveText([...items]);
+  }
+
+  async expectCurrentInDayList(exerciseName: string): Promise<void> {
+    const current = this.findBySelector('dayList').locator(`${this.getSelector('dayToggle')}[aria-current="true"]`);
+    await expect(current.locator(this.getSelector('dayName'))).toHaveText(dayNamePattern(exerciseName));
+  }
+
+  async expectDayProgress(exerciseName: string, text: string): Promise<void> {
+    await expect(this.dayItemByName(exerciseName).locator(this.getSelector('dayProgress'))).toHaveText(text);
+  }
+
+  async expectDaySetsVisible(exerciseName: string): Promise<void> {
+    await expect(this.dayDetails(exerciseName).locator(this.getSelector('daySet')).first()).toBeVisible();
+  }
+
+  async expectDaySetsHidden(exerciseName: string): Promise<void> {
+    const item = this.dayItemByName(exerciseName);
+    await expect(item).toBeVisible();
+    await expect(item.locator(this.getSelector('daySet'))).toHaveCount(0);
+  }
+
+  /** Подходы раскрытой строки целиком: номер, повторы, вес, состояние. */
+  async expectDaySets(exerciseName: string, sets: readonly (readonly string[])[]): Promise<void> {
+    const rows = this.dayDetails(exerciseName).locator(this.getSelector('daySet'));
+    await expect(rows).toHaveCount(sets.length);
+    for (const [position, cells] of sets.entries()) {
+      await expect(rows.nth(position)).toBeVisible();
+      await expect(rows.nth(position).locator('> span')).toHaveText([...cells]);
+    }
+  }
+
+  async expectDayDetailsText(exerciseName: string, text: string): Promise<void> {
+    await expect(this.dayDetails(exerciseName).getByText(text, { exact: true })).toBeVisible();
+  }
+
+  async expectDayDetailsReadonly(exerciseName: string): Promise<void> {
+    const details = this.dayDetails(exerciseName);
+    await expect(details).toBeVisible();
+    await expect(details.locator('input, select, textarea')).toHaveCount(0);
+    await expect(details.locator('button').filter({ hasNotText: 'Перейти к упражнению' })).toHaveCount(0);
+  }
+
+  async expectNoGoTo(exerciseName: string): Promise<void> {
+    const details = this.dayDetails(exerciseName);
+    await expect(details).toBeVisible();
+    await expect(details.getByRole('button', { name: GO_TO_EXERCISE })).toHaveCount(0);
+  }
+
+  async expectCurrentNameInViewport(exerciseName: string): Promise<void> {
+    await this.expectCurrentExercise(exerciseName);
+    await expect(this.findBySelector('currentName')).toBeInViewport({ ratio: 1 });
   }
 
   async moveInDayList(exerciseName: string, direction: 'up' | 'down'): Promise<void> {

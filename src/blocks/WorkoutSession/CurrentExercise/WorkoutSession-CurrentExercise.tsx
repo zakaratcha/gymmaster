@@ -1,4 +1,4 @@
-import { type FC, useCallback } from 'react';
+import { type FC, type Ref, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { PlannedExercise } from '../../../services/plans/plans.models';
@@ -26,6 +26,8 @@ type WorkoutSessionCurrentExerciseProps = {
   readonly invalidKeys: Readonly<Record<string, readonly SetField[]>>;
   readonly mutationDisabled: boolean;
   readonly planExercise: PlannedExercise | undefined;
+  // Переход из списка упражнений дня прокручивает к карточке и переносит на неё фокус.
+  readonly ref: Ref<HTMLElement>;
   onOpenHistory(exerciseId: string): void;
   onSetAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
   onSetBlur(): void;
@@ -40,6 +42,7 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
   invalidKeys,
   mutationDisabled,
   planExercise,
+  ref,
   onOpenHistory,
   onSetAction,
   onSetBlur,
@@ -59,7 +62,7 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
   }, [draft.exerciseId, onOpenHistory]);
 
   return (
-    <section aria-label='Текущее упражнение' className={cnWorkoutSessionCurrentExercise()}>
+    <section aria-label='Текущее упражнение' className={cnWorkoutSessionCurrentExercise()} ref={ref} tabIndex={-1}>
       <WorkoutSessionExerciseHeader>
         <h2>{draft.exerciseName}</h2>
         <WorkoutSessionPosition count={draftCount} position={exercisePosition} />

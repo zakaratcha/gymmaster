@@ -1,4 +1,4 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import type { PlannedWorkout } from '../../../../src/services/plans/plans.models';
@@ -598,12 +598,87 @@ Then('вкладка показывает «Это последнее упраж
   await new WorkoutSessionBlock(this.page).expectLastHint();
 });
 
-When('я разворачиваю список упражнений дня', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expandDayList();
+When('я сворачиваю список упражнений дня', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).collapseDayList();
 });
 
-When('я выбираю {string} в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
-  await new WorkoutSessionBlock(this.page).selectInDayList(exerciseName);
+Then('список упражнений дня свёрнут', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectDayListOpen(false);
+});
+
+Then(
+  'список {string} развёрнут и показывает {string} и {string}',
+  async function (this: CustomWorld, title: string, first: string, second: string) {
+    await new WorkoutSessionBlock(this.page).expectDayList(title, [first, second]);
+  }
+);
+
+Then('текущим в списке упражнений дня отмечен {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectCurrentInDayList(exerciseName);
+});
+
+// Без проверки, раскрыта ли строка: повторное нажатие её сворачивает.
+When('я нажимаю на строку {string} в списке упражнений дня', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).clickDayItem(exerciseName);
+});
+
+When('я нажимаю «Перейти к упражнению» в строке {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).clickGoTo(exerciseName);
+});
+
+Then(
+  '{string} в списке упражнений дня показывает {string}',
+  async function (this: CustomWorld, exerciseName: string, progress: string) {
+    await new WorkoutSessionBlock(this.page).expectDayProgress(exerciseName, progress);
+  }
+);
+
+Then('в списке упражнений дня видны подходы {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectDaySetsVisible(exerciseName);
+});
+
+Then('в списке упражнений дня не видны подходы {string}', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).expectDaySetsHidden(exerciseName);
+});
+
+// Столбцы таблицы: номер, повторы, вес, состояние.
+Then(
+  'раскрытая строка {string} показывает подходы:',
+  async function (this: CustomWorld, exerciseName: string, sets: DataTable) {
+    await new WorkoutSessionBlock(this.page).expectDaySets(exerciseName, sets.raw());
+  }
+);
+
+Then(
+  'раскрытая строка {string} показывает {string}',
+  async function (this: CustomWorld, exerciseName: string, text: string) {
+    await new WorkoutSessionBlock(this.page).expectDayDetailsText(exerciseName, text);
+  }
+);
+
+Then(
+  'в раскрытой строке {string} нет полей ввода и действий с подходами',
+  async function (this: CustomWorld, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).expectDayDetailsReadonly(exerciseName);
+  }
+);
+
+Then(
+  'в раскрытой строке {string} нет действия «Перейти к упражнению»',
+  async function (this: CustomWorld, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).expectNoGoTo(exerciseName);
+  }
+);
+
+Then(
+  'заголовок текущего упражнения {string} виден на экране',
+  async function (this: CustomWorld, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).expectCurrentNameInViewport(exerciseName);
+  }
+);
+
+When('я перехожу к {string} из списка упражнений дня', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutSessionBlock(this.page).goToFromDayList(exerciseName);
 });
 
 When(

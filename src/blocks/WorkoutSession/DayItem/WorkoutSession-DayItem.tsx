@@ -1,7 +1,8 @@
 import { type FC } from 'react';
 import { cn } from '@bem-react/classname';
 
-import { WorkoutSessionDaySelect } from '../DaySelect/WorkoutSession-DaySelect';
+import { WorkoutSessionDayDetails } from '../DayDetails/WorkoutSession-DayDetails';
+import { WorkoutSessionDayToggle } from '../DayToggle/WorkoutSession-DayToggle';
 import { WorkoutSessionExerciseActions } from '../ExerciseActions/WorkoutSession-ExerciseActions';
 import type { DraftExercise, ExerciseAction } from '../types';
 
@@ -14,9 +15,11 @@ type WorkoutSessionDayItemProps = {
   readonly draft: DraftExercise;
   readonly draftCount: number;
   readonly exercisePosition: number;
+  readonly expanded: boolean;
   readonly mutationDisabled: boolean;
   onExerciseAction(action: ExerciseAction, exercisePosition: number): void;
-  onSelect(exercisePosition: number): void;
+  onGoTo(exercisePosition: number): void;
+  onToggle(exercisePosition: number): void;
 };
 
 export const WorkoutSessionDayItem: FC<WorkoutSessionDayItemProps> = ({
@@ -24,17 +27,20 @@ export const WorkoutSessionDayItem: FC<WorkoutSessionDayItemProps> = ({
   draft,
   draftCount,
   exercisePosition,
+  expanded,
   mutationDisabled,
   onExerciseAction,
-  onSelect
+  onGoTo,
+  onToggle
 }) => {
   return (
     <li className={cnWorkoutSessionDayItem()}>
-      <WorkoutSessionDaySelect
+      <WorkoutSessionDayToggle
         current={current}
-        exerciseName={draft.exerciseName}
+        draft={draft}
         exercisePosition={exercisePosition}
-        onSelect={onSelect}
+        expanded={expanded}
+        onToggle={onToggle}
       />
       <WorkoutSessionExerciseActions
         draftCount={draftCount}
@@ -43,6 +49,9 @@ export const WorkoutSessionDayItem: FC<WorkoutSessionDayItemProps> = ({
         mutationDisabled={mutationDisabled}
         onAction={onExerciseAction}
       />
+      {expanded && (
+        <WorkoutSessionDayDetails current={current} draft={draft} exercisePosition={exercisePosition} onGoTo={onGoTo} />
+      )}
     </li>
   );
 };
