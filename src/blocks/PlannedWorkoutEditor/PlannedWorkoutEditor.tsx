@@ -1,7 +1,7 @@
 import { type ChangeEvent, type FC, type ReactNode, type SyntheticEvent, useCallback, useEffect } from 'react';
 import { observer, useLocalObservable } from 'mobx-react-lite';
 import { cn } from '@bem-react/classname';
-import { TrashIcon } from '@radix-ui/react-icons';
+import { CopyIcon, TrashIcon } from '@radix-ui/react-icons';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { ApiError } from '../../services/api/api.models';
@@ -22,6 +22,7 @@ import type { DraftValues } from '../../services/setValues/setValues.models';
 import {
   alignSetValues,
   describeValueHint,
+  insertSetCopy,
   isMeasureValueValid,
   parseDraftValue,
   toDraftValues,
@@ -78,6 +79,7 @@ type PlannedWorkoutEditorState = {
   removeExercise(position: number): void;
   moveExercise(from: number, to: number): void;
   addSet(exercisePosition: number): void;
+  copySet(exercisePosition: number, setPosition: number): void;
   removeSet(exercisePosition: number, setPosition: number): void;
   setSetValue(exercisePosition: number, setPosition: number, measureId: string, value: string): void;
 };
@@ -109,6 +111,10 @@ function isPastDate(value: string, today: string): boolean {
 
 function createDraftSet(measures: readonly Measure[]): DraftSet {
   return { values: toDraftValues(alignSetValues(measures, [])) };
+}
+
+function copyDraftSet({ values }: DraftSet): DraftSet {
+  return { values: { ...values } };
 }
 
 /** Подсказка о первой по порядку мере, значение которой пусто или некорректно. */
@@ -221,7 +227,25 @@ const PlannedExerciseAction: FC<PlannedExerciseActionProps> = ({
   );
 };
 
-type SetAction = 'add' | 'remove';
+type SetAction = 'add' | 'copy' | 'remove';
+
+const SET_ACTION_LABELS: Readonly<Record<SetAction, (exerciseNumber: number, setNumber: number) => string>> = {
+  add: exerciseNumber => `Добавить подход в упражнение ${exerciseNumber}`,
+  copy: (exerciseNumber, setNumber) => `Скопировать подход ${setNumber} у упражнения ${exerciseNumber}`,
+  remove: (exerciseNumber, setNumber) => `Удалить подход ${setNumber} у упражнения ${exerciseNumber}`
+};
+
+const SET_ACTION_COLORS: Readonly<Record<SetAction, 'ghost' | 'secondary'>> = {
+  add: 'secondary',
+  copy: 'ghost',
+  remove: 'ghost'
+};
+
+const SET_ACTION_CONTENT: Readonly<Record<SetAction, ReactNode>> = {
+  add: '+ Подход',
+  copy: <CopyIcon aria-hidden='true' />,
+  remove: '×'
+};
 
 type PlannedSetActionProps = {
   readonly action: SetAction;
@@ -242,20 +266,15 @@ const PlannedSetAction: FC<PlannedSetActionProps> = ({
     onAction(action, exercisePosition, setPosition);
   }, [action, exercisePosition, onAction, setPosition]);
 
-  const ariaLabel =
-    action === 'add'
-      ? `Добавить подход в упражнение ${exercisePosition + 1}`
-      : `Удалить подход ${(setPosition ?? 0) + 1} у упражнения ${exercisePosition + 1}`;
-
   return (
     <Button
-      aria-label={ariaLabel}
+      aria-label={SET_ACTION_LABELS[action](exercisePosition + 1, (setPosition ?? 0) + 1)}
       className={className}
-      color={action === 'add' ? 'secondary' : 'ghost'}
+      color={SET_ACTION_COLORS[action]}
       onClick={handleClick}
       size='s'
     >
-      {action === 'add' ? '+ Подход' : '×'}
+      {SET_ACTION_CONTENT[action]}
     </Button>
   );
 };
@@ -393,6 +412,11 @@ export const PlannedWorkoutEditor: FC = observer(() => {
         index === exercisePosition ? { ...draft, sets: [...draft.sets, createDraftSet(draft.measures)] } : draft
       );
     },
+    copySet(exercisePosition, setPosition) {
+      this.drafts = this.drafts.map((draft, index) =>
+        index === exercisePosition ? { ...draft, sets: insertSetCopy(draft.sets, setPosition, copyDraftSet) } : draft
+      );
+    },
     removeSet(exercisePosition, setPosition) {
       const next: DraftExercise[] = [];
       for (let index = 0; index < this.drafts.length; index += 1) {
@@ -522,6 +546,9 @@ export const PlannedWorkoutEditor: FC = observer(() => {
     (action: SetAction, exercisePosition: number, setPosition: number | undefined) => {
       if (action === 'add') {
         state.addSet(exercisePosition);
+      }
+      if (action === 'copy' && setPosition !== undefined) {
+        state.copySet(exercisePosition, setPosition);
       }
       if (action === 'remove' && setPosition !== undefined) {
         state.removeSet(exercisePosition, setPosition);
@@ -688,6 +715,13 @@ export const PlannedWorkoutEditor: FC = observer(() => {
                               onChange={handleSetChange}
                             />
                           ))}
+                          <PlannedSetAction
+                            action='copy'
+                            className={cnPlannedWorkoutEditor('CopySet')}
+                            exercisePosition={exercisePosition}
+                            setPosition={setPosition}
+                            onAction={handleSetAction}
+                          />
                           <PlannedSetAction
                             action='remove'
                             className={cnPlannedWorkoutEditor('RemoveSet')}

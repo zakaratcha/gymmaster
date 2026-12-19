@@ -15,7 +15,7 @@ import {
   expectValuesCentered,
   expectWholeLabels
 } from '../../utils/setLayout';
-import { findSetField, pressStepKey, readSetFields } from '../../utils/setValues';
+import { findSetField, pressSetButtonFromKeyboard, pressStepKey, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 // Создание — POST `/api/clients/<id>/plans`, правка — PATCH `/api/clients/<id>/plans/<planId>`.
@@ -199,13 +199,13 @@ export class PlannedWorkoutEditorBlock extends Block {
     await pressStepKey(this.setField(exerciseName, setPosition, measureName), arrow);
   }
 
-  /** Поля каждого подхода упражнения стоят такими рядами, а «×» целиком виден в первом ряду. */
+  /** Поля каждого подхода упражнения стоят такими рядами, а копирование и «×» целиком видны в первом. */
   async expectSetLayout(exerciseName: string, counts: readonly number[]): Promise<void> {
     const rows = this.setRows(exerciseName);
     await expect(rows).not.toHaveCount(0);
     for (const row of await rows.all()) {
       await expectFieldRows(row, counts);
-      await expectButtonsBesideFirstRow(row, [/^Удалить подход /]);
+      await expectButtonsBesideFirstRow(row, [/^Скопировать подход /, /^Удалить подход /]);
     }
   }
 
@@ -217,6 +217,27 @@ export class PlannedWorkoutEditorBlock extends Block {
     await this.exerciseCard(exerciseName)
       .getByRole('button', { name: /^Добавить подход в упражнение \d+$/ })
       .click();
+  }
+
+  /** Строка подхода и её кнопка копирования: в доступном имени номер упражнения из заголовка карточки. */
+  private async findCopySet(
+    exerciseName: string,
+    setPosition: number
+  ): Promise<{ readonly row: Locator; readonly button: Locator }> {
+    const title = await this.exerciseCard(exerciseName).locator('strong').textContent();
+    const row = this.setRows(exerciseName).nth(setPosition);
+    const name = `Скопировать подход ${setPosition + 1} у упражнения ${Number.parseInt(title ?? '', 10)}`;
+    return { row, button: row.getByRole('button', { name, exact: true }) };
+  }
+
+  async copySet(exerciseName: string, setPosition: number): Promise<void> {
+    const { button } = await this.findCopySet(exerciseName, setPosition);
+    await button.click();
+  }
+
+  async copySetFromKeyboard(exerciseName: string, setPosition: number): Promise<void> {
+    const { row, button } = await this.findCopySet(exerciseName, setPosition);
+    await pressSetButtonFromKeyboard(row, button);
   }
 
   /** Поля каждого подхода целиком: «Вес —, Повторы 15». */

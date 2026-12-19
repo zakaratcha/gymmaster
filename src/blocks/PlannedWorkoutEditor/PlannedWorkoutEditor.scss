@@ -193,8 +193,8 @@
     flex-direction: column;
     gap: var(--space-sm);
 
-    /* Колонки строки подхода: номер, две колонки значений, «×». */
-    --set-row-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr) 32px;
+    /* Колонки строки подхода: номер, две колонки значений, копирование, «×». */
+    --set-row-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr) 32px 32px;
 
     /* Отступ полей и их заголовков с внутренней стороны колонок значений: прибавляется к отступу строки. */
     --set-value-inset: var(--space-xs);
@@ -203,7 +203,7 @@
   &-SetHead,
   &-SetRow {
     display: grid;
-    // Номер и «×» стоят напротив поля, а не подписи над ним.
+    // Номер и кнопки стоят напротив поля, а не подписи над ним.
     align-items: end;
     gap: var(--space-sm);
     grid-template-columns: var(--set-row-columns);
@@ -292,14 +292,22 @@
     }
   }
 
+  &-CopySet,
   &-RemoveSet {
     grid-row: 1;
-    grid-column: 4;
 
     width: 32px;
     min-width: auto;
     margin-bottom: calc((var(--tap-target) - 32px) / 2);
     padding: 0;
+  }
+
+  &-CopySet {
+    grid-column: 4;
+  }
+
+  &-RemoveSet {
+    grid-column: 5;
 
     font-size: var(--font-size-lg);
   }

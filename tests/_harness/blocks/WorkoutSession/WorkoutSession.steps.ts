@@ -304,6 +304,20 @@ When(
   }
 );
 
+When(
+  'я копирую подход {int} упражнения {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).copySet(exerciseName, setPosition - 1);
+  }
+);
+
+When(
+  'я с клавиатуры копирую подход {int} упражнения {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new WorkoutSessionBlock(this.page).copySetFromKeyboard(exerciseName, setPosition - 1);
+  }
+);
+
 Given('следующее сохранение факта завершится ошибкой {int}', async function (this: CustomWorld, status: number) {
   await new WorkoutSessionBlock(this.page).failNextSave(status);
 });
@@ -1172,6 +1186,15 @@ Then(
   }
 );
 
+// Строка на подход: все его поля по порядку.
+Then(
+  'у упражнения {string} поля подходов:',
+  async function (this: CustomWorld, exerciseName: string, table: DataTable) {
+    const sets = table.raw().map(([fields = '']) => fields);
+    await new WorkoutSessionBlock(this.page).expectAllSetFields(exerciseName, sets);
+  }
+);
+
 // Набор с клавиатуры без ухода из поля.
 When(
   'я ввожу в подход {int} упражнения {string} в поле {string} значение {string}',
@@ -1293,6 +1316,20 @@ Then(
   async function (this: CustomWorld, setPosition: number, first: string, second: string) {
     const actions = [first as SetMarkAction, second as SetMarkAction];
     await new WorkoutSessionBlock(this.page).expectSetButtonsBesideFirstRow(setPosition - 1, actions);
+  }
+);
+
+Then(
+  'у подхода {int} «Скопировать подход» стоит под номером подхода в ряду цели и видна целиком',
+  async function (this: CustomWorld, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectCopyUnderNumber(setPosition - 1);
+  }
+);
+
+Then(
+  'у подхода {int} «Скопировать подход» и «×» стоят справа от первого ряда полей и видны целиком',
+  async function (this: CustomWorld, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectCopyBesideRemove(setPosition - 1);
   }
 );
 

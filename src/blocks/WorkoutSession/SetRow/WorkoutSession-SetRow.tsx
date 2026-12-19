@@ -2,6 +2,7 @@ import { type FC } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { Measure } from '../../../services/exercises/exerciseMeasures.models';
+import { WorkoutSessionCopySet } from '../CopySet/WorkoutSession-CopySet';
 import { WorkoutSessionRemoveSet } from '../RemoveSet/WorkoutSession-RemoveSet';
 import { WorkoutSessionSetInput } from '../SetInput/WorkoutSession-SetInput';
 import { WorkoutSessionSetLabel } from '../SetLabel/WorkoutSession-SetLabel';
@@ -43,7 +44,8 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = ({
   // Больше двух полей не помещаются в один ряд.
   const tall = measures.length > 2;
 
-  // Фокус с клавиатуры идёт по разметке: все поля, затем кнопки, хотя кнопки видны в первом ряду полей.
+  // Фокус с клавиатуры идёт по разметке: все поля, затем кнопки, хотя кнопки видны в первом ряду полей, а
+  // копирование подхода с целью — под номером.
   return (
     <div className={cnWorkoutSessionSetRow({ tall })}>
       <WorkoutSessionSetLabel compact field>
@@ -92,6 +94,13 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = ({
             onAction={onAction}
           />
         ))}
+      <WorkoutSessionCopySet
+        disabled={disabled}
+        exercisePosition={exercisePosition}
+        planned={set.target !== null}
+        setPosition={setPosition}
+        onAction={onAction}
+      />
       <WorkoutSessionRemoveSet
         disabled={disabled}
         exercisePosition={exercisePosition}

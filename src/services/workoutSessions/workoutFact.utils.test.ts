@@ -11,6 +11,7 @@ import {
   weightRepsValues
 } from '../setValues/setValues.fixtures.ts';
 import type { DraftValues } from '../setValues/setValues.models.ts';
+import { insertSetCopy } from '../setValues/setValues.utils.ts';
 import type { AutosaveBody, ConfirmedSet, DraftExercise, DraftSet, SaveError } from './workoutFact.models.ts';
 import {
   alignConfirmedMeasures,
@@ -18,6 +19,7 @@ import {
   applySavedIds,
   buildAutosavePayload,
   classifySaveError,
+  createUnplannedSet,
   describeSaveStatus,
   getRejectedFactsMessage,
   isBlankNewSet,
@@ -129,6 +131,28 @@ describe('toConfirmedSets и toSessionPayload', () => {
 
     expect(JSON.stringify(payload)).toBe(JSON.stringify(toSessionPayload(loaded)));
   });
+});
+
+describe('createUnplannedSet', () => {
+  it('подход вне плана: выполнен, без цели и id', () => {
+    const set = createUnplannedSet('n1', weightRepsDraft('', '80.5'));
+
+    expect(set).toEqual({ key: 'n1', values: { weight: '80.5', reps: '' }, status: 'done', target: null });
+    expect(set).not.toHaveProperty('id');
+  });
+
+  it.each<WorkoutSessionSetStatus>(['pending', 'done', 'skipped'])(
+    'копия подхода с плана в состоянии %s берёт только значения',
+    status => {
+      const planned = savedSet('s1', '8', '80.5', { status });
+      const next = savedSet('s2', '5', '90');
+      const sets = insertSetCopy([planned, next], 0, ({ values }) => createUnplannedSet('n1', values));
+
+      expect(sets).toEqual([savedSet('s1', '8', '80.5', { status }), newSet('n1', '8', '80.5'), next]);
+      expect(sets[0]).toBe(planned);
+      expect(sets[1]).not.toHaveProperty('id');
+    }
+  );
 });
 
 describe('isBlankNewSet и stripBlankNewSets', () => {

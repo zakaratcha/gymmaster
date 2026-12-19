@@ -101,6 +101,11 @@ export function areSetsEqual(
   });
 }
 
+/** Новый список, где сразу после подхода `position` стоит его копия; нет такой позиции — нет и копии. */
+export function insertSetCopy<T>(sets: readonly T[], position: number, copy: (set: T) => T): T[] {
+  return sets.flatMap((set, index) => (index === position ? [set, copy(set)] : [set]));
+}
+
 /** Секунды как «м:сс»: `59` — `0:59`, `6000` — `100:00`. */
 export function formatTime(seconds: number): string {
   const rest = `${seconds % 60}`.padStart(2, '0');

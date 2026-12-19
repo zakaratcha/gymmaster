@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Measure } from '../exercises/exerciseMeasures.models.ts';
 import { distance, reps, speed, time, weight } from './setValues.fixtures.ts';
-import type { SetValue } from './setValues.models.ts';
+import type { DraftValues, SetValue } from './setValues.models.ts';
 import { isDraftValues, isMeasure, isSetValue } from './setValues.typeguards.ts';
 import {
   alignSetValues,
@@ -12,6 +12,7 @@ import {
   findUnfilledMeasures,
   formatTime,
   getValueStep,
+  insertSetCopy,
   isMeasureValueValid,
   normalizeDraftValue,
   parseDraftValue,
@@ -174,6 +175,45 @@ describe('areSetsEqual', () => {
   it('различает число и порядок подходов', () => {
     expect(areSetsEqual([set([reps, 8])], [set([reps, 8]), set([reps, 8])])).toBe(false);
     expect(areSetsEqual([set([reps, 8]), set([reps, 6])], [set([reps, 6]), set([reps, 8])])).toBe(false);
+  });
+});
+
+function copy(text: string): string {
+  return `${text}*`;
+}
+
+describe('insertSetCopy', () => {
+  it.each<[string, number, string[]]>([
+    ['первый', 0, ['а', 'а*', 'б', 'в']],
+    ['средний', 1, ['а', 'б', 'б*', 'в']],
+    ['последний', 2, ['а', 'б', 'в', 'в*']]
+  ])('копия стоит сразу после исходного подхода: %s', (_title, position, expected) => {
+    expect(insertSetCopy(['а', 'б', 'в'], position, copy)).toEqual(expected);
+  });
+
+  it.each([-1, 3, 0.5, Number.NaN])('позиции %s в списке нет: копии нет', position => {
+    expect(insertSetCopy(['а', 'б', 'в'], position, copy)).toEqual(['а', 'б', 'в']);
+  });
+
+  it('в пустом списке копировать нечего', () => {
+    expect(insertSetCopy([], 0, copy)).toEqual([]);
+  });
+
+  it('исходный список не меняется', () => {
+    const sets = ['а', 'б'];
+    const next = insertSetCopy(sets, 0, copy);
+
+    expect(next).not.toBe(sets);
+    expect(sets).toEqual(['а', 'б']);
+  });
+
+  it('подход плана копируется с пустыми и некорректными значениями', () => {
+    const planSet: { readonly values: DraftValues } = { values: { reps: '', time: '1:5' } };
+    const next = insertSetCopy([planSet], 0, ({ values }) => ({ values: { ...values } }));
+
+    expect(next).toEqual([{ values: { reps: '', time: '1:5' } }, { values: { reps: '', time: '1:5' } }]);
+    expect(next[0]).toBe(planSet);
+    expect(next[1]?.values).not.toBe(planSet.values);
   });
 });
 

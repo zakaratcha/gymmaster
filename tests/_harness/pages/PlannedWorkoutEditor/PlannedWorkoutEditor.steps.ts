@@ -60,6 +60,20 @@ When('я добавляю в плане подход упражнению {strin
   await new PlannedWorkoutEditorBlock(this.page).addSet(exerciseName);
 });
 
+When(
+  'я копирую в плане подход {int} упражнения {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new PlannedWorkoutEditorBlock(this.page).copySet(exerciseName, setPosition - 1);
+  }
+);
+
+When(
+  'я с клавиатуры копирую в плане подход {int} упражнения {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new PlannedWorkoutEditorBlock(this.page).copySetFromKeyboard(exerciseName, setPosition - 1);
+  }
+);
+
 When('я нажимаю «Сохранить» в редакторе плана', async function (this: CustomWorld) {
   await new PlannedWorkoutEditorBlock(this.page).save();
 });
@@ -148,7 +162,7 @@ Then(
 
 // «2, 1» — два поля в первом ряду и одно во втором.
 Then(
-  'в плане поля упражнения {string} стоят рядами {string}, а «×» целиком виден в первом',
+  'в плане поля упражнения {string} стоят рядами {string}, а «Скопировать подход» и «×» целиком видны в первом',
   async function (this: CustomWorld, exerciseName: string, rows: string) {
     const counts = rows.split(',').map(Number);
     await new PlannedWorkoutEditorBlock(this.page).expectSetLayout(exerciseName, counts);

@@ -6,6 +6,7 @@ import { Block } from '../../classes/Block';
 import { expectFullyVisible } from '../../utils/expectFullyVisible';
 import {
   expectButtonsBesideFirstRow,
+  expectButtonUnderNumber,
   expectClampedLabel,
   expectFieldGaps,
   expectFieldRows,
@@ -18,13 +19,15 @@ import {
   expectWholeLabels,
   expectWholeTexts
 } from '../../utils/setLayout';
-import { findSetField, pressStepKey, readSetFields } from '../../utils/setValues';
+import { findSetField, pressSetButtonFromKeyboard, pressStepKey, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
 const SESSION_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+$/;
 const PHRASE_PREFIX = 'Это как ';
 const DAY_ITEM_PREFIX = /^\d+\.\s*/;
+const COPY_SET = /^Скопировать подход /;
+const REMOVE_SET = /^Удалить подход /;
 /** Доступное имя кнопки дополнено названием упражнения. */
 const GO_TO_EXERCISE = /^Перейти к упражнению /;
 
@@ -362,6 +365,27 @@ export class WorkoutSessionBlock extends Block {
         exact: true
       })
       .click();
+  }
+
+  /** Строка подхода и её кнопка копирования; упражнение становится текущим. */
+  private async findCopySet(
+    exerciseName: string,
+    setPosition: number
+  ): Promise<{ readonly row: Locator; readonly button: Locator }> {
+    const exerciseNumber = (await this.dayItemPosition(exerciseName)) + 1;
+    const row = await this.focusSetRow(exerciseName, setPosition);
+    const name = `Скопировать подход ${setPosition + 1} у упражнения ${exerciseNumber}`;
+    return { row, button: row.getByRole('button', { name, exact: true }) };
+  }
+
+  async copySet(exerciseName: string, setPosition: number): Promise<void> {
+    const { button } = await this.findCopySet(exerciseName, setPosition);
+    await button.click();
+  }
+
+  async copySetFromKeyboard(exerciseName: string, setPosition: number): Promise<void> {
+    const { row, button } = await this.findCopySet(exerciseName, setPosition);
+    await pressSetButtonFromKeyboard(row, button);
   }
 
   async addExercise(exerciseName: string): Promise<void> {
@@ -1376,6 +1400,18 @@ export class WorkoutSessionBlock extends Block {
     await expect.poll(async () => await readSetFields(row)).toBe(fields);
   }
 
+  /** Поля всех подходов упражнения по порядку, строка на подход. */
+  async expectAllSetFields(exerciseName: string, sets: readonly string[]): Promise<void> {
+    await this.focusExercise(await this.dayItemPosition(exerciseName));
+    const rows = this.currentExercise.locator(this.getSelector('setRow'));
+    await expect
+      .poll(async () => {
+        const items = await rows.all();
+        return await Promise.all(items.map(row => readSetFields(row)));
+      })
+      .toEqual([...sets]);
+  }
+
   async expectSetFieldValid(setPosition: number, measureName: string): Promise<void> {
     await expect(this.setInput(setPosition, measureName)).toBeVisible();
     await expect(this.setInput(setPosition, measureName)).not.toHaveAttribute('aria-invalid');
@@ -1448,7 +1484,22 @@ export class WorkoutSessionBlock extends Block {
   }
 
   async expectSetButtonsBesideFirstRow(setPosition: number, actions: readonly SetMarkAction[]): Promise<void> {
-    await expectButtonsBesideFirstRow(this.currentSetRow(setPosition), [...actions, /^Удалить подход /]);
+    await expectButtonsBesideFirstRow(this.currentSetRow(setPosition), [...actions, REMOVE_SET], COPY_SET);
+  }
+
+  async expectCopyUnderNumber(setPosition: number): Promise<void> {
+    const row = this.currentSetRow(setPosition);
+    await expectButtonUnderNumber(
+      row,
+      COPY_SET,
+      row.locator(this.getSelector('setLabel')),
+      row.locator(this.getSelector('setTarget'))
+    );
+  }
+
+  /** У подхода вне плана других кнопок нет. */
+  async expectCopyBesideRemove(setPosition: number): Promise<void> {
+    await expectButtonsBesideFirstRow(this.currentSetRow(setPosition), [COPY_SET, REMOVE_SET]);
   }
 
   private completedSets(exerciseName: string): Locator {

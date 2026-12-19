@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Locator } from 'playwright';
 
 import { defaultMeasures } from '../../../src/services/exercises/exerciseMeasures.models';
@@ -134,4 +135,21 @@ export async function pressStepKey(field: Locator, arrow: string): Promise<void>
   }
 
   await field.press(key);
+}
+
+// Между последним полем подхода и кнопкой копирования стоят не больше двух отметок.
+const MAX_TABS = 5;
+
+/** Доходит клавишей Tab от последнего поля подхода до его кнопки и нажимает Enter. */
+export async function pressSetButtonFromKeyboard(row: Locator, button: Locator): Promise<void> {
+  const page = row.page();
+  await row.locator('input').last().focus();
+  for (let pressed = 0; pressed < MAX_TABS; pressed += 1) {
+    await page.keyboard.press('Tab');
+    if (await button.evaluate(element => element === element.ownerDocument.activeElement)) {
+      break;
+    }
+  }
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
 }

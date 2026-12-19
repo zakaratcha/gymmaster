@@ -56,26 +56,83 @@ export async function expectFieldRows(row: Locator, counts: readonly number[]): 
   }
 }
 
-/** Кнопки подхода с этими именами — все его кнопки, стоят справа от первого ряда полей и целиком видны. */
-export async function expectButtonsBesideFirstRow(row: Locator, names: readonly (string | RegExp)[]): Promise<void> {
-  await expect(row.getByRole('button')).toHaveCount(names.length);
+/** Кнопка целиком на экране и не закрыта другим элементом. */
+async function expectWholeButton(button: Locator): Promise<void> {
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const covered = await button.evaluate(element => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const hit = element.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+    return !element.contains(hit);
+  });
+  expect(covered, 'кнопка закрыта другим элементом').toBe(false);
+}
+
+/**
+ * Кнопки подхода с этими именами стоят слева направо справа от первого ряда полей и целиком видны. Других кнопок у
+ * подхода нет, кроме `underNumber`: её место проверяет `expectButtonUnderNumber`.
+ */
+export async function expectButtonsBesideFirstRow(
+  row: Locator,
+  names: readonly (string | RegExp)[],
+  underNumber?: RegExp
+): Promise<void> {
+  await expect(row.getByRole('button')).toHaveCount(names.length + (underNumber === undefined ? 0 : 1));
+  if (underNumber !== undefined) {
+    await expect(row.getByRole('button', { name: underNumber })).toHaveCount(1);
+  }
   await row.scrollIntoViewIfNeeded();
   const [fields = []] = await readFieldRows(row);
-  const right = Math.max(...fields.map(({ x, width }) => x + width));
+  let right = Math.max(...fields.map(({ x, width }) => x + width));
   const center = middle(await readBox(row.locator('input').first()));
   for (const name of names) {
     const button = row.getByRole('button', typeof name === 'string' ? { name, exact: true } : { name });
     const box = await readBox(button);
     expect(box.x).toBeGreaterThanOrEqual(right);
     expect(Math.abs(middle(box) - center)).toBeLessThanOrEqual(TOLERANCE);
-    await expect(button).toBeInViewport({ ratio: 1 });
-    const covered = await button.evaluate(element => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      const hit = element.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
-      return !element.contains(hit);
-    });
-    expect(covered, 'кнопка закрыта другим элементом').toBe(false);
+    await expectWholeButton(button);
+    right = box.x + box.width;
   }
+}
+
+function overlap(first: Box, second: Box): boolean {
+  return (
+    first.x < second.x + second.width &&
+    second.x < first.x + first.width &&
+    first.y < second.y + second.height &&
+    second.y < first.y + first.height
+  );
+}
+
+/**
+ * Кнопка стоит в колонке номера ниже него, в ряду цели, целиком видна и не накладывается на номер, поля и цель. Между
+ * номером и кнопкой может быть ряд полей, поэтому расстояние до номера не проверяется.
+ */
+export async function expectButtonUnderNumber(
+  row: Locator,
+  name: RegExp,
+  number: Locator,
+  target: Locator
+): Promise<void> {
+  const button = row.getByRole('button', { name });
+  await expect(button).toBeVisible();
+  await row.scrollIntoViewIfNeeded();
+
+  const box = await readBox(button);
+  const numberBox = await readBox(number);
+  expect(box.y, 'кнопка не ниже номера').toBeGreaterThanOrEqual(numberBox.y + numberBox.height);
+  expect(Math.abs(center(box) - center(numberBox)), 'кнопка не в колонке номера').toBeLessThanOrEqual(TOLERANCE);
+
+  const [targetLine] = await readTextLines(target);
+  if (targetLine === undefined) {
+    throw new Error('У подхода нет цели');
+  }
+  expect(middle(targetLine), 'кнопка ниже строки цели').toBeGreaterThanOrEqual(box.y);
+  expect(middle(targetLine), 'кнопка выше строки цели').toBeLessThanOrEqual(box.y + box.height);
+
+  for (const other of [numberBox, await readBox(target), ...(await readBoxes(row.locator('input')))]) {
+    expect(overlap(box, other), 'кнопка накладывается на номер, поле или цель').toBe(false);
+  }
+  await expectWholeButton(button);
 }
 
 /** Подписи — ровно эти тексты, каждая стоит над своим полем и не шире его. */

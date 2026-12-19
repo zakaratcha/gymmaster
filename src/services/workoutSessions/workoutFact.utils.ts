@@ -65,6 +65,11 @@ export function toSessionPayload(session: WorkoutSession): WorkoutFactPayload {
   };
 }
 
+/** Новый подход вне плана: цели нет, отмечать его не нужно — он сразу выполнен. */
+export function createUnplannedSet(key: string, values: DraftValues): DraftSet {
+  return { key, values, status: 'done', target: null };
+}
+
 /** Новый подход, в котором ещё ничего не введено: не заполнен, а не ошибочен. */
 export function isBlankNewSet(set: DraftSet): boolean {
   return set.id === undefined && Object.values(set.values).every(text => text.trim().length === 0);

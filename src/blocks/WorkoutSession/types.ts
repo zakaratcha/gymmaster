@@ -5,7 +5,7 @@ export type { DraftExercise, DraftSet } from '../../services/workoutSessions/wor
 export type ExerciseAction = 'up' | 'down' | 'remove';
 
 // done, skip, unmark — отметка подхода с целью плана.
-export type SetAction = 'add' | 'remove' | 'done' | 'skip' | 'unmark';
+export type SetAction = 'add' | 'copy' | 'remove' | 'done' | 'skip' | 'unmark';
 
 export type SetField = DraftSetField;
 

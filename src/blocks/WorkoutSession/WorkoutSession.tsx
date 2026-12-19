@@ -13,7 +13,7 @@ import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
 import { findExercisePosition } from '../../services/exercises/exercises.utils';
 import type { PlannedExercise } from '../../services/plans/plans.models';
-import { alignSetValues, toDraftValues } from '../../services/setValues/setValues.utils';
+import { alignSetValues, insertSetCopy, toDraftValues } from '../../services/setValues/setValues.utils';
 import {
   COMPLETION_SUMMARY_UNITS,
   type CompletionSummary
@@ -21,6 +21,7 @@ import {
 import { buildCompletionSummary } from '../../services/workoutSessions/completionSummary.utils';
 import type { DraftsChangeMode, SaveStatusActionKind } from '../../services/workoutSessions/workoutFact.models';
 import {
+  createUnplannedSet,
   getRejectedFactsMessage,
   toDraftExercises,
   validateDrafts
@@ -148,6 +149,7 @@ type WorkoutSessionState = {
   removeExercise(position: number): void;
   moveExercise(from: number, to: number): void;
   addSet(exercisePosition: number): void;
+  copySet(exercisePosition: number, setPosition: number): void;
   removeSet(exercisePosition: number, setPosition: number): void;
   setSetValue(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
   markSet(exercisePosition: number, setPosition: number, status: WorkoutSessionSetStatus): void;
@@ -177,7 +179,12 @@ function createSetKey(): string {
 }
 
 function createDraftSet(measures: readonly Measure[]): DraftSet {
-  return { key: createSetKey(), values: toDraftValues(alignSetValues(measures, [])), status: 'done', target: null };
+  return createUnplannedSet(createSetKey(), toDraftValues(alignSetValues(measures, [])));
+}
+
+// Копия берёт только значения: она подход вне плана.
+function copyDraftSet({ values }: DraftSet): DraftSet {
+  return createUnplannedSet(createSetKey(), values);
 }
 
 // Снимок упражнения для уезжающей карточки: drafts неизменяемы, поэтому копия не нужна.
@@ -357,6 +364,14 @@ export const WorkoutSession: FC = observer(() => {
       this.changeDrafts(
         this.drafts.map((draft, index) =>
           index === exercisePosition ? { ...draft, sets: [...draft.sets, createDraftSet(draft.measures)] } : draft
+        ),
+        'immediate'
+      );
+    },
+    copySet(exercisePosition, setPosition) {
+      this.changeDrafts(
+        this.drafts.map((draft, index) =>
+          index === exercisePosition ? { ...draft, sets: insertSetCopy(draft.sets, setPosition, copyDraftSet) } : draft
         ),
         'immediate'
       );
@@ -631,6 +646,9 @@ export const WorkoutSession: FC = observer(() => {
       }
       if (setPosition === undefined) {
         return;
+      }
+      if (action === 'copy') {
+        state.copySet(exercisePosition, setPosition);
       }
       if (action === 'remove') {
         state.removeSet(exercisePosition, setPosition);
