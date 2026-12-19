@@ -53,17 +53,14 @@
 
   &_compact {
     .Input-Control {
-      padding-right: var(--space-sm);
-      padding-left: var(--space-sm);
+      padding-right: 0;
+      padding-left: 0;
+    }
+  }
 
-      appearance: textfield;
-
-      &::-webkit-inner-spin-button,
-      &::-webkit-outer-spin-button {
-        margin: 0;
-
-        appearance: none;
-      }
+  &_centered {
+    .Input-Control {
+      text-align: center;
     }
   }
 

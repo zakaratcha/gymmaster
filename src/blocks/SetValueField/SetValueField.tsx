@@ -3,7 +3,7 @@ import { cn } from '@bem-react/classname';
 
 import type { Measure } from '../../services/exercises/exerciseMeasures.models';
 import { formatMeasure } from '../../services/exercises/exerciseMeasures.utils';
-import { normalizeDraftValue } from '../../services/setValues/setValues.utils';
+import { getValueStep, normalizeDraftValue } from '../../services/setValues/setValues.utils';
 import { Input, type InputProps } from '../Input/Input';
 
 import './SetValueField.scss';
@@ -64,19 +64,18 @@ export const SetValueField: FC<SetValueFieldProps> = ({
   );
 
   const typeProps: Pick<InputProps, 'inputMode' | 'step' | 'type'> =
-    measure.kind === 'time'
-      ? { inputMode: 'numeric', type: 'text' }
-      : { step: measure.kind === 'integer' ? '1' : '0.1', type: 'number' };
+    measure.kind === 'time' ? { inputMode: 'numeric', type: 'text' } : { step: getValueStep(measure), type: 'number' };
 
   return (
     <div className={cnSetValueField(null, [className])}>
       {labelled && (
-        <span aria-hidden='true' className={cnSetValueField('Label')}>
+        <span aria-hidden='true' className={cnSetValueField('Label')} title={label}>
           {label}
         </span>
       )}
       <Input
         aria-label={`${label}, подход ${setPosition + 1}`}
+        centered
         compact={compact}
         disabled={disabled}
         invalid={invalid}

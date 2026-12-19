@@ -11,6 +11,7 @@ import {
   describeValueHint,
   findUnfilledMeasures,
   formatTime,
+  getValueStep,
   isMeasureValueValid,
   normalizeDraftValue,
   parseDraftValue,
@@ -71,6 +72,21 @@ describe('describeMeasureValue', () => {
     [hold, 'положительным целым числом секунд']
   ])('$name', (measure, text) => {
     expect(describeMeasureValue(measure)).toBe(text);
+  });
+});
+
+describe('getValueStep', () => {
+  it.each<[string, Measure, string | undefined]>([
+    ['вес', weight, 'any'],
+    ['дистанция', distance, '0.1'],
+    ['скорость', speed, '0.1'],
+    ['своя дробная', amplitude, '0.1'],
+    ['повторы', reps, '1'],
+    ['своя целая', jumps, '1'],
+    ['время', time, undefined],
+    ['своё время', hold, undefined]
+  ])('%s', (_title, measure, step) => {
+    expect(getValueStep(measure)).toBe(step);
   });
 });
 

@@ -195,6 +195,9 @@
 
     /* Колонки строки подхода: номер, две колонки значений, «×». */
     --set-row-columns: 1.75rem minmax(0, 1fr) minmax(0, 1fr) 32px;
+
+    /* Отступ полей и их заголовков с внутренней стороны колонок значений: прибавляется к отступу строки. */
+    --set-value-inset: var(--space-xs);
   }
 
   &-SetHead,
@@ -207,6 +210,8 @@
   }
 
   &-SetHead {
+    text-align: center;
+
     color: var(--color-text-muted);
 
     font-size: var(--font-size-xs);
@@ -216,11 +221,19 @@
 
     > :first-child {
       grid-column: 2;
+
+      margin-right: var(--set-value-inset);
+    }
+
+    > :last-child {
+      margin-left: var(--set-value-inset);
     }
 
     // Подпись единственного поля занимает обе колонки значений, как и само поле.
     > :only-child {
       grid-column: 2 / 4;
+
+      margin: 0;
     }
   }
 
@@ -246,26 +259,36 @@
     &_place_1 {
       grid-row: 1;
       grid-column: 2;
+
+      margin-right: var(--set-value-inset);
     }
 
     &_place_2 {
       grid-row: 1;
       grid-column: 3;
+
+      margin-left: var(--set-value-inset);
     }
 
     &_place_3 {
       grid-row: 2;
       grid-column: 2;
+
+      margin-right: var(--set-value-inset);
     }
 
     &_place_4 {
       grid-row: 2;
       grid-column: 3;
+
+      margin-left: var(--set-value-inset);
     }
 
     // Единственное поле занимает обе колонки значений.
     &_wide {
       grid-column: 2 / 4;
+
+      margin: 0;
     }
   }
 

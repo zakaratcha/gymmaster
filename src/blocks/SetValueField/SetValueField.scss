@@ -6,11 +6,20 @@
   min-width: 0;
 
   &-Label {
+    display: -webkit-box;
+    // Только по высоте: многоточие не входит в выравнивание по центру и может выйти за край узкой подписи.
+    overflow: visible clip;
+
+    text-align: center;
+
     color: var(--color-text-muted);
 
     font-size: var(--font-size-xs);
     line-height: 1.4;
 
+    -webkit-box-orient: vertical;
+
     overflow-wrap: anywhere;
+    -webkit-line-clamp: 2;
   }
 }

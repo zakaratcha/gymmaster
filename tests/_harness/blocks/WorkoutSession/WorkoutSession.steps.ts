@@ -1226,13 +1226,63 @@ Then('над полями текущего упражнения один раз 
   await new WorkoutSessionBlock(this.page).expectColumnLabels(table.raw().map(([label = '']) => label));
 });
 
+When(
+  'я нажимаю клавишу {string} в поле {string} подхода {int}',
+  async function (this: CustomWorld, arrow: string, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).pressStepKey(setPosition - 1, measureName, arrow);
+  }
+);
+
+// Ни на вид, ни для программы чтения с экрана.
 Then(
-  'над каждым полем подхода {int} целиком видны подписи:',
+  'поле {string} подхода {int} не отмечено как ошибочное',
+  async function (this: CustomWorld, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectFieldNotInvalid(setPosition - 1, measureName);
+  }
+);
+
+Then(
+  'значения и подписи полей подхода {int} стоят по центру полей',
+  async function (this: CustomWorld, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectCentered(setPosition - 1);
+  }
+);
+
+Then(
+  'между соседними полями подхода {int} отступ {int} px, а ширина полей одинакова',
+  async function (this: CustomWorld, setPosition: number, gap: number) {
+    await new WorkoutSessionBlock(this.page).expectFieldGaps(setPosition - 1, gap);
+  }
+);
+
+Then(
+  'над каждым полем подхода {int} стоят подписи:',
   async function (this: CustomWorld, setPosition: number, table: DataTable) {
     const labels = table.raw().map(([label = '']) => label);
     await new WorkoutSessionBlock(this.page).expectFieldLabels(setPosition - 1, labels);
   }
 );
+
+Then(
+  'у подхода {int} целиком видны подписи:',
+  async function (this: CustomWorld, setPosition: number, table: DataTable) {
+    const labels = table.raw().map(([label = '']) => label);
+    await new WorkoutSessionBlock(this.page).expectWholeFieldLabels(setPosition - 1, labels);
+  }
+);
+
+// Полное название проверяется в подсказке подписи и в доступном имени поля.
+Then(
+  'у подхода {int} подпись {string} обрезана многоточием на второй строке, а полное название доступно',
+  async function (this: CustomWorld, setPosition: number, label: string) {
+    await new WorkoutSessionBlock(this.page).expectClampedFieldLabel(setPosition - 1, label);
+  }
+);
+
+// «2, 1» — два поля в первом ряду и одно во втором.
+Then('поля подхода {int} стоят рядами {string}', async function (this: CustomWorld, setPosition: number, rows: string) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldRows(setPosition - 1, rows.split(',').map(Number));
+});
 
 Then('поля подхода {int} стоят в два ряда по два', async function (this: CustomWorld, setPosition: number) {
   await new WorkoutSessionBlock(this.page).expectSetFieldRows(setPosition - 1, [2, 2]);

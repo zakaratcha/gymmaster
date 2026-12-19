@@ -13,8 +13,10 @@ export type InputProps = {
   readonly error?: string;
   /** Подсветка некорректного значения без текста ошибки. */
   readonly invalid?: boolean;
-  /** Поле для узкой колонки: малый горизонтальный отступ, у числа нет спиннера. */
+  /** Поле для узкой колонки: без горизонтального отступа. */
   readonly compact?: boolean;
+  /** Значение по центру поля. */
+  readonly centered?: boolean;
   /** Ссылка на само поле ввода: например, чтобы вернуть в него фокус. */
   readonly inputRef?: Ref<HTMLInputElement>;
 } & Pick<
@@ -43,6 +45,7 @@ export const Input: FC<InputProps> = ({
   error,
   invalid = false,
   compact = false,
+  centered = false,
   inputRef,
   value,
   defaultValue,
@@ -61,7 +64,7 @@ export const Input: FC<InputProps> = ({
   const hasLabel = label !== undefined && id !== undefined;
 
   return (
-    <div className={cnInput({ compact, error: highlighted }, [className])}>
+    <div className={cnInput({ centered, compact, error: highlighted }, [className])}>
       {hasLabel && (
         <Label.Root className={cnInput('Label')} htmlFor={id}>
           {label}

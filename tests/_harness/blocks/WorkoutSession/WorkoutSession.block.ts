@@ -6,12 +6,19 @@ import { Block } from '../../classes/Block';
 import { expectFullyVisible } from '../../utils/expectFullyVisible';
 import {
   expectButtonsBesideFirstRow,
+  expectClampedLabel,
+  expectFieldGaps,
   expectFieldRows,
+  expectFieldValid,
+  expectLabelPlaces,
   expectLabelsAboveFields,
+  expectLabelsCentered,
   expectNumberBesideFirstLine,
+  expectValuesCentered,
+  expectWholeLabels,
   expectWholeTexts
 } from '../../utils/setLayout';
-import { findSetField, readSetFields } from '../../utils/setValues';
+import { findSetField, pressStepKey, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
@@ -1403,7 +1410,37 @@ export class WorkoutSessionBlock extends Block {
 
   async expectFieldLabels(setPosition: number, labels: readonly string[]): Promise<void> {
     const row = this.currentSetRow(setPosition);
-    await expectLabelsAboveFields(row.locator(this.getSelector('fieldLabel')), row.locator('input'), labels);
+    await expectLabelPlaces(row.locator(this.getSelector('fieldLabel')), row.locator('input'), labels);
+  }
+
+  async expectWholeFieldLabels(setPosition: number, labels: readonly string[]): Promise<void> {
+    await expectWholeLabels(this.currentSetRow(setPosition).locator(this.getSelector('fieldLabel')), labels);
+  }
+
+  async expectClampedFieldLabel(setPosition: number, label: string): Promise<void> {
+    const row = this.currentSetRow(setPosition);
+    await expectClampedLabel(row.locator(this.getSelector('fieldLabel')), row.locator('input'), label);
+  }
+
+  /** Значения подхода и их подписи — над колонками или над полями — стоят по центру полей. */
+  async expectCentered(setPosition: number): Promise<void> {
+    const row = this.currentSetRow(setPosition);
+    const heads = this.currentExercise.locator(`${this.getSelector('setHead')} > *`);
+    await expectValuesCentered(row.locator('input'));
+    await expectLabelsCentered(heads.or(row.locator(this.getSelector('fieldLabel'))), row.locator('input'));
+  }
+
+  async expectFieldGaps(setPosition: number, gap: number): Promise<void> {
+    await expectFieldGaps(this.currentSetRow(setPosition), gap);
+  }
+
+  async expectFieldNotInvalid(setPosition: number, measureName: string): Promise<void> {
+    await expectFieldValid(this.setInput(setPosition, measureName));
+  }
+
+  /** Клавиша «↑» или «↓» в поле меры. */
+  async pressStepKey(setPosition: number, measureName: string, arrow: string): Promise<void> {
+    await pressStepKey(this.setInput(setPosition, measureName), arrow);
   }
 
   async expectSetFieldRows(setPosition: number, counts: readonly number[]): Promise<void> {

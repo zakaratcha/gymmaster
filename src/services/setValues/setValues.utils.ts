@@ -30,6 +30,24 @@ export function describeMeasureValue({ id, kind }: Measure): string {
   }
 }
 
+/**
+ * Шаг числового поля меры; у времени поле текстовое, шага нет. Вес — `any`: браузер меняет его на 1, сохраняет дробную
+ * часть и не считает дробное значение ошибкой.
+ */
+export function getValueStep({ id, kind }: Measure): 'any' | '0.1' | '1' | undefined {
+  switch (kind) {
+    case 'integer': {
+      return '1';
+    }
+    case 'time': {
+      return undefined;
+    }
+    case 'decimal': {
+      return id === WEIGHT_ID ? 'any' : '0.1';
+    }
+  }
+}
+
 /** Значения в порядке мер: значения других мер отброшены, недостающие пусты. */
 export function alignSetValues(measures: readonly Measure[], values: readonly SetValue[]): SetValue[] {
   const valueById = new Map(values.map(({ measure, value }) => [measure.id, value]));

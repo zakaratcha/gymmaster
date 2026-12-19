@@ -86,11 +86,63 @@ Then(
   }
 );
 
+When(
+  'я нажимаю в плане клавишу {string} в поле {string} подхода {int} упражнения {string}',
+  async function (this: CustomWorld, arrow: string, measureName: string, setPosition: number, exerciseName: string) {
+    await new PlannedWorkoutEditorBlock(this.page).pressStepKey(exerciseName, setPosition - 1, measureName, arrow);
+  }
+);
+
+// Ни на вид, ни для программы чтения с экрана.
 Then(
-  'в плане над каждым полем подхода {int} упражнения {string} целиком видны подписи:',
+  'в плане поле {string} подхода {int} упражнения {string} не отмечено как ошибочное',
+  async function (this: CustomWorld, measureName: string, setPosition: number, exerciseName: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectFieldValid(exerciseName, setPosition - 1, measureName);
+  }
+);
+
+Then(
+  'в плане значения и подписи полей подхода {int} упражнения {string} стоят по центру полей',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectCentered(exerciseName, setPosition - 1);
+  }
+);
+
+Then(
+  'в плане между соседними полями подхода {int} упражнения {string} отступ {int} px, а ширина полей одинакова',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, gap: number) {
+    await new PlannedWorkoutEditorBlock(this.page).expectFieldGaps(exerciseName, setPosition - 1, gap);
+  }
+);
+
+Then(
+  'в плане над каждым полем подхода {int} упражнения {string} стоят подписи:',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, table: DataTable) {
     const labels = table.raw().map(([label = '']) => label);
     await new PlannedWorkoutEditorBlock(this.page).expectFieldLabels(exerciseName, setPosition - 1, labels);
+  }
+);
+
+Then(
+  'в плане у подхода {int} упражнения {string} целиком видны подписи:',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, table: DataTable) {
+    const labels = table.raw().map(([label = '']) => label);
+    await new PlannedWorkoutEditorBlock(this.page).expectWholeFieldLabels(exerciseName, setPosition - 1, labels);
+  }
+);
+
+// Полное название проверяется в подсказке подписи и в доступном имени поля.
+Then(
+  'в плане у подхода {int} упражнения {string} подпись {string} обрезана многоточием на второй строке, а полное название доступно',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, label: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectClampedFieldLabel(exerciseName, setPosition - 1, label);
+  }
+);
+
+Then(
+  'в плане поле {string} подхода {int} упражнения {string} содержит {string}',
+  async function (this: CustomWorld, measureName: string, setPosition: number, exerciseName: string, text: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectFieldText(exerciseName, setPosition - 1, measureName, text);
   }
 );
 

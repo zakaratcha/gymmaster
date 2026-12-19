@@ -123,3 +123,15 @@ export async function readSetFields(row: Locator): Promise<string> {
   );
   return fields.map(({ label, value }) => `${label.split(',', 1)[0] ?? ''} ${value === '' ? EMPTY : value}`).join(', ');
 }
+
+const STEP_KEYS: Readonly<Record<string, string>> = { '↑': 'ArrowUp', '↓': 'ArrowDown' };
+
+/** Нажимает в поле клавишу «↑» или «↓». */
+export async function pressStepKey(field: Locator, arrow: string): Promise<void> {
+  const key = STEP_KEYS[arrow];
+  if (key === undefined) {
+    throw new Error(`Нет клавиши «${arrow}»`);
+  }
+
+  await field.press(key);
+}

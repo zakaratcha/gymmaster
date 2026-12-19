@@ -4,11 +4,18 @@ import type { Locator, Page as PlaywrightPage, Request } from 'playwright';
 import { Block } from '../../classes/Block';
 import {
   expectButtonsBesideFirstRow,
+  expectClampedLabel,
+  expectFieldGaps,
   expectFieldRows,
+  expectFieldValid,
+  expectLabelPlaces,
   expectLabelsAboveFields,
-  expectNoHorizontalScrollAround
+  expectLabelsCentered,
+  expectNoHorizontalScrollAround,
+  expectValuesCentered,
+  expectWholeLabels
 } from '../../utils/setLayout';
-import { findSetField, readSetFields } from '../../utils/setValues';
+import { findSetField, pressStepKey, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 // Создание — POST `/api/clients/<id>/plans`, правка — PATCH `/api/clients/<id>/plans/<planId>`.
@@ -121,20 +128,23 @@ export class PlannedWorkoutEditorBlock extends Block {
     return this.exerciseCard(exerciseName).locator(this.getSelector('setRow'));
   }
 
+  private setField(exerciseName: string, setPosition: number, measureName: string): Locator {
+    return findSetField(this.setRows(exerciseName).nth(setPosition), measureName);
+  }
+
   async fillReps(exerciseName: string, setPosition: number, reps: string): Promise<void> {
     await findSetField(this.setRows(exerciseName).nth(setPosition), 'Повторы').fill(reps);
   }
 
   /** Набирает значение по символу: фокус остаётся в поле. */
   async typeMeasureValue(exerciseName: string, setPosition: number, measureName: string, value: string): Promise<void> {
-    const input = findSetField(this.setRows(exerciseName).nth(setPosition), measureName);
+    const input = this.setField(exerciseName, setPosition, measureName);
     await input.clear();
     await input.pressSequentially(value);
   }
 
   async expectNumericKeyboard(exerciseName: string, setPosition: number, measureName: string): Promise<void> {
-    const input = findSetField(this.setRows(exerciseName).nth(setPosition), measureName);
-    await expect(input).toHaveAttribute('inputmode', 'numeric');
+    await expect(this.setField(exerciseName, setPosition, measureName)).toHaveAttribute('inputmode', 'numeric');
   }
 
   /** Подписи стоят один раз над колонками: они над полями первого подхода. */
@@ -151,7 +161,42 @@ export class PlannedWorkoutEditorBlock extends Block {
 
   async expectFieldLabels(exerciseName: string, setPosition: number, labels: readonly string[]): Promise<void> {
     const row = this.setRows(exerciseName).nth(setPosition);
-    await expectLabelsAboveFields(row.locator(this.getSelector('fieldLabel')), row.locator('input'), labels);
+    await expectLabelPlaces(row.locator(this.getSelector('fieldLabel')), row.locator('input'), labels);
+  }
+
+  async expectWholeFieldLabels(exerciseName: string, setPosition: number, labels: readonly string[]): Promise<void> {
+    const row = this.setRows(exerciseName).nth(setPosition);
+    await expectWholeLabels(row.locator(this.getSelector('fieldLabel')), labels);
+  }
+
+  async expectClampedFieldLabel(exerciseName: string, setPosition: number, label: string): Promise<void> {
+    const row = this.setRows(exerciseName).nth(setPosition);
+    await expectClampedLabel(row.locator(this.getSelector('fieldLabel')), row.locator('input'), label);
+  }
+
+  /** Значения подхода и их подписи — над колонками или над полями — стоят по центру полей. */
+  async expectCentered(exerciseName: string, setPosition: number): Promise<void> {
+    const row = this.setRows(exerciseName).nth(setPosition);
+    const heads = this.exerciseCard(exerciseName).locator(`${this.getSelector('setHead')} > *`);
+    await expectValuesCentered(row.locator('input'));
+    await expectLabelsCentered(heads.or(row.locator(this.getSelector('fieldLabel'))), row.locator('input'));
+  }
+
+  async expectFieldGaps(exerciseName: string, setPosition: number, gap: number): Promise<void> {
+    await expectFieldGaps(this.setRows(exerciseName).nth(setPosition), gap);
+  }
+
+  async expectFieldText(exerciseName: string, setPosition: number, measureName: string, text: string): Promise<void> {
+    await expect(this.setField(exerciseName, setPosition, measureName)).toHaveValue(text);
+  }
+
+  async expectFieldValid(exerciseName: string, setPosition: number, measureName: string): Promise<void> {
+    await expectFieldValid(this.setField(exerciseName, setPosition, measureName));
+  }
+
+  /** Клавиша «↑» или «↓» в поле меры. */
+  async pressStepKey(exerciseName: string, setPosition: number, measureName: string, arrow: string): Promise<void> {
+    await pressStepKey(this.setField(exerciseName, setPosition, measureName), arrow);
   }
 
   /** Поля каждого подхода упражнения стоят такими рядами, а «×» целиком виден в первом ряду. */

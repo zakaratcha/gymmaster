@@ -4,6 +4,8 @@
   gap: var(--space-xs);
   grid-template-columns: var(--set-row-columns);
 
+  text-align: center;
+
   color: var(--color-text-muted);
 
   font-size: var(--font-size-xs);
@@ -13,10 +15,18 @@
 
   > :first-child {
     grid-column: 2;
+
+    margin-right: var(--set-value-inset);
+  }
+
+  > :last-child {
+    margin-left: var(--set-value-inset);
   }
 
   // Подпись единственного поля занимает обе колонки значений, как и само поле.
   > :only-child {
     grid-column: 2 / 4;
+
+    margin: 0;
   }
 }

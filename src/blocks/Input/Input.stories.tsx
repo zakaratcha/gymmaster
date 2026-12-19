@@ -39,6 +39,32 @@ export const Disabled: Story = {
   }
 };
 
+export const CenteredNumber: Story = {
+  args: {
+    'aria-label': 'Вес, кг',
+    centered: true,
+    defaultValue: '80.5',
+    step: 'any',
+    type: 'number'
+  }
+};
+
+export const CenteredCompactNumber: Story = {
+  args: {
+    ...CenteredNumber.args,
+    compact: true
+  }
+};
+
+export const CenteredTime: Story = {
+  args: {
+    'aria-label': 'Время, мм:сс',
+    centered: true,
+    defaultValue: '1:30',
+    inputMode: 'numeric'
+  }
+};
+
 export const WithError: Story = {
   args: {
     label: 'Логин',

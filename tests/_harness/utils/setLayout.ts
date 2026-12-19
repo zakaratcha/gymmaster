@@ -24,6 +24,10 @@ function middle({ y, height }: Box): number {
   return y + height / 2;
 }
 
+function center({ x, width }: Box): number {
+  return x + width / 2;
+}
+
 /** Поля подхода по рядам сверху вниз. */
 async function readFieldRows(row: Locator): Promise<Box[][]> {
   const rows: Box[][] = [];
@@ -74,24 +78,14 @@ export async function expectButtonsBesideFirstRow(row: Locator, names: readonly 
   }
 }
 
-/** Подписи — ровно эти тексты, каждая целиком видна и стоит над своим полем. */
-export async function expectLabelsAboveFields(
-  labels: Locator,
-  fields: Locator,
-  texts: readonly string[]
-): Promise<void> {
+/** Подписи — ровно эти тексты, каждая стоит над своим полем и не шире его. */
+export async function expectLabelPlaces(labels: Locator, fields: Locator, texts: readonly string[]): Promise<void> {
   await expect(labels).toHaveText([...texts]);
   await expect(fields).toHaveCount(texts.length);
   for (let index = 0; index < texts.length; index += 1) {
     const label = labels.nth(index);
     await label.scrollIntoViewIfNeeded();
     await expect(label).toBeInViewport({ ratio: 1 });
-    const overflow = await label.evaluate(element => ({
-      x: element.scrollWidth - element.clientWidth,
-      y: element.scrollHeight - element.clientHeight
-    }));
-    expect(overflow.x, 'подпись обрезана по ширине').toBeLessThanOrEqual(0);
-    expect(overflow.y, 'подпись обрезана по высоте').toBeLessThanOrEqual(0);
 
     const labelBox = await readBox(label);
     const fieldBox = await readBox(fields.nth(index));
@@ -99,6 +93,92 @@ export async function expectLabelsAboveFields(
     expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(fieldBox.x + fieldBox.width + TOLERANCE);
     expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(fieldBox.y);
   }
+}
+
+/** Среди подписей есть каждая из этих, и её текст не обрезан. */
+export async function expectWholeLabels(labels: Locator, texts: readonly string[]): Promise<void> {
+  const all = await labels.allTextContents();
+  for (const text of texts) {
+    expect(all).toContain(text);
+    const overflow = await labels.nth(all.indexOf(text)).evaluate(element => ({
+      x: element.scrollWidth - element.clientWidth,
+      y: element.scrollHeight - element.clientHeight
+    }));
+    expect(overflow.x, 'подпись обрезана по ширине').toBeLessThanOrEqual(0);
+    expect(overflow.y, 'подпись обрезана по высоте').toBeLessThanOrEqual(0);
+  }
+}
+
+/** Подписи — ровно эти тексты, каждая целиком видна и стоит над своим полем. */
+export async function expectLabelsAboveFields(
+  labels: Locator,
+  fields: Locator,
+  texts: readonly string[]
+): Promise<void> {
+  await expectLabelPlaces(labels, fields, texts);
+  await expectWholeLabels(labels, texts);
+}
+
+/** Подпись занимает две строки и обрезана многоточием, полное название — в её подсказке и в доступном имени поля. */
+export async function expectClampedLabel(labels: Locator, fields: Locator, text: string): Promise<void> {
+  const all = await labels.allTextContents();
+  expect(all).toContain(text);
+  const index = all.indexOf(text);
+  const label = labels.nth(index);
+  const size = await label.evaluate(element => {
+    const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+    return {
+      lines: element.clientHeight / Number.parseFloat(style?.lineHeight ?? ''),
+      // Многоточие в конце последней видимой строки рисует только он.
+      clamp: style?.webkitLineClamp,
+      hidden: element.scrollHeight - element.clientHeight
+    };
+  });
+  expect(Math.round(size.lines), 'строк в подписи').toBe(2);
+  expect(size.clamp).toBe('2');
+  expect(size.hidden, 'подпись не обрезана: проверять нечего').toBeGreaterThan(0);
+  await expect(label).toHaveAttribute('title', text);
+  expect(await fields.nth(index).getAttribute('aria-label')).toContain(text);
+}
+
+/** Каждая строка каждой подписи стоит по центру своего поля. */
+export async function expectLabelsCentered(labels: Locator, fields: Locator): Promise<void> {
+  await expect(labels).not.toHaveCount(0);
+  await expect(fields).toHaveCount(await labels.count());
+  const items = await labels.all();
+  for (const [index, label] of items.entries()) {
+    const field = await readBox(fields.nth(index));
+    for (const line of await readTextLines(label)) {
+      expect(Math.abs(center(line) - center(field)), 'подпись не по центру поля').toBeLessThanOrEqual(TOLERANCE);
+    }
+  }
+}
+
+/** Между соседними полями каждого ряда столько пикселей, а ширина полей одинакова. */
+export async function expectFieldGaps(row: Locator, gap: number): Promise<void> {
+  await expect(row).toBeVisible();
+  const rows = await readFieldRows(row);
+  const pairs = rows.flatMap(fields => fields.slice(1).map((field, index) => [fields[index] ?? field, field] as const));
+  expect(pairs.length, 'соседних полей нет: проверять нечего').toBeGreaterThan(0);
+  for (const [left, right] of pairs) {
+    expect(Math.abs(right.x - left.x - left.width - gap), 'отступ между полями').toBeLessThanOrEqual(TOLERANCE);
+    expect(Math.abs(right.width - left.width), 'разная ширина полей').toBeLessThanOrEqual(TOLERANCE);
+  }
+}
+
+/** Значения всех полей выровнены по центру. Место числа не измеряется: его сдвигают стрелки, которые рисует браузер. */
+export async function expectValuesCentered(fields: Locator): Promise<void> {
+  await expect(fields).not.toHaveCount(0);
+  for (const field of await fields.all()) {
+    await expect(field).toHaveCSS('text-align', 'center');
+  }
+}
+
+/** Поле не ошибочно ни на вид, ни для программы чтения с экрана: ей браузер отдаёт и свою проверку значения. */
+export async function expectFieldValid(field: Locator): Promise<void> {
+  await expect(field).toBeVisible();
+  await expect(field).not.toHaveAttribute('aria-invalid');
+  expect(await field.evaluate(element => (element as HTMLInputElement).validity.valid)).toBe(true);
 }
 
 /** Ни сам элемент, ни то, внутри чего он лежит, не прокручивается по горизонтали. */
