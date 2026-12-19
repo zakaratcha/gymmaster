@@ -21,6 +21,7 @@ import {
   classifySaveError,
   describeSaveStatus,
   isBlankNewSet,
+  normalizeDrafts,
   retryDelay,
   stripBlankNewSets,
   toConfirmedSets,
@@ -169,7 +170,8 @@ export class WorkoutFactStore {
 
   /**
    * Приводит черновик и подтверждённую тренировку к мерам свежей тренировки. Если изменился черновик, отказ 400
-   * снимается: приведённое тело может совпасть с подтверждённым, и отправлять станет нечего.
+   * снимается: приведённое тело может совпасть с подтверждённым, и отправлять станет нечего. Верное время принимает вид
+   * «м:сс» после этого сравнения: смена одной его записи отказ не снимает.
    */
   @action
   alignMeasures(session: WorkoutSession, catalogMeasures: ReadonlyMap<string, readonly Measure[]>): void {
@@ -180,6 +182,7 @@ export class WorkoutFactStore {
       this.error = undefined;
       this.rejectedJson = undefined;
     }
+    this.drafts = normalizeDrafts(this.drafts);
     this.syncBackup();
   }
 
@@ -416,7 +419,8 @@ export class WorkoutFactStores {
   /**
    * Стор для тренировки, только что прочитанной с сервера. Завершённую не подменяют ни стор, ни копия. Если до запроса
    * всё было подтверждено и с тех пор ничего не менялось, стор создаётся заново из ответа. Иначе ответ мог быть прочитан
-   * до последнего сохранения: несохранённое и подтверждённое только приводятся к нынешним мерам упражнений.
+   * до последнего сохранения: несохранённое и подтверждённое только приводятся к нынешним мерам упражнений, а верно
+   * введённое время — к виду «м:сс».
    */
   open(
     session: WorkoutSession,
@@ -432,7 +436,8 @@ export class WorkoutFactStores {
     const existing = this.stores.get(id);
     if (existing === undefined) {
       const backup = readWorkoutFactBackup(id);
-      const drafts = backup === null ? undefined : alignDraftMeasures([...backup.drafts], session, catalogMeasures);
+      const drafts =
+        backup === null ? undefined : normalizeDrafts(alignDraftMeasures([...backup.drafts], session, catalogMeasures));
       const store = this.create(clientId, id, session, drafts);
       store.flush();
       return store;

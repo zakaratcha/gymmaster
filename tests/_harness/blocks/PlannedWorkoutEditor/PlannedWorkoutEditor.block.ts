@@ -2,6 +2,12 @@ import { expect } from '@playwright/test';
 import type { Locator, Page as PlaywrightPage, Request } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import {
+  expectButtonsBesideFirstRow,
+  expectFieldRows,
+  expectLabelsAboveFields,
+  expectNoHorizontalScrollAround
+} from '../../utils/setLayout';
 import { findSetField, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
@@ -23,7 +29,8 @@ export class PlannedWorkoutEditorBlock extends Block {
     error: '.PlannedWorkoutEditor-FormError',
     exerciseCard: '.PlannedWorkoutEditor-ExerciseCard',
     setRow: '.PlannedWorkoutEditor-SetRow',
-    unsupportedMeasures: '.PlannedWorkoutEditor-UnsupportedMeasures'
+    setHead: '.PlannedWorkoutEditor-SetHead',
+    fieldLabel: '.SetValueField-Label'
   } as const;
 
   constructor(page: PlaywrightPage) {
@@ -92,16 +99,16 @@ export class PlannedWorkoutEditorBlock extends Block {
     const rows = this.findBySelector('exerciseCard').nth(exercisePosition).locator(this.getSelector('setRow'));
     await expect(rows).toHaveCount(sets.length);
     for (const [index, [reps, weightKg]] of sets.entries()) {
-      await expect(findSetField(rows.nth(index), 'reps')).toHaveValue(reps);
-      await expect(findSetField(rows.nth(index), 'weight')).toHaveValue(weightKg);
+      await expect(findSetField(rows.nth(index), 'Повторы')).toHaveValue(reps);
+      await expect(findSetField(rows.nth(index), 'Вес')).toHaveValue(weightKg);
     }
   }
 
   async fillSet(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
     const card = this.findBySelector('exerciseCard').nth(exercisePosition);
     const row = card.locator(this.getSelector('setRow')).nth(setPosition);
-    await findSetField(row, 'reps').fill(reps);
-    await findSetField(row, 'weight').fill(weightKg);
+    await findSetField(row, 'Повторы').fill(reps);
+    await findSetField(row, 'Вес').fill(weightKg);
   }
 
   private exerciseCard(exerciseName: string): Locator {
@@ -115,7 +122,50 @@ export class PlannedWorkoutEditorBlock extends Block {
   }
 
   async fillReps(exerciseName: string, setPosition: number, reps: string): Promise<void> {
-    await findSetField(this.setRows(exerciseName).nth(setPosition), 'reps').fill(reps);
+    await findSetField(this.setRows(exerciseName).nth(setPosition), 'Повторы').fill(reps);
+  }
+
+  /** Набирает значение по символу: фокус остаётся в поле. */
+  async typeMeasureValue(exerciseName: string, setPosition: number, measureName: string, value: string): Promise<void> {
+    const input = findSetField(this.setRows(exerciseName).nth(setPosition), measureName);
+    await input.clear();
+    await input.pressSequentially(value);
+  }
+
+  async expectNumericKeyboard(exerciseName: string, setPosition: number, measureName: string): Promise<void> {
+    const input = findSetField(this.setRows(exerciseName).nth(setPosition), measureName);
+    await expect(input).toHaveAttribute('inputmode', 'numeric');
+  }
+
+  /** Подписи стоят один раз над колонками: они над полями первого подхода. */
+  async expectColumnLabels(exerciseName: string, labels: readonly string[]): Promise<void> {
+    const card = this.exerciseCard(exerciseName);
+    await expect(card.locator(this.getSelector('setHead'))).toHaveCount(1);
+    await expect(card.locator(this.getSelector('fieldLabel'))).toHaveCount(0);
+    await expectLabelsAboveFields(
+      card.locator(`${this.getSelector('setHead')} > *`),
+      this.setRows(exerciseName).first().locator('input'),
+      labels
+    );
+  }
+
+  async expectFieldLabels(exerciseName: string, setPosition: number, labels: readonly string[]): Promise<void> {
+    const row = this.setRows(exerciseName).nth(setPosition);
+    await expectLabelsAboveFields(row.locator(this.getSelector('fieldLabel')), row.locator('input'), labels);
+  }
+
+  /** Поля каждого подхода упражнения стоят такими рядами, а «×» целиком виден в первом ряду. */
+  async expectSetLayout(exerciseName: string, counts: readonly number[]): Promise<void> {
+    const rows = this.setRows(exerciseName);
+    await expect(rows).not.toHaveCount(0);
+    for (const row of await rows.all()) {
+      await expectFieldRows(row, counts);
+      await expectButtonsBesideFirstRow(row, [/^Удалить подход /]);
+    }
+  }
+
+  async expectNoHorizontalScroll(): Promise<void> {
+    await expectNoHorizontalScrollAround(this.findBySelector('root'));
   }
 
   async addSet(exerciseName: string): Promise<void> {
@@ -124,17 +174,13 @@ export class PlannedWorkoutEditorBlock extends Block {
       .click();
   }
 
-  /** Поля каждого подхода целиком: «Повторы 15, Вес —», без полей — пустая строка. */
+  /** Поля каждого подхода целиком: «Вес —, Повторы 15». */
   async expectSetFields(exerciseName: string, sets: readonly string[]): Promise<void> {
     const rows = this.setRows(exerciseName);
     await expect(rows).toHaveCount(sets.length);
     for (const [index, fields] of sets.entries()) {
       expect(await readSetFields(rows.nth(index))).toBe(fields);
     }
-  }
-
-  async expectUnsupportedMeasures(exerciseName: string, text: string): Promise<void> {
-    await expect(this.exerciseCard(exerciseName).locator(this.getSelector('unsupportedMeasures'))).toHaveText(text);
   }
 
   async save(): Promise<void> {

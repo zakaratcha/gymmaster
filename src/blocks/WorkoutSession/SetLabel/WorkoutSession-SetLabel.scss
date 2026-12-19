@@ -17,4 +17,9 @@
     width: 1.5rem;
     height: 1.5rem;
   }
+
+  // По середине поля: строка прижата к низу.
+  &_field {
+    margin-bottom: calc((var(--tap-target) - 1.5rem) / 2);
+  }
 }

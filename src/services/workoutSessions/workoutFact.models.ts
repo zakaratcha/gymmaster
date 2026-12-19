@@ -18,7 +18,7 @@ export type DraftSet = {
   readonly key: string;
   // Нет у подхода, ещё не сохранённого на сервере.
   readonly id?: string;
-  /** Значения всех мер упражнения, в том числе без поля в интерфейсе. */
+  /** Значения всех мер упражнения: текст полей. */
   readonly values: DraftValues;
   readonly status: WorkoutSessionSetStatus;
   readonly target: WorkoutSessionSetTarget | null;
@@ -48,12 +48,12 @@ export type NewSetKey = {
   readonly key: string;
 };
 
-/** Первый по порядку некорректный подход: позиции в `drafts` и его первая некорректная мера. */
+/** Первый по порядку некорректный подход: позиции в `drafts` и подсказка о первой его некорректной мере. */
 export type InvalidSet = {
   readonly exercisePosition: number;
   readonly setPosition: number;
   readonly exerciseName: string;
-  readonly measure: Measure;
+  readonly hint: string;
 };
 
 /** Подход в теле сохранения факта: состояние отправляется всегда. */

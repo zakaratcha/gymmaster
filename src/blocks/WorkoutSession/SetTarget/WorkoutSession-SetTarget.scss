@@ -1,11 +1,11 @@
 .WorkoutSession-SetTarget {
-  grid-row: 2;
+  grid-row: var(--set-plan-row);
   grid-column: 2 / 4;
-
-  white-space: nowrap;
 
   color: var(--color-text-muted);
 
   font-size: var(--font-size-xs);
   line-height: 1.4;
+
+  overflow-wrap: anywhere;
 }

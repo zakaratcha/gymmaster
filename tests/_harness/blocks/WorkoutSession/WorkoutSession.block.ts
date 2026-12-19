@@ -4,7 +4,8 @@ import type { Locator, Page as PlaywrightPage, Route } from 'playwright';
 import type { SetValue, SetValueInput } from '../../../../src/services/setValues/setValues.models';
 import { Block } from '../../classes/Block';
 import { expectFullyVisible } from '../../utils/expectFullyVisible';
-import { findSetField, readSetFields, type SetField } from '../../utils/setValues';
+import { expectButtonsBesideFirstRow, expectFieldRows, expectLabelsAboveFields } from '../../utils/setLayout';
+import { findSetField, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
 const COMPLETE_PATH = /\/api\/clients\/[^/]+\/workout-sessions\/[^/]+\/complete$/;
@@ -125,7 +126,8 @@ export class WorkoutSessionBlock extends Block {
     empty: '.WorkoutSession-Empty',
     scrollContainer: '.AppLayout-Content',
     setRow: '.WorkoutSession-SetRow',
-    unsupportedMeasures: '.WorkoutSession-UnsupportedMeasures',
+    setHead: '.WorkoutSession-SetHead',
+    fieldLabel: '.SetValueField-Label',
     setTarget: '.WorkoutSession-SetTarget',
     setState: '.WorkoutSession-SetState',
     notice: '.WorkoutSession-Notice',
@@ -326,8 +328,8 @@ export class WorkoutSessionBlock extends Block {
 
   async fillSet(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
     await this.focusExercise(exercisePosition);
-    await this.setInput(setPosition, 'reps').fill(reps);
-    await this.setInput(setPosition, 'weight').fill(weightKg);
+    await this.setInput(setPosition, 'Повторы').fill(reps);
+    await this.setInput(setPosition, 'Вес').fill(weightKg);
   }
 
   async addSet(exercisePosition: number): Promise<void> {
@@ -606,7 +608,7 @@ export class WorkoutSessionBlock extends Block {
   async expectSingleEmptySet(): Promise<void> {
     const rows = this.currentExercise.locator(this.getSelector('setRow'));
     await expect(rows).toHaveCount(1);
-    expect(await readSetFields(rows)).toBe('Повторы —, Вес —');
+    expect(await readSetFields(rows)).toBe('Вес —, Повторы —');
   }
 
   async expectEmptyWorkout(): Promise<void> {
@@ -699,8 +701,8 @@ export class WorkoutSessionBlock extends Block {
 
   async expectSetInputs(exercisePosition: number, setPosition: number, reps: string, weightKg: string): Promise<void> {
     await this.focusExercise(exercisePosition);
-    await expect(this.setInput(setPosition, 'reps')).toHaveValue(reps);
-    await expect(this.setInput(setPosition, 'weight')).toHaveValue(weightKg);
+    await expect(this.setInput(setPosition, 'Повторы')).toHaveValue(reps);
+    await expect(this.setInput(setPosition, 'Вес')).toHaveValue(weightKg);
   }
 
   async completeAndWaitForResult(): Promise<void> {
@@ -1144,9 +1146,9 @@ export class WorkoutSessionBlock extends Block {
   }
 
   /** Обрезанное значение прокручивается внутри поля: его ширина содержимого больше видимой. */
-  async expectSetValueFits(exerciseName: string, setPosition: number, field: SetField): Promise<void> {
+  async expectSetValueFits(exerciseName: string, setPosition: number, measureName: string): Promise<void> {
     await this.expectCurrentExercise(exerciseName);
-    const input = this.setInput(setPosition, field);
+    const input = this.setInput(setPosition, measureName);
     await expect(input).not.toHaveValue('');
     const widths = await input.evaluate(element => ({ scroll: element.scrollWidth, client: element.clientWidth }));
     expect(widths.scroll).toBeLessThanOrEqual(widths.client);
@@ -1342,53 +1344,74 @@ export class WorkoutSessionBlock extends Block {
     }
   }
 
-  private setInput(setPosition: number, field: SetField): Locator {
-    return findSetField(this.currentSetRow(setPosition), field);
+  private setInput(setPosition: number, measureName: string): Locator {
+    return findSetField(this.currentSetRow(setPosition), measureName);
   }
 
   /** Ввод с клавиатуры: фокус остаётся в поле. */
-  async typeSetValue(exerciseName: string, setPosition: number, field: SetField, value: string): Promise<void> {
+  async typeSetValue(exerciseName: string, setPosition: number, measureName: string, value: string): Promise<void> {
     await this.focusSetRow(exerciseName, setPosition);
-    await this.setInput(setPosition, field).fill(value);
+    await this.setInput(setPosition, measureName).fill(value);
   }
 
-  async leaveSetField(setPosition: number, field: SetField): Promise<void> {
-    await this.setInput(setPosition, field).blur();
+  async leaveSetField(setPosition: number, measureName: string): Promise<void> {
+    await this.setInput(setPosition, measureName).blur();
   }
 
-  async expectSetValue(exerciseName: string, setPosition: number, field: SetField, value: string): Promise<void> {
+  async expectSetValue(exerciseName: string, setPosition: number, measureName: string, value: string): Promise<void> {
     await this.focusSetRow(exerciseName, setPosition);
-    await expect(this.setInput(setPosition, field)).toHaveValue(value);
+    await expect(this.setInput(setPosition, measureName)).toHaveValue(value);
   }
 
-  /** Поля подхода целиком: «Повторы 15, Вес —», без полей — пустая строка. */
+  /** Поля подхода целиком: «Вес —, Повторы 15». */
   async expectSetFields(exerciseName: string, setPosition: number, fields: string): Promise<void> {
     const row = await this.focusSetRow(exerciseName, setPosition);
     await expect.poll(async () => await readSetFields(row)).toBe(fields);
   }
 
-  async expectSetFieldValid(setPosition: number, field: SetField): Promise<void> {
-    await expect(this.setInput(setPosition, field)).toBeVisible();
-    await expect(this.setInput(setPosition, field)).not.toHaveAttribute('aria-invalid');
+  async expectSetFieldValid(setPosition: number, measureName: string): Promise<void> {
+    await expect(this.setInput(setPosition, measureName)).toBeVisible();
+    await expect(this.setInput(setPosition, measureName)).not.toHaveAttribute('aria-invalid');
   }
 
-  async expectSetActionEnabled(
-    exerciseName: string,
-    setPosition: number,
-    action: SetMarkAction,
-    enabled: boolean
-  ): Promise<void> {
-    const row = await this.focusSetRow(exerciseName, setPosition);
-    await expect(row.getByRole('button', { name: action, exact: true })).toBeEnabled({ enabled });
+  /** Набирает значение по символу: фокус остаётся в поле. */
+  async typeMeasureValue(exerciseName: string, setPosition: number, measureName: string, value: string): Promise<void> {
+    await this.focusSetRow(exerciseName, setPosition);
+    const input = this.setInput(setPosition, measureName);
+    await input.clear();
+    await input.pressSequentially(value);
   }
 
-  async expectUnsupportedMeasures(text: string): Promise<void> {
-    await expect(this.currentExercise.locator(this.getSelector('unsupportedMeasures'))).toHaveText(text);
+  async expectFieldText(setPosition: number, measureName: string, text: string): Promise<void> {
+    await expect(this.setInput(setPosition, measureName)).toHaveValue(text);
   }
 
-  async expectNoAddSet(): Promise<void> {
-    await expect(this.currentExercise).toBeVisible();
-    await expect(this.currentExercise.getByRole('button', { name: /^Добавить подход/ })).toHaveCount(0);
+  async expectNumericKeyboard(setPosition: number, measureName: string): Promise<void> {
+    await expect(this.setInput(setPosition, measureName)).toHaveAttribute('inputmode', 'numeric');
+  }
+
+  /** Подписи стоят один раз над колонками: они над полями первого подхода. */
+  async expectColumnLabels(labels: readonly string[]): Promise<void> {
+    await expect(this.currentExercise.locator(this.getSelector('setHead'))).toHaveCount(1);
+    await expect(this.currentExercise.locator(this.getSelector('fieldLabel'))).toHaveCount(0);
+    await expectLabelsAboveFields(
+      this.currentExercise.locator(`${this.getSelector('setHead')} > *`),
+      this.currentSetRow(0).locator('input'),
+      labels
+    );
+  }
+
+  async expectFieldLabels(setPosition: number, labels: readonly string[]): Promise<void> {
+    const row = this.currentSetRow(setPosition);
+    await expectLabelsAboveFields(row.locator(this.getSelector('fieldLabel')), row.locator('input'), labels);
+  }
+
+  async expectSetFieldRows(setPosition: number, counts: readonly number[]): Promise<void> {
+    await expectFieldRows(this.currentSetRow(setPosition), counts);
+  }
+
+  async expectSetButtonsBesideFirstRow(setPosition: number, actions: readonly SetMarkAction[]): Promise<void> {
+    await expectButtonsBesideFirstRow(this.currentSetRow(setPosition), [...actions, /^Удалить подход /]);
   }
 
   /** Подход завершённой тренировки без плана: все его значения. */
@@ -1405,25 +1428,25 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.currentExercise.locator(this.getSelector('setRow'))).toHaveCount(count);
   }
 
-  async expectSetFieldInvalid(setPosition: number, field: SetField): Promise<void> {
-    await expect(this.setInput(setPosition, field)).toHaveAttribute('aria-invalid', 'true');
+  async expectSetFieldInvalid(setPosition: number, measureName: string): Promise<void> {
+    await expect(this.setInput(setPosition, measureName)).toHaveAttribute('aria-invalid', 'true');
   }
 
   async expectSetFieldsValid(setPosition: number): Promise<void> {
     await expect(this.currentExercise.locator(this.getSelector('setRow')).nth(setPosition)).toBeVisible();
-    await expect(this.setInput(setPosition, 'reps')).not.toHaveAttribute('aria-invalid');
-    await expect(this.setInput(setPosition, 'weight')).not.toHaveAttribute('aria-invalid');
+    await expect(this.setInput(setPosition, 'Повторы')).not.toHaveAttribute('aria-invalid');
+    await expect(this.setInput(setPosition, 'Вес')).not.toHaveAttribute('aria-invalid');
   }
 
-  async expectSetFieldFocused(setPosition: number, field: SetField): Promise<void> {
-    await expect(this.setInput(setPosition, field)).toBeFocused();
+  async expectSetFieldFocused(setPosition: number, measureName: string): Promise<void> {
+    await expect(this.setInput(setPosition, measureName)).toBeFocused();
   }
 
   /** Значение на сервере появляется не сразу: страница перезагружается, пока поле не покажет его. */
   async expectSetValueAfterReloads(
     exerciseName: string,
     setPosition: number,
-    field: SetField,
+    measureName: string,
     value: string,
     timeout: number
   ): Promise<void> {
@@ -1432,7 +1455,7 @@ export class WorkoutSessionBlock extends Block {
         async () => {
           await this.reload();
           await this.focusSetRow(exerciseName, setPosition);
-          return await this.setInput(setPosition, field).inputValue();
+          return await this.setInput(setPosition, measureName).inputValue();
         },
         { timeout, intervals: [250] }
       )
@@ -1482,13 +1505,13 @@ export class WorkoutSessionBlock extends Block {
     expect(count()).toBe(1);
   }
 
-  async focusAndLeaveSetField(setPosition: number, field: SetField): Promise<void> {
-    await this.setInput(setPosition, field).focus();
-    await this.setInput(setPosition, field).blur();
+  async focusAndLeaveSetField(setPosition: number, measureName: string): Promise<void> {
+    await this.setInput(setPosition, measureName).focus();
+    await this.setInput(setPosition, measureName).blur();
   }
 
-  async pressEnterInSetField(setPosition: number, field: SetField): Promise<void> {
-    await this.setInput(setPosition, field).press('Enter');
+  async pressEnterInSetField(setPosition: number, measureName: string): Promise<void> {
+    await this.setInput(setPosition, measureName).press('Enter');
   }
 
   // Браузер без окна не скрывает страницу, не закрывая её: подменяется состояние и отправляется событие.

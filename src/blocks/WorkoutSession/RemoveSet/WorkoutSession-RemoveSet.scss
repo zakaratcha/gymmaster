@@ -1,8 +1,11 @@
 .WorkoutSession-RemoveSet {
+  grid-row: 1;
   grid-column: 6;
 
   width: 32px;
   min-width: auto;
+  // По середине поля: строка прижата к низу.
+  margin-bottom: calc((var(--tap-target) - 32px) / 2);
   padding: 0;
 
   font-size: var(--font-size-lg);

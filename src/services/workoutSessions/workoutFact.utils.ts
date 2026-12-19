@@ -1,12 +1,11 @@
 import { ApiError } from '../api/api.models.ts';
 import type { Measure } from '../exercises/exerciseMeasures.models.ts';
-import type { DraftValues } from '../setValues/setValues.models.ts';
+import type { DraftValues, SetValue } from '../setValues/setValues.models.ts';
 import {
   alignSetValues,
-  describeInvalidValue,
+  describeValueHint,
   isMeasureValueValid,
-  listFieldMeasures,
-  listUnsupportedMeasures,
+  normalizeDraftValue,
   parseDraftValue,
   toDraftValues,
   toSetValueInputs
@@ -33,12 +32,6 @@ import type { WorkoutSession, WorkoutSessionSet } from './workoutSessions.models
 const SAVE_FAILED_MESSAGE = 'Не удалось сохранить факт тренировки';
 const RETRY_BASE_DELAY_MS = 2000;
 const RETRY_MAX_DELAY_MS = 30_000;
-
-/** Причина в состоянии сохранения; у меры без поля — `describeUnsupported`. */
-const AUTOSAVE_REASONS: Readonly<Record<string, string>> = {
-  reps: 'повторы должны быть положительным целым числом',
-  weight: 'вес должен быть неотрицательным числом'
-};
 
 /** Меры по `id` упражнения. */
 type MeasuresByExercise = ReadonlyMap<string, readonly Measure[]>;
@@ -91,13 +84,14 @@ function isEmptyAllowed({ id: measureId }: Measure, set: DraftSet, saved: Confir
   return (saved.values.find(({ measure }) => measure.id === measureId)?.value ?? null) === null;
 }
 
-// Некорректные меры подхода: сначала меры с полем в порядке полей, затем остальные.
-function invalidMeasures(measures: readonly Measure[], set: DraftSet, confirmed: ConfirmedSets): Measure[] {
+// Некорректные значения подхода в порядке мер.
+function findInvalidValues(measures: readonly Measure[], set: DraftSet, confirmed: ConfirmedSets): SetValue[] {
   const saved = set.id === undefined ? undefined : confirmed.get(set.id);
-  return [...listFieldMeasures(measures), ...listUnsupportedMeasures(measures)].filter(measure => {
-    const value = parseDraftValue(set.values[measure.id] ?? '');
-    return value === null ? !isEmptyAllowed(measure, set, saved) : !isMeasureValueValid(measure, value);
-  });
+  return measures
+    .map(measure => ({ measure, value: parseDraftValue(measure, set.values[measure.id] ?? '') }))
+    .filter(({ measure, value }) =>
+      value === null ? !isEmptyAllowed(measure, set, saved) : !isMeasureValueValid(measure, value)
+    );
 }
 
 function toSetInput(measures: readonly Measure[], set: DraftSet): WorkoutFactSetInput {
@@ -111,17 +105,17 @@ function confirmedSetInput(set: DraftSet, confirmed: ConfirmedSets): WorkoutFact
   return set.id === undefined || saved === undefined ? undefined : toConfirmedInput(set.id, saved);
 }
 
-// Подход в теле автосохранения (нет — пропускается) и его некорректные меры.
+// Подход в теле автосохранения (нет — пропускается) и его некорректные значения.
 function autosaveSet(
   measures: readonly Measure[],
   set: DraftSet,
   confirmed: ConfirmedSets
-): { readonly input?: WorkoutFactSetInput; readonly invalid: readonly Measure[] } {
+): { readonly input?: WorkoutFactSetInput; readonly invalid: readonly SetValue[] } {
   if (isBlankNewSet(set)) {
     return { invalid: [] };
   }
 
-  const invalid = invalidMeasures(measures, set, confirmed);
+  const invalid = findInvalidValues(measures, set, confirmed);
   const input = invalid.length > 0 ? confirmedSetInput(set, confirmed) : toSetInput(measures, set);
   return input === undefined ? { invalid } : { input, invalid };
 }
@@ -140,10 +134,15 @@ export function buildAutosavePayload(drafts: readonly DraftExercise[], confirmed
     const sets: WorkoutFactSetInput[] = [];
     for (const [setPosition, set] of draft.sets.entries()) {
       const { input, invalid } = autosaveSet(draft.measures, set, confirmed);
-      const [measure] = invalid;
-      if (measure !== undefined) {
-        invalidKeys[set.key] = invalid.map(({ id }) => id);
-        firstInvalid ??= { exercisePosition, setPosition, exerciseName: draft.exerciseName, measure };
+      const [first] = invalid;
+      if (first !== undefined) {
+        invalidKeys[set.key] = invalid.map(({ measure }) => measure.id);
+        firstInvalid ??= {
+          exercisePosition,
+          setPosition,
+          exerciseName: draft.exerciseName,
+          hint: describeValueHint(first.measure, first.value)
+        };
       }
       if (input === undefined) {
         continue;
@@ -165,10 +164,6 @@ export function buildAutosavePayload(drafts: readonly DraftExercise[], confirmed
   };
 }
 
-function describeUnsupported({ name }: Measure): string {
-  return `«${name}» пока не вводится`;
-}
-
 /** Строгая проверка перед завершением: любой некорректный или незаполненный новый подход — ошибка. */
 export function validateDrafts(drafts: readonly DraftExercise[], confirmed: ConfirmedSets): DraftsValidation {
   const exercises: WorkoutFactExerciseInput[] = [];
@@ -177,9 +172,10 @@ export function validateDrafts(drafts: readonly DraftExercise[], confirmed: Conf
   for (const [exercisePosition, draft] of drafts.entries()) {
     const sets: WorkoutFactSetInput[] = [];
     for (const set of draft.sets) {
-      const [measure] = invalidMeasures(draft.measures, set, confirmed);
-      if (measure !== undefined) {
-        return { ok: false, error: describeInvalidValue(measure, draft.exerciseName), exercisePosition };
+      const [first] = findInvalidValues(draft.measures, set, confirmed);
+      if (first !== undefined) {
+        const hint = describeValueHint(first.measure, first.value);
+        return { ok: false, error: `«${draft.exerciseName}»: ${hint}`, exercisePosition };
       }
 
       if (set.id === undefined) {
@@ -191,14 +187,6 @@ export function validateDrafts(drafts: readonly DraftExercise[], confirmed: Conf
   }
 
   return { ok: true, payload: { exercises }, newSetKeys };
-}
-
-/** У подхода пуста мера, для которой нет поля: отметить его выполненным нельзя. */
-export function hasEmptyUnsupportedMeasure(
-  measures: readonly Measure[],
-  { values }: Pick<DraftSet, 'values'>
-): boolean {
-  return listUnsupportedMeasures(measures).some(({ id }) => (values[id] ?? '') === '');
 }
 
 function indexSets(session: WorkoutSession): ReadonlyMap<string, WorkoutSessionSet> {
@@ -273,6 +261,19 @@ export function alignConfirmedMeasures(confirmed: WorkoutSession, session: Worko
       return { ...exercise, measures, sets };
     })
   };
+}
+
+/** Верно введённое время в мерах упражнений принимает вид «м:сс», остальной текст полей не меняется. */
+export function normalizeDrafts(drafts: readonly DraftExercise[]): DraftExercise[] {
+  return drafts.map(draft => ({
+    ...draft,
+    sets: draft.sets.map(set => ({
+      ...set,
+      values: Object.fromEntries(
+        draft.measures.map(measure => [measure.id, normalizeDraftValue(measure, set.values[measure.id] ?? '')])
+      )
+    }))
+  }));
 }
 
 /** Повтор сохранения с устаревшими подходами снова упадёт: подсказываем перезагрузить тренировку. */
@@ -406,7 +407,7 @@ export function describeSaveStatus({ error, firstInvalid, pending }: SaveStatusI
   if (firstInvalid !== undefined) {
     return {
       kind: 'unsaved',
-      text: `Не сохранено: «${firstInvalid.exerciseName}», подход ${firstInvalid.setPosition + 1} — ${AUTOSAVE_REASONS[firstInvalid.measure.id] ?? describeUnsupported(firstInvalid.measure)}`
+      text: `Не сохранено: «${firstInvalid.exerciseName}», подход ${firstInvalid.setPosition + 1}: ${firstInvalid.hint}`
     };
   }
 

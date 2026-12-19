@@ -2,7 +2,6 @@ import { type FC, type Ref, useCallback } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { PlannedExercise } from '../../../services/plans/plans.models';
-import { listFieldMeasures, listUnsupportedMeasures } from '../../../services/setValues/setValues.utils';
 import { countPendingSets } from '../../../services/workoutSessions/workoutSets.utils';
 import { WorkoutSessionAddSet } from '../AddSet/WorkoutSession-AddSet';
 import { WorkoutSessionExerciseHeader } from '../ExerciseHeader/WorkoutSession-ExerciseHeader';
@@ -14,7 +13,6 @@ import { WorkoutSessionSetList } from '../SetList/WorkoutSession-SetList';
 import { WorkoutSessionSetRow } from '../SetRow/WorkoutSession-SetRow';
 import { WorkoutSessionSkipExercise } from '../SkipExercise/WorkoutSession-SkipExercise';
 import type { DraftExercise, SetAction, SetField } from '../types';
-import { WorkoutSessionUnsupportedMeasures } from '../UnsupportedMeasures/WorkoutSession-UnsupportedMeasures';
 
 import './WorkoutSession-CurrentExercise.scss';
 
@@ -63,9 +61,6 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
     onOpenHistory(draft.exerciseId);
   }, [draft.exerciseId, onOpenHistory]);
 
-  const fieldMeasures = listFieldMeasures(draft.measures);
-  const unsupportedMeasures = listUnsupportedMeasures(draft.measures);
-
   return (
     <section aria-label='Текущее упражнение' className={cnWorkoutSessionCurrentExercise()} ref={ref} tabIndex={-1}>
       <WorkoutSessionExerciseHeader>
@@ -74,10 +69,9 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
         <WorkoutSessionExerciseHistory exerciseName={draft.exerciseName} onOpen={handleOpenHistory} />
       </WorkoutSessionExerciseHeader>
       <WorkoutSessionPlanContext planExercise={planExercise} />
-      {unsupportedMeasures.length > 0 && <WorkoutSessionUnsupportedMeasures measures={unsupportedMeasures} />}
 
       <WorkoutSessionSetList>
-        {fieldMeasures.length > 0 && <WorkoutSessionSetHead measures={fieldMeasures} />}
+        {draft.measures.length <= 2 && <WorkoutSessionSetHead measures={draft.measures} />}
         {draft.sets.map((set, setPosition) => (
           <WorkoutSessionSetRow
             disabled={mutationDisabled}
@@ -94,10 +88,7 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
           />
         ))}
       </WorkoutSessionSetList>
-      {/* Подход с мерой без поля заполнить нечем. */}
-      {unsupportedMeasures.length === 0 && (
-        <WorkoutSessionAddSet disabled={mutationDisabled} exercisePosition={exercisePosition} onAdd={handleAddSet} />
-      )}
+      <WorkoutSessionAddSet disabled={mutationDisabled} exercisePosition={exercisePosition} onAdd={handleAddSet} />
       {countPendingSets([draft]) > 0 && (
         <WorkoutSessionSkipExercise disabled={mutationDisabled} onSkip={handleSkipExercise} />
       )}

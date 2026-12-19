@@ -21,10 +21,8 @@ import { createPlan, getPlanById, updatePlan } from '../../services/plans/plans.
 import type { DraftValues } from '../../services/setValues/setValues.models';
 import {
   alignSetValues,
-  describeInvalidValue,
+  describeValueHint,
   isMeasureValueValid,
-  listFieldMeasures,
-  listUnsupportedMeasures,
   parseDraftValue,
   toDraftValues,
   toSetValueInputs
@@ -35,6 +33,7 @@ import { Button } from '../Button/Button';
 import { ExercisePicker } from '../ExercisePicker/ExercisePicker';
 import { Input } from '../Input/Input';
 import { Loading } from '../Loading/Loading';
+import { SetValueField } from '../SetValueField/SetValueField';
 import { SplitTagField } from '../SplitTagField/SplitTagField';
 
 import './PlannedWorkoutEditor.scss';
@@ -42,7 +41,7 @@ import './PlannedWorkoutEditor.scss';
 const cnPlannedWorkoutEditor = cn('PlannedWorkoutEditor');
 
 type DraftSet = {
-  /** Значения всех мер упражнения, в том числе без поля. */
+  /** Значения всех мер упражнения: текст полей. */
   values: DraftValues;
 };
 
@@ -112,11 +111,16 @@ function createDraftSet(measures: readonly Measure[]): DraftSet {
   return { values: toDraftValues(alignSetValues(measures, [])) };
 }
 
-/** Первая мера с полем, значение которой пусто или некорректно. Меры без поля сохраняют своё значение, и пустое тоже. */
-function findInvalidMeasure(measures: readonly Measure[], { values }: DraftSet): Measure | undefined {
-  return listFieldMeasures(measures).find(
-    measure => !isMeasureValueValid(measure, parseDraftValue(values[measure.id] ?? ''))
-  );
+/** Подсказка о первой по порядку мере, значение которой пусто или некорректно. */
+function findInvalidHint(measures: readonly Measure[], { values }: DraftSet): string | undefined {
+  for (const measure of measures) {
+    const value = parseDraftValue(measure, values[measure.id] ?? '');
+    if (!isMeasureValueValid(measure, value)) {
+      return describeValueHint(measure, value);
+    }
+  }
+
+  return undefined;
 }
 
 function buildPayload(
@@ -137,9 +141,9 @@ function buildPayload(
   for (const draft of drafts) {
     const sets: PlannedSetInput[] = [];
     for (const set of draft.sets) {
-      const invalidMeasure = findInvalidMeasure(draft.measures, set);
-      if (invalidMeasure !== undefined) {
-        return { error: describeInvalidValue(invalidMeasure, draft.exerciseName) };
+      const hint = findInvalidHint(draft.measures, set);
+      if (hint !== undefined) {
+        return { error: `«${draft.exerciseName}»: ${hint}` };
       }
 
       sets.push({ values: toSetValueInputs(draft.measures, set.values) });
@@ -258,7 +262,11 @@ const PlannedSetAction: FC<PlannedSetActionProps> = ({
 
 type PlannedSetInputProps = {
   readonly exercisePosition: number;
+  // Подпись над полем: без неё меру называет заголовок колонки.
+  readonly labelled: boolean;
   readonly measure: Measure;
+  // Место поля в строке с нуля: по два в ряд.
+  readonly position: number;
   readonly setPosition: number;
   readonly value: string;
   // Других полей в строке нет.
@@ -268,43 +276,46 @@ type PlannedSetInputProps = {
 
 const PlannedSetInput: FC<PlannedSetInputProps> = ({
   exercisePosition,
+  labelled,
   measure,
+  position,
   setPosition,
   value,
   wide,
   onChange
 }) => {
   const handleChange = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      onChange(exercisePosition, setPosition, measure.id, event.target.value);
+    (next: string) => {
+      onChange(exercisePosition, setPosition, measure.id, next);
     },
     [exercisePosition, measure.id, onChange, setPosition]
   );
 
   return (
-    <>
-      <Input
-        aria-label={`${formatMeasure(measure)}, подход ${setPosition + 1}`}
-        className={cnPlannedWorkoutEditor('SetInput', { wide })}
-        onChange={handleChange}
-        step={measure.kind === 'integer' ? '1' : '0.1'}
-        type='number'
-        value={value}
-      />
-      <span className={cnPlannedWorkoutEditor('SetUnit')}>{measure.unit ?? 'повт.'}</span>
-    </>
+    <SetValueField
+      className={cnPlannedWorkoutEditor('SetInput', { place: position + 1, wide })}
+      labelled={labelled}
+      measure={measure}
+      onChange={handleChange}
+      setPosition={setPosition}
+      value={value}
+    />
   );
 };
 
-type PlannedUnsupportedMeasuresProps = {
+type PlannedSetHeadProps = {
+  // Одна или две меры: у большего числа подпись стоит над каждым полем.
   readonly measures: readonly Measure[];
 };
 
-const PlannedUnsupportedMeasures: FC<PlannedUnsupportedMeasuresProps> = ({ measures }) => {
+/** Подписи колонок значений над подходами. */
+const PlannedSetHead: FC<PlannedSetHeadProps> = ({ measures }) => {
   return (
-    <p className={cnPlannedWorkoutEditor('UnsupportedMeasures')}>
-      Пока не вводится: {measures.map(({ name }) => name).join(', ')}
-    </p>
+    <div className={cnPlannedWorkoutEditor('SetHead')}>
+      {measures.map(measure => (
+        <span key={measure.id}>{formatMeasure(measure)}</span>
+      ))}
+    </div>
   );
 };
 
@@ -659,22 +670,21 @@ export const PlannedWorkoutEditor: FC = observer(() => {
                       </div>
                     </div>
 
-                    {listUnsupportedMeasures(draft.measures).length > 0 && (
-                      <PlannedUnsupportedMeasures measures={listUnsupportedMeasures(draft.measures)} />
-                    )}
-
                     <div className={cnPlannedWorkoutEditor('SetList')}>
+                      {draft.measures.length <= 2 && <PlannedSetHead measures={draft.measures} />}
                       {draft.sets.map((set, setPosition) => (
                         <div className={cnPlannedWorkoutEditor('SetRow')} key={setPosition}>
                           <span className={cnPlannedWorkoutEditor('SetLabel')}>{setPosition + 1}</span>
-                          {listFieldMeasures(draft.measures).map((measure, _, fieldMeasures) => (
+                          {draft.measures.map((measure, position) => (
                             <PlannedSetInput
                               exercisePosition={exercisePosition}
                               key={measure.id}
+                              labelled={draft.measures.length > 2}
                               measure={measure}
+                              position={position}
                               setPosition={setPosition}
                               value={set.values[measure.id] ?? ''}
-                              wide={fieldMeasures.length === 1}
+                              wide={draft.measures.length === 1}
                               onChange={handleSetChange}
                             />
                           ))}

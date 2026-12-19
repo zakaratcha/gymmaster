@@ -64,19 +64,55 @@ When('я нажимаю «Сохранить» в редакторе плана'
   await new PlannedWorkoutEditorBlock(this.page).save();
 });
 
-// Строка на подход: все его поля по порядку, «нет» — подход без полей.
-Then(
-  'в плане у упражнения {string} поля подходов:',
-  async function (this: CustomWorld, exerciseName: string, table: DataTable) {
-    const sets = table.raw().map(([fields = '']) => (fields === 'нет' ? '' : fields));
-    await new PlannedWorkoutEditorBlock(this.page).expectSetFields(exerciseName, sets);
+When(
+  'я ввожу в плане в подход {int} упражнения {string} в поле {string} значение {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, measureName: string, value: string) {
+    await new PlannedWorkoutEditorBlock(this.page).typeMeasureValue(exerciseName, setPosition - 1, measureName, value);
   }
 );
 
 Then(
-  'в плане упражнение {string} показывает {string}',
-  async function (this: CustomWorld, exerciseName: string, text: string) {
-    await new PlannedWorkoutEditorBlock(this.page).expectUnsupportedMeasures(exerciseName, text);
+  'в плане поле {string} подхода {int} упражнения {string} запрашивает цифровую клавиатуру',
+  async function (this: CustomWorld, measureName: string, setPosition: number, exerciseName: string) {
+    await new PlannedWorkoutEditorBlock(this.page).expectNumericKeyboard(exerciseName, setPosition - 1, measureName);
+  }
+);
+
+Then(
+  'в плане над полями упражнения {string} один раз стоят подписи:',
+  async function (this: CustomWorld, exerciseName: string, table: DataTable) {
+    const labels = table.raw().map(([label = '']) => label);
+    await new PlannedWorkoutEditorBlock(this.page).expectColumnLabels(exerciseName, labels);
+  }
+);
+
+Then(
+  'в плане над каждым полем подхода {int} упражнения {string} целиком видны подписи:',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, table: DataTable) {
+    const labels = table.raw().map(([label = '']) => label);
+    await new PlannedWorkoutEditorBlock(this.page).expectFieldLabels(exerciseName, setPosition - 1, labels);
+  }
+);
+
+// «2, 1» — два поля в первом ряду и одно во втором.
+Then(
+  'в плане поля упражнения {string} стоят рядами {string}, а «×» целиком виден в первом',
+  async function (this: CustomWorld, exerciseName: string, rows: string) {
+    const counts = rows.split(',').map(Number);
+    await new PlannedWorkoutEditorBlock(this.page).expectSetLayout(exerciseName, counts);
+  }
+);
+
+Then('редактор плана не прокручивается по горизонтали', async function (this: CustomWorld) {
+  await new PlannedWorkoutEditorBlock(this.page).expectNoHorizontalScroll();
+});
+
+// Строка на подход: все его поля по порядку.
+Then(
+  'в плане у упражнения {string} поля подходов:',
+  async function (this: CustomWorld, exerciseName: string, table: DataTable) {
+    const sets = table.raw().map(([fields = '']) => fields);
+    await new PlannedWorkoutEditorBlock(this.page).expectSetFields(exerciseName, sets);
   }
 );
 

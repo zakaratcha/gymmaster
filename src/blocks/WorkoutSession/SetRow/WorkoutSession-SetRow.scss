@@ -5,7 +5,16 @@
   grid-template-columns: 1.75rem minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
 
   &_editable {
+    // Номер и кнопки стоят напротив поля, а не подписи над ним.
+    align-items: end;
     gap: var(--space-xs);
     grid-template-columns: var(--set-row-columns);
+
+    /* Ряд цели и состояния: сразу после полей. */
+    --set-plan-row: 2;
+  }
+
+  &_tall {
+    --set-plan-row: 3;
   }
 }

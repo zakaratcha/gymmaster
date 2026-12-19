@@ -278,7 +278,7 @@ describe('WorkoutFactStore: отправка', () => {
     vi.advanceTimersByTime(5000);
 
     expect(calls).toHaveLength(0);
-    expect(store.status.text).toBe('Не сохранено: «Присед», подход 2 — повторы должны быть положительным целым числом');
+    expect(store.status.text).toBe('Не сохранено: «Присед», подход 2: Повторы — целое число больше 0');
   });
 
   it('изменения во время запроса уходят одним сохранением после ответа', async () => {
@@ -1016,6 +1016,68 @@ describe('WorkoutFactStore: смена мер', () => {
   });
 });
 
+// Тренировка с «Планка» из одного подхода: время на сервере — переданное.
+function plankSession(seconds: number): WorkoutSession {
+  return sessionWithMeasures({ measure: time, value: seconds });
+}
+
+function createPlankStore(): WorkoutFactStore {
+  return new WorkoutFactStore({ clientId: 'client-1', sessionId: 'session-1', session: plankSession(60), save });
+}
+
+describe('WorkoutFactStore: время', () => {
+  it('ввод уходит секундами, смена записи «90» на «1:30» запроса не вызывает', async () => {
+    const store = createPlankStore();
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ time: '1:00' });
+
+    store.setDrafts(withSetValues(store, 0, { time: '90' }), 'typing');
+    vi.advanceTimersByTime(1000);
+    expect(sentSets()[0]?.values).toEqual([{ measureId: 'time', value: 90 }]);
+    await respondWith([time]);
+    expect(store.status.text).toBe('Сохранено');
+
+    store.setDrafts(withSetValues(store, 0, { time: '1:30' }), 'typing');
+    store.flush();
+    vi.advanceTimersByTime(5000);
+
+    expect(calls).toHaveLength(1);
+    expect(store.status.text).toBe('Сохранено');
+  });
+
+  it('уход из поля сразу после ввода: один запрос', () => {
+    const store = createPlankStore();
+
+    store.setDrafts(withSetValues(store, 0, { time: '90' }), 'typing');
+    store.setDrafts(withSetValues(store, 0, { time: '1:30' }), 'typing');
+    store.flush();
+    vi.advanceTimersByTime(5000);
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it('ответ на сохранение не меняет введённый текст', async () => {
+    const store = createPlankStore();
+    store.setDrafts(withSetValues(store, 0, { time: '90' }), 'typing');
+    vi.advanceTimersByTime(1000);
+
+    await respondWith([time]);
+
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ time: '90' });
+  });
+
+  it('неверная запись не уходит и остаётся в копии', () => {
+    const store = createPlankStore();
+
+    store.setDrafts(withSetValues(store, 0, { time: '1:5' }), 'typing');
+    vi.advanceTimersByTime(1000);
+
+    expect(calls).toHaveLength(0);
+    expect(store.status.text).toBe('Не сохранено: «Присед», подход 1: Время — мм:сс, секунды от 00 до 59');
+    expect(backupDrafts()).toEqual(store.drafts);
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ time: '1:5' });
+  });
+});
+
 describe('WorkoutFactStore: копия в sessionStorage', () => {
   it('неподтверждённое пишется в копию без незаполненных подходов и снимается на «Сохранено»', async () => {
     const store = createStore();
@@ -1074,9 +1136,9 @@ describe('WorkoutFactStore: копия в sessionStorage', () => {
   });
 });
 
-function storeBackup(values: DraftValues): void {
+function storeBackup(values: DraftValues, measures: readonly Measure[] = defaultMeasures): void {
   const sets = [{ key: 's1', id: 's1', values, status: 'pending', target: null }];
-  const draft = { exerciseId: 'squat', exerciseName: 'Присед', measures: defaultMeasures, sets };
+  const draft = { exerciseId: 'squat', exerciseName: 'Присед', measures, sets };
   storage.setItem(BACKUP_KEY, JSON.stringify({ drafts: [draft] }));
 }
 
@@ -1187,5 +1249,50 @@ describe('WorkoutFactStores: open', () => {
     store.setDrafts(withSetValues(store, 0, { reps: '9' }), 'immediate');
     expect(calls).toHaveLength(2);
     expect(sentSets()[0]?.values).toEqual([{ measureId: 'reps', value: 9 }]);
+  });
+
+  it('верное время из копии принимает вид «м:сс» и уходит', () => {
+    storeBackup({ time: '90' }, [time]);
+
+    const store = new WorkoutFactStores(save).open(plankSession(60), NO_CATALOG);
+
+    expect(store?.drafts[0]?.sets[0]?.values).toEqual({ time: '1:30' });
+    expect(calls).toHaveLength(1);
+    expect(sentSets()[0]?.values).toEqual([{ measureId: 'time', value: 90 }]);
+  });
+
+  it('неверное время из копии остаётся как введено', () => {
+    storeBackup({ time: '1:5' }, [time]);
+
+    const store = new WorkoutFactStores(save).open(plankSession(60), NO_CATALOG);
+
+    expect(store?.drafts[0]?.sets[0]?.values).toEqual({ time: '1:5' });
+    expect(calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['90', '1:30'],
+    ['1:5', '1:5']
+  ])('возврат к оставшемуся стору: время %j — %j', (text, shown) => {
+    const stores = new WorkoutFactStores(save);
+    const store = stores.create('client-1', 'session-1', plankSession(60));
+    store.setDrafts(withSetValues(store, 0, { time: text }), 'typing');
+
+    expect(stores.open(plankSession(60), NO_CATALOG, stores.getSettledDrafts('session-1'))).toBe(store);
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ time: shown });
+  });
+
+  it('смена одной записи времени не снимает отказ 400', async () => {
+    const stores = new WorkoutFactStores(save);
+    const store = stores.create('client-1', 'session-1', plankSession(60));
+    store.setDrafts(withSetValues(store, 0, { time: '90' }), 'immediate');
+    await fail(new ApiError(400, { error: 'Некорректный подход' }));
+    const rejected = store.status;
+
+    stores.open(plankSession(60), NO_CATALOG, stores.getSettledDrafts('session-1'));
+
+    expect(store.drafts[0]?.sets[0]?.values).toEqual({ time: '1:30' });
+    expect(store.status).toEqual(rejected);
+    expect(calls).toHaveLength(1);
   });
 });

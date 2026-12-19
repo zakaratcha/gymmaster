@@ -92,19 +92,16 @@ export function parseExerciseRows(
   return exercises;
 }
 
-/** Подписи полей мер в формах подхода. */
-export const SET_FIELD_LABELS = { reps: 'Повторы', weight: 'Вес, кг' } as const;
-
-export type SetField = keyof typeof SET_FIELD_LABELS;
-
-/** Поле меры в строке подхода: ищется по подписи, а не по номеру. */
-export function findSetField(row: Locator, field: SetField): Locator {
-  return row.getByRole('spinbutton', { name: new RegExp(String.raw`^${SET_FIELD_LABELS[field]}, подход \d+$`) });
+/** Поле меры в строке подхода: ищется по названию меры, а не по номеру; поле времени — текстовое. */
+export function findSetField(row: Locator, measureName: string): Locator {
+  const escaped = measureName.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`);
+  const name = new RegExp(String.raw`^${escaped}(?:, [^,]+)?, подход \d+$`);
+  return row.getByRole('spinbutton', { name }).or(row.getByRole('textbox', { name }));
 }
 
-/** Все поля строки подхода по порядку: «Повторы 15, Вес —», без полей — пустая строка. */
+/** Все поля строки подхода по порядку: «Вес —, Время 1:30». */
 export async function readSetFields(row: Locator): Promise<string> {
-  const fields = await row.getByRole('spinbutton').evaluateAll(inputs =>
+  const fields = await row.locator('input').evaluateAll(inputs =>
     inputs.map(input => ({
       label: input.getAttribute('aria-label') ?? '',
       value: (input as HTMLInputElement).value

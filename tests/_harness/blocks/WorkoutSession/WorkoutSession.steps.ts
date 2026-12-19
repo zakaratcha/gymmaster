@@ -837,7 +837,7 @@ function requireCredentials(world: CustomWorld): { readonly email: string; reado
 When(
   'я ввожу в подход {int} упражнения {string} повторы {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
-    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'Повторы', reps);
   }
 );
 
@@ -846,15 +846,15 @@ When(
   'я ввожу в подход {int} упражнения {string} повторы {string} и ухожу из поля',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
     const block = new WorkoutSessionBlock(this.page);
-    await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
-    await block.leaveSetField(setPosition - 1, 'reps');
+    await block.typeSetValue(exerciseName, setPosition - 1, 'Повторы', reps);
+    await block.leaveSetField(setPosition - 1, 'Повторы');
   }
 );
 
 When(
   'я ввожу в подход {int} упражнения {string} вес {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, weightKg: string) {
-    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'weight', weightKg);
+    await new WorkoutSessionBlock(this.page).typeSetValue(exerciseName, setPosition - 1, 'Вес', weightKg);
   }
 );
 
@@ -862,8 +862,8 @@ When(
   'я ввожу в подход {int} упражнения {string} повторы {string} и вес {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string, weightKg: string) {
     const block = new WorkoutSessionBlock(this.page);
-    await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
-    await block.typeSetValue(exerciseName, setPosition - 1, 'weight', weightKg);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'Повторы', reps);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'Вес', weightKg);
   }
 );
 
@@ -871,15 +871,15 @@ Then(
   'подход {int} упражнения {string} содержит повторы {string} и вес {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string, weightKg: string) {
     const block = new WorkoutSessionBlock(this.page);
-    await block.expectSetValue(exerciseName, setPosition - 1, 'reps', reps);
-    await block.expectSetValue(exerciseName, setPosition - 1, 'weight', weightKg);
+    await block.expectSetValue(exerciseName, setPosition - 1, 'Повторы', reps);
+    await block.expectSetValue(exerciseName, setPosition - 1, 'Вес', weightKg);
   }
 );
 
 Then(
   'подход {int} упражнения {string} содержит повторы {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
-    await new WorkoutSessionBlock(this.page).expectSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await new WorkoutSessionBlock(this.page).expectSetValue(exerciseName, setPosition - 1, 'Повторы', reps);
   }
 );
 
@@ -912,7 +912,7 @@ When(
   async function (this: CustomWorld, setPosition: number) {
     const block = new WorkoutSessionBlock(this.page);
     block.watchSaves();
-    await block.focusAndLeaveSetField(setPosition - 1, 'reps');
+    await block.focusAndLeaveSetField(setPosition - 1, 'Повторы');
   }
 );
 
@@ -921,7 +921,7 @@ When(
   async function (this: CustomWorld, setPosition: number) {
     const block = new WorkoutSessionBlock(this.page);
     block.watchSaves();
-    await block.pressEnterInSetField(setPosition - 1, 'weight');
+    await block.pressEnterInSetField(setPosition - 1, 'Вес');
   }
 );
 
@@ -943,7 +943,7 @@ When(
   async function (this: CustomWorld, setPosition: number, exerciseName: string, reps: string) {
     const block = new WorkoutSessionBlock(this.page);
     block.watchSaves();
-    await block.typeSetValue(exerciseName, setPosition - 1, 'reps', reps);
+    await block.typeSetValue(exerciseName, setPosition - 1, 'Повторы', reps);
     await block.hidePage();
   }
 );
@@ -967,7 +967,7 @@ Then('во вкладке тренировки нет кнопки «Сохра�
 });
 
 Then('поле повторов подхода {int} подсвечено как ошибочное', async function (this: CustomWorld, setPosition: number) {
-  await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'reps');
+  await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'Повторы');
 });
 
 Then('поля подхода {int} не подсвечены как ошибочные', async function (this: CustomWorld, setPosition: number) {
@@ -975,7 +975,7 @@ Then('поля подхода {int} не подсвечены как ошибо�
 });
 
 Then('поле веса подхода {int} в фокусе', async function (this: CustomWorld, setPosition: number) {
-  await new WorkoutSessionBlock(this.page).expectSetFieldFocused(setPosition - 1, 'weight');
+  await new WorkoutSessionBlock(this.page).expectSetFieldFocused(setPosition - 1, 'Вес');
 });
 
 Given('ответ на сохранение факта задерживается', async function (this: CustomWorld) {
@@ -1033,7 +1033,7 @@ Then(
     await new WorkoutSessionBlock(this.page).expectSetValueAfterReloads(
       exerciseName,
       setPosition - 1,
-      'reps',
+      'Повторы',
       reps,
       seconds * 1000
     );
@@ -1046,7 +1046,7 @@ Then(
     await new WorkoutSessionBlock(this.page).expectSetValueAfterReloads(
       exerciseName,
       setPosition - 1,
-      'weight',
+      'Вес',
       weightKg,
       seconds * 1000
     );
@@ -1156,7 +1156,7 @@ Then(
 Then(
   'значение веса подхода {int} упражнения {string} видно в поле целиком',
   async function (this: CustomWorld, setPosition: number, exerciseName: string) {
-    await new WorkoutSessionBlock(this.page).expectSetValueFits(exerciseName, setPosition - 1, 'weight');
+    await new WorkoutSessionBlock(this.page).expectSetValueFits(exerciseName, setPosition - 1, 'Вес');
   }
 );
 
@@ -1172,7 +1172,7 @@ Then('время старта в шапке тренировки занимае�
   await new WorkoutSessionBlock(this.page).expectStartedAtOnOneLine();
 });
 
-// Все поля подхода по порядку: «Повторы 15, Вес —».
+// Все поля подхода по порядку: «Вес —, Повторы 15».
 Then(
   'у подхода {int} упражнения {string} ровно поля {string}',
   async function (this: CustomWorld, setPosition: number, exerciseName: string, fields: string) {
@@ -1180,39 +1180,86 @@ Then(
   }
 );
 
-Then(
-  'у подхода {int} упражнения {string} нет полей',
-  async function (this: CustomWorld, setPosition: number, exerciseName: string) {
-    await new WorkoutSessionBlock(this.page).expectSetFields(exerciseName, setPosition - 1, '');
+// Набор с клавиатуры без ухода из поля.
+When(
+  'я ввожу в подход {int} упражнения {string} в поле {string} значение {string}',
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, measureName: string, value: string) {
+    await new WorkoutSessionBlock(this.page).typeMeasureValue(exerciseName, setPosition - 1, measureName, value);
+  }
+);
+
+When(
+  'я ухожу из поля {string} подхода {int}',
+  async function (this: CustomWorld, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).leaveSetField(setPosition - 1, measureName);
+  }
+);
+
+When(
+  'я нажимаю Enter в поле {string} подхода {int}',
+  async function (this: CustomWorld, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).pressEnterInSetField(setPosition - 1, measureName);
   }
 );
 
 Then(
-  /^«(Отметить выполненным|Пропустить подход)» у подхода (\d+) упражнения "([^"]*)" (доступно|недоступно)$/,
-  async function (this: CustomWorld, action: string, setPosition: string, exerciseName: string, state: string) {
-    await new WorkoutSessionBlock(this.page).expectSetActionEnabled(
-      exerciseName,
-      Number(setPosition) - 1,
-      action as SetMarkAction,
-      state === 'доступно'
-    );
+  'поле {string} подхода {int} содержит {string}',
+  async function (this: CustomWorld, measureName: string, setPosition: number, text: string) {
+    await new WorkoutSessionBlock(this.page).expectFieldText(setPosition - 1, measureName, text);
   }
 );
 
-Then('карточка текущего упражнения показывает {string}', async function (this: CustomWorld, text: string) {
-  await new WorkoutSessionBlock(this.page).expectUnsupportedMeasures(text);
+Then(
+  'поле {string} подхода {int} подсвечено как ошибочное',
+  async function (this: CustomWorld, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, measureName);
+  }
+);
+
+Then(
+  'поле {string} подхода {int} не подсвечено',
+  async function (this: CustomWorld, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectSetFieldValid(setPosition - 1, measureName);
+  }
+);
+
+Then(
+  'поле {string} подхода {int} запрашивает цифровую клавиатуру',
+  async function (this: CustomWorld, measureName: string, setPosition: number) {
+    await new WorkoutSessionBlock(this.page).expectNumericKeyboard(setPosition - 1, measureName);
+  }
+);
+
+Then('над полями текущего упражнения один раз стоят подписи:', async function (this: CustomWorld, table: DataTable) {
+  await new WorkoutSessionBlock(this.page).expectColumnLabels(table.raw().map(([label = '']) => label));
 });
 
-Then('у текущего упражнения нет действия «+ Подход»', async function (this: CustomWorld) {
-  await new WorkoutSessionBlock(this.page).expectNoAddSet();
+Then(
+  'над каждым полем подхода {int} целиком видны подписи:',
+  async function (this: CustomWorld, setPosition: number, table: DataTable) {
+    const labels = table.raw().map(([label = '']) => label);
+    await new WorkoutSessionBlock(this.page).expectFieldLabels(setPosition - 1, labels);
+  }
+);
+
+Then('поля подхода {int} стоят в два ряда по два', async function (this: CustomWorld, setPosition: number) {
+  await new WorkoutSessionBlock(this.page).expectSetFieldRows(setPosition - 1, [2, 2]);
 });
+
+Then(
+  'у подхода {int} кнопки {string}, {string} и «×» стоят справа от первого ряда полей и видны целиком',
+  async function (this: CustomWorld, setPosition: number, first: string, second: string) {
+    const actions = [first as SetMarkAction, second as SetMarkAction];
+    await new WorkoutSessionBlock(this.page).expectSetButtonsBesideFirstRow(setPosition - 1, actions);
+  }
+);
 
 Then('поле веса подхода {int} не подсвечено', async function (this: CustomWorld, setPosition: number) {
-  await new WorkoutSessionBlock(this.page).expectSetFieldValid(setPosition - 1, 'weight');
+  await new WorkoutSessionBlock(this.page).expectSetFieldValid(setPosition - 1, 'Вес');
 });
 
 Then('поле веса подхода {int} подсвечено как ошибочное', async function (this: CustomWorld, setPosition: number) {
-  await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'weight');
+  await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'Вес');
 });
 
 // Значения через запятую: «15 повт., 10 кг».

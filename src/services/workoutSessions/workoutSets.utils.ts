@@ -1,4 +1,6 @@
+import { isReadyMeasureId } from '../exercises/exerciseMeasures.typeguards.ts';
 import type { DraftValues, SetValue } from '../setValues/setValues.models.ts';
+import { formatTime } from '../setValues/setValues.utils.ts';
 import type { WorkoutSetMark, WorkoutSetMarkExercise } from './workoutSessions.models.ts';
 
 /** Неотмеченные подходы становятся пропущенными, выполненные и пропущенные не меняются. */
@@ -25,16 +27,28 @@ export function countPendingSets(exercises: readonly WorkoutSetMarkExercise[]): 
 
 const EMPTY_VALUE = '—';
 
-/** Повторы и вес цели: «8 × 80.5 кг», с одной из мер — «15 повт.» или «10 кг», без них и вместо пустого — «—». */
-export function formatTargetText(values: readonly SetValue[]): string {
-  const textById = new Map(values.map(({ measure, value }) => [measure.id, value === null ? EMPTY_VALUE : `${value}`]));
-  const reps = textById.get('reps');
-  const weight = textById.get('weight');
-  if (reps === undefined) {
-    return weight === undefined ? EMPTY_VALUE : `${weight} кг`;
+/** Значение меры с единицей: «80.5 кг», «8 повт.», «1:30», у своей — с названием: «Амплитуда 45 см». Пустое — «—». */
+function formatSetValue({ measure, value }: SetValue): string {
+  if (value === null) {
+    return EMPTY_VALUE;
   }
 
-  return weight === undefined ? `${reps} повт.` : `${reps} × ${weight} кг`;
+  const { id, name, kind } = measure;
+  const text = kind === 'time' ? formatTime(value) : `${value}`;
+  const unit = id === 'reps' ? 'повт.' : measure.unit;
+  return [...(isReadyMeasureId(id) ? [] : [name]), text, ...(unit === undefined ? [] : [unit])].join(' ');
+}
+
+/** Цель подхода: только повторы и вес — «8 × 80.5 кг», иначе значения всех мер по порядку — «10 кг · 8 повт. · 1:30». */
+export function formatTargetText(values: readonly SetValue[]): string {
+  const valueById = new Map(values.map(({ measure, value }) => [measure.id, value]));
+  const reps = valueById.get('reps');
+  const weight = valueById.get('weight');
+  if (valueById.size === 2 && reps !== undefined && weight !== undefined) {
+    return `${reps ?? EMPTY_VALUE} × ${weight ?? EMPTY_VALUE} кг`;
+  }
+
+  return values.length === 0 ? EMPTY_VALUE : values.map(value => formatSetValue(value)).join(' · ');
 }
 
 const VALUE_UNITS = [

@@ -18,5 +18,5 @@ export type WeightRepsSet = {
   readonly weightKg: number;
 };
 
-/** Значения подхода в форме: текст по `id` меры, пустое — `''`, время — секунды. */
+/** Значения подхода в форме: текст поля по `id` меры, пустое — `''`, время — как введено, с сервера — «м:сс». */
 export type DraftValues = Readonly<Record<string, string>>;

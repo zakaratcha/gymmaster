@@ -2,8 +2,6 @@ import { type FC } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { Measure } from '../../../services/exercises/exerciseMeasures.models';
-import { listFieldMeasures } from '../../../services/setValues/setValues.utils';
-import { hasEmptyUnsupportedMeasure } from '../../../services/workoutSessions/workoutFact.utils';
 import { describeFilledValues } from '../../../services/workoutSessions/workoutSets.utils';
 import { WorkoutSessionRemoveSet } from '../RemoveSet/WorkoutSession-RemoveSet';
 import { WorkoutSessionSetInput } from '../SetInput/WorkoutSession-SetInput';
@@ -28,7 +26,7 @@ type WorkoutSessionSetRowProps = {
   | {
       readonly editable: true;
       readonly disabled: boolean;
-      // Меры упражнения, в том числе без поля.
+      // Меры упражнения в порядке полей.
       readonly measures: readonly Measure[];
       // Поля с некорректным значением.
       readonly invalidFields: readonly SetField[] | undefined;
@@ -41,26 +39,32 @@ type WorkoutSessionSetRowProps = {
 
 export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
   const { exercisePosition, set, setPosition } = props;
-  const fieldMeasures = props.editable === true ? listFieldMeasures(props.measures) : [];
+  const measures = props.editable === true ? props.measures : [];
+  // Больше двух полей не помещаются в один ряд.
+  const tall = measures.length > 2;
 
   return (
-    <div className={cnWorkoutSessionSetRow({ editable: props.editable === true })}>
-      <WorkoutSessionSetLabel compact={props.editable === true}>{setPosition + 1}</WorkoutSessionSetLabel>
+    <div className={cnWorkoutSessionSetRow({ editable: props.editable === true, tall })}>
+      <WorkoutSessionSetLabel compact={props.editable === true} field={props.editable === true}>
+        {setPosition + 1}
+      </WorkoutSessionSetLabel>
       {props.editable === true ? (
-        // Порядок разметки совпадает с визуальным: так же идёт фокус с клавиатуры.
+        // Фокус с клавиатуры идёт по разметке: все поля, затем кнопки, хотя кнопки видны в первом ряду полей.
         <>
-          {fieldMeasures.map(measure => (
+          {measures.map((measure, position) => (
             <WorkoutSessionSetInput
               disabled={props.disabled}
               exercisePosition={exercisePosition}
               invalid={props.invalidFields?.includes(measure.id) === true}
               key={measure.id}
+              labelled={tall}
               measure={measure}
               onBlur={props.onBlur}
               onChange={props.onChange}
+              position={position}
               setPosition={setPosition}
               value={set.values[measure.id] ?? ''}
-              wide={fieldMeasures.length === 1}
+              wide={measures.length === 1}
             />
           ))}
           {set.target !== null &&
@@ -68,7 +72,7 @@ export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
               <>
                 <WorkoutSessionSetMark
                   action='done'
-                  disabled={props.disabled || hasEmptyUnsupportedMeasure(props.measures, set)}
+                  disabled={props.disabled}
                   exercisePosition={exercisePosition}
                   setPosition={setPosition}
                   onAction={props.onAction}

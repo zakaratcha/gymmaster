@@ -9,7 +9,7 @@ import './WorkoutSession-SetHead.scss';
 const cnWorkoutSessionSetHead = cn('WorkoutSession', 'SetHead');
 
 type WorkoutSessionSetHeadProps = {
-  // Меры с полем в порядке полей.
+  // Одна или две меры: у большего числа подпись стоит над каждым полем.
   readonly measures: readonly Measure[];
 };
 

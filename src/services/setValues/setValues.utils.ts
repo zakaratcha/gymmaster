@@ -95,42 +95,72 @@ export function areSetsEqual(
   });
 }
 
-/** Меры, у которых в интерфейсе есть поле, в порядке полей: повторы, вес. */
-export function listFieldMeasures(measures: readonly Measure[]): readonly Measure[] {
-  return [REPS_ID, WEIGHT_ID].flatMap(id => measures.filter(measure => measure.id === id));
+/** Секунды как «м:сс»: `59` — `0:59`, `6000` — `100:00`. */
+export function formatTime(seconds: number): string {
+  const rest = `${seconds % 60}`.padStart(2, '0');
+  return `${Math.floor(seconds / 60)}:${rest}`;
 }
 
-/** Меры, для которых в интерфейсе пока нет поля: все, кроме повторов и веса. */
-export function listUnsupportedMeasures(measures: readonly Measure[]): readonly Measure[] {
-  return measures.filter(({ id }) => id !== WEIGHT_ID && id !== REPS_ID);
-}
-
+/** Значения для полей формы: пустое — `''`, время — «м:сс». */
 export function toDraftValues(values: readonly SetValue[]): DraftValues {
-  return Object.fromEntries(values.map(({ measure, value }) => [measure.id, value === null ? '' : `${value}`]));
+  return Object.fromEntries(
+    values.map(({ measure, value }) => {
+      if (value === null) {
+        return [measure.id, ''];
+      }
+      return [measure.id, measure.kind === 'time' ? formatTime(value) : `${value}`];
+    })
+  );
 }
 
-/** Значение из текста поля: пустой текст — `null`, не число — `NaN`. */
-export function parseDraftValue(text: string): number | null {
+// «мм:сс» или одни цифры: до двух — секунды, от трёх последние две — секунды, остальные — минуты.
+function parseTime(text: string): number {
+  if (/^\d{1,2}$/.test(text)) {
+    return Number(text);
+  }
+
+  const match = /^(\d+):?([0-5]\d)$/.exec(text);
+  return match === null ? Number.NaN : Number(match[1]) * 60 + Number(match[2]);
+}
+
+/** Значение из текста поля: пустой текст — `null`, нечитаемый — `NaN`, время — секунды. */
+export function parseDraftValue({ kind }: Measure, text: string): number | null {
   const trimmed = text.trim();
-  return trimmed.length === 0 ? null : Number(trimmed);
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  return kind === 'time' ? parseTime(trimmed) : Number(trimmed);
+}
+
+/** Текст поля после ввода: верное время — «м:сс», остальное не меняется. */
+export function normalizeDraftValue(measure: Measure, text: string): string {
+  const value = parseDraftValue(measure, text);
+  return measure.kind === 'time' && value !== null && isMeasureValueValid(measure, value) ? formatTime(value) : text;
 }
 
 /** Значения формы для запроса в порядке мер. Корректность значений проверяет вызывающий. */
 export function toSetValueInputs(measures: readonly Measure[], values: DraftValues): SetValueInput[] {
-  return measures.map(({ id }) => ({ measureId: id, value: parseDraftValue(values[id] ?? '') }));
+  return measures.map(measure => ({
+    measureId: measure.id,
+    value: parseDraftValue(measure, values[measure.id] ?? '')
+  }));
 }
 
-/** Ошибка формы: значение меры нельзя сохранить в подходе упражнения. */
-export function describeInvalidValue({ id, name }: Measure, exerciseName: string): string {
-  switch (id) {
-    case REPS_ID: {
-      return `Повторы для «${exerciseName}» должны быть положительным целым числом`;
+/**
+ * Подсказка о пустом или неверном значении: «Повторы — целое число больше 0». `value` — результат `parseDraftValue`:
+ * `NaN` отличает неверную запись времени от пустого и нулевого.
+ */
+export function describeValueHint({ id, name, kind }: Measure, value: number | null): string {
+  switch (kind) {
+    case 'integer': {
+      return `${name} — целое число больше 0`;
     }
-    case WEIGHT_ID: {
-      return `Вес для «${exerciseName}» должен быть неотрицательным числом`;
+    case 'time': {
+      return Number.isNaN(value) ? `${name} — мм:сс, секунды от 00 до 59` : `${name} — больше 0:00`;
     }
-    default: {
-      return `«${name}» для «${exerciseName}» пока не вводится`;
+    case 'decimal': {
+      return id === WEIGHT_ID ? `${name} — число не меньше 0` : `${name} — число больше 0`;
     }
   }
 }

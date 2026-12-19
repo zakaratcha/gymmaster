@@ -13,7 +13,7 @@ import type { Exercise } from '../../services/exercises/exercises.models';
 import { listExercises } from '../../services/exercises/exercises.service';
 import { findExercisePosition } from '../../services/exercises/exercises.utils';
 import type { PlannedExercise } from '../../services/plans/plans.models';
-import { alignSetValues, listUnsupportedMeasures, toDraftValues } from '../../services/setValues/setValues.utils';
+import { alignSetValues, toDraftValues } from '../../services/setValues/setValues.utils';
 import {
   COMPLETION_SUMMARY_UNITS,
   type CompletionSummary
@@ -313,8 +313,7 @@ export const WorkoutSession: FC = observer(() => {
             exerciseId: id,
             exerciseName: name,
             measures,
-            // Подход с мерой без поля заполнить нечем.
-            sets: listUnsupportedMeasures(measures).length === 0 ? [createDraftSet(measures)] : []
+            sets: [createDraftSet(measures)]
           },
           ...this.drafts.slice(position)
         ],

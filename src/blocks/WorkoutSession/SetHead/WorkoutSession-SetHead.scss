@@ -1,5 +1,6 @@
 .WorkoutSession-SetHead {
   display: grid;
+  align-items: end;
   gap: var(--space-xs);
   grid-template-columns: var(--set-row-columns);
 
@@ -8,7 +9,14 @@
   font-size: var(--font-size-xs);
   line-height: 1.4;
 
+  overflow-wrap: anywhere;
+
   > :first-child {
     grid-column: 2;
+  }
+
+  // Подпись единственного поля занимает обе колонки значений, как и само поле.
+  > :only-child {
+    grid-column: 2 / 4;
   }
 }

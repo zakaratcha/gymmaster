@@ -7,12 +7,12 @@ import { isDraftValues, isMeasure, isSetValue } from './setValues.typeguards.ts'
 import {
   alignSetValues,
   areSetsEqual,
-  describeInvalidValue,
   describeMeasureValue,
+  describeValueHint,
   findUnfilledMeasures,
+  formatTime,
   isMeasureValueValid,
-  listFieldMeasures,
-  listUnsupportedMeasures,
+  normalizeDraftValue,
   parseDraftValue,
   toDraftValues,
   toSetValueInputs,
@@ -194,48 +194,179 @@ describe('areSetsEqual', () => {
   });
 });
 
-describe('listUnsupportedMeasures', () => {
-  it('оставляет меры без поля по порядку', () => {
-    expect(listUnsupportedMeasures([time, weight, amplitude, reps])).toEqual([time, amplitude]);
-    expect(listUnsupportedMeasures([weight, reps])).toEqual([]);
-    expect(listUnsupportedMeasures([])).toEqual([]);
+describe('formatTime', () => {
+  it.each([
+    [0, '0:00'],
+    [1, '0:01'],
+    [59, '0:59'],
+    [60, '1:00'],
+    [90, '1:30'],
+    [600, '10:00'],
+    [3599, '59:59'],
+    [6000, '100:00']
+  ])('%i — %s', (seconds, text) => {
+    expect(formatTime(seconds)).toBe(text);
   });
 });
 
-describe('toDraftValues, parseDraftValue, toSetValueInputs', () => {
-  it('переводят значения в строки по id меры', () => {
-    expect(toDraftValues(set([weight, 80.5], [reps, null], [time, 60]).values)).toEqual({
+describe('toDraftValues', () => {
+  it('переводит значения в текст полей по id меры: пустое — пустая строка, время — «м:сс»', () => {
+    expect(toDraftValues(set([weight, 80.5], [reps, null], [time, 60], [hold, 6000]).values)).toEqual({
       weight: '80.5',
       reps: '',
-      time: '60'
+      time: '1:00',
+      'custom-3': '100:00'
     });
+    expect(toDraftValues(set([weight, 0], [time, null]).values)).toEqual({ weight: '0', time: '' });
     expect(toDraftValues([])).toEqual({});
   });
+});
 
+describe('parseDraftValue', () => {
   it.each([
     ['', null],
     ['  ', null],
     ['0', 0],
     [' 80.5 ', 80.5],
     ['-1', -1],
-    ['абв', Number.NaN]
-  ])('текст %j — %s', (text, value) => {
-    expect(parseDraftValue(text)).toBe(value);
+    ['абв', Number.NaN],
+    ['1:30', Number.NaN]
+  ])('число %j — %s', (text, value) => {
+    for (const measure of [weight, reps, distance, amplitude, jumps]) {
+      expect(parseDraftValue(measure, text)).toBe(value);
+    }
   });
 
-  it('возвращают значения в порядке мер: лишние отброшены, недостающие и пустые — null', () => {
+  it.each([
+    ['', null],
+    ['  ', null],
+    ['0', 0],
+    ['00', 0],
+    ['000', 0],
+    ['0:00', 0],
+    ['5', 5],
+    ['45', 45],
+    ['59', 59],
+    ['60', 60],
+    ['90', 90],
+    ['99', 99],
+    ['0:59', 59],
+    ['1:00', 60],
+    ['1:30', 90],
+    ['01:30', 90],
+    [' 1:30 ', 90],
+    ['130', 90],
+    ['0130', 90],
+    ['159', 119],
+    ['10:00', 600],
+    ['75:00', 4500],
+    ['100:00', 6000],
+    ['10000', 6000]
+  ])('время %j — %s', (text, value) => {
+    expect(parseDraftValue(time, text)).toBe(value);
+    expect(parseDraftValue(hold, text)).toBe(value);
+  });
+
+  it.each([
+    '1:5',
+    '1:75',
+    '59:60',
+    '175',
+    '160',
+    'абв',
+    '1:',
+    ':30',
+    '1:300',
+    '1:30:00',
+    '1 30',
+    '1: 30',
+    '-1',
+    '-1:30',
+    '1.5',
+    '1,30',
+    '1e2',
+    '30с'
+  ])('время %j записано неверно', text => {
+    expect(parseDraftValue(time, text)).toBeNaN();
+    expect(parseDraftValue(hold, text)).toBeNaN();
+  });
+});
+
+describe('normalizeDraftValue', () => {
+  it.each([
+    ['45', '0:45'],
+    ['90', '1:30'],
+    ['130', '1:30'],
+    ['0130', '1:30'],
+    ['01:30', '1:30'],
+    [' 1:30 ', '1:30'],
+    ['0:59', '0:59'],
+    ['10000', '100:00'],
+    ['75:00', '75:00']
+  ])('верное время %j — %j', (text, normalized) => {
+    expect(normalizeDraftValue(time, text)).toBe(normalized);
+    expect(normalizeDraftValue(hold, text)).toBe(normalized);
+  });
+
+  it.each(['', '  ', '0', '0:00', '1:5', '1:75', '59:60', '175', 'абв'])(
+    'пустое и неверное время %j — как есть',
+    text => {
+      expect(normalizeDraftValue(time, text)).toBe(text);
+    }
+  );
+
+  it.each([weight, reps, distance, amplitude, jumps])('у меры $name текст не меняется', measure => {
+    for (const text of ['', '90', '130', ' 80.5 ', '08', '-1', 'абв']) {
+      expect(normalizeDraftValue(measure, text)).toBe(text);
+    }
+  });
+});
+
+describe('toSetValueInputs', () => {
+  it('значения в порядке мер: лишние отброшены, недостающие и пустые — null', () => {
     expect(toSetValueInputs([reps, weight, time], { weight: ' 80.5 ', time: '', distance: '100' })).toEqual([
       { measureId: 'reps', value: null },
       { measureId: 'weight', value: 80.5 },
       { measureId: 'time', value: null }
     ]);
+    expect(toSetValueInputs([], { weight: '80' })).toEqual([]);
   });
 
-  it('перевод туда и обратно не меняет значения', () => {
-    const { values } = set([weight, 0], [reps, 8], [amplitude, 45.5], [time, null]);
-    expect(toSetValueInputs([weight, reps, amplitude, time], toDraftValues(values))).toEqual(
+  it('время уходит секундами, разная запись — одно значение', () => {
+    for (const text of ['90', '130', '1:30', '01:30']) {
+      expect(toSetValueInputs([time, hold], { time: text, 'custom-3': text })).toEqual([
+        { measureId: 'time', value: 90 },
+        { measureId: 'custom-3', value: 90 }
+      ]);
+    }
+  });
+
+  it('перевод в текст полей и обратно не меняет значения', () => {
+    const { values } = set([weight, 0], [reps, 8], [amplitude, 45.5], [time, null], [hold, 6000]);
+    expect(toSetValueInputs([weight, reps, amplitude, time, hold], toDraftValues(values))).toEqual(
       values.map(({ measure, value }) => ({ measureId: measure.id, value }))
     );
+  });
+});
+
+describe('describeValueHint', () => {
+  it.each<[Measure, string]>([
+    [weight, 'Вес — число не меньше 0'],
+    [reps, 'Повторы — целое число больше 0'],
+    [distance, 'Дистанция — число больше 0'],
+    [speed, 'Скорость — число больше 0'],
+    [amplitude, 'Амплитуда — число больше 0'],
+    [jumps, 'Прыжки — целое число больше 0']
+  ])('$name', (measure, hint) => {
+    for (const value of [null, 0, -1, Number.NaN]) {
+      expect(describeValueHint(measure, value)).toBe(hint);
+    }
+  });
+
+  it.each([time, hold])('$name: пустое и нулевое — «больше 0:00», неверная запись — формат', measure => {
+    expect(describeValueHint(measure, null)).toBe(`${measure.name} — больше 0:00`);
+    expect(describeValueHint(measure, 0)).toBe(`${measure.name} — больше 0:00`);
+    expect(describeValueHint(measure, Number.NaN)).toBe(`${measure.name} — мм:сс, секунды от 00 до 59`);
   });
 });
 
@@ -270,24 +401,5 @@ describe('isMeasure, isSetValue, isDraftValues', () => {
     for (const value of [null, undefined, 'reps', [], ['8'], { reps: 8 }, { reps: null }]) {
       expect(isDraftValues(value)).toBe(false);
     }
-  });
-});
-
-describe('listFieldMeasures', () => {
-  it('меры с полем — сначала повторы, затем вес, остальных нет', () => {
-    expect(listFieldMeasures([time, weight, amplitude, reps])).toEqual([reps, weight]);
-    expect(listFieldMeasures([weight, time])).toEqual([weight]);
-    expect(listFieldMeasures([time, amplitude])).toEqual([]);
-  });
-});
-
-describe('describeInvalidValue', () => {
-  it.each([
-    [reps, 'Повторы для «Присед» должны быть положительным целым числом'],
-    [weight, 'Вес для «Присед» должен быть неотрицательным числом'],
-    [time, '«Время» для «Присед» пока не вводится'],
-    [amplitude, '«Амплитуда» для «Присед» пока не вводится']
-  ])('$name', (measure, expected) => {
-    expect(describeInvalidValue(measure, 'Присед')).toBe(expected);
   });
 });

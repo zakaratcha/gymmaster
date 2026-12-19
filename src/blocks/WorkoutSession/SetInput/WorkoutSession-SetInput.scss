@@ -1,11 +1,22 @@
 .WorkoutSession-SetInput {
-  min-width: 0;
-
-  &_field_reps {
+  // Поля стоят по два в ряд.
+  &_place_1 {
+    grid-row: 1;
     grid-column: 2;
   }
 
-  &_field_weight {
+  &_place_2 {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  &_place_3 {
+    grid-row: 2;
+    grid-column: 2;
+  }
+
+  &_place_4 {
+    grid-row: 2;
     grid-column: 3;
   }
 
