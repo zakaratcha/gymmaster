@@ -1,5 +1,9 @@
 .WorkoutSession-SetValue {
+  min-width: 0;
+
   color: var(--color-text);
 
   font-size: var(--font-size-md);
+
+  overflow-wrap: anywhere;
 }

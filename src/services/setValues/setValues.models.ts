@@ -12,11 +12,5 @@ export type SetValueInput = {
   readonly value: number | null;
 };
 
-/** Подход с повторами и весом — для объёма и текстов подходов. */
-export type WeightRepsSet = {
-  readonly reps: number;
-  readonly weightKg: number;
-};
-
 /** Значения подхода в форме: текст поля по `id` меры, пустое — `''`, время — как введено, с сервера — «м:сс». */
 export type DraftValues = Readonly<Record<string, string>>;

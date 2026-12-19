@@ -1,8 +1,8 @@
-import { areSetsEqual, toWeightRepsSets } from '../setValues/setValues.utils.ts';
-import { formatSetsText } from '../util/format.utils.ts';
+import { formatSetsText } from '../setValues/setTexts.utils.ts';
+import { areSetsEqual } from '../setValues/setValues.utils.ts';
 import type { PreviousWorkoutComparison, PreviousWorkoutComparisonRow } from './previousWorkoutComparison.models.ts';
 import type { WorkoutExercisePlace } from './workoutComparison.models.ts';
-import { calculateVolumeKg, restoreRemovedExercises } from './workoutComparison.utils.ts';
+import { calculateVolumeKg, compareVolumes, restoreRemovedExercises } from './workoutComparison.utils.ts';
 import type { WorkoutSession, WorkoutSessionExercise } from './workoutSessions.models.ts';
 
 const EMPTY_VALUE = '—';
@@ -62,6 +62,14 @@ function findFirstUnusedPreviousIndex(
   return -1;
 }
 
+function buildVolume(
+  previous: WorkoutSessionExercise | undefined,
+  current?: WorkoutSessionExercise
+): Pick<PreviousWorkoutComparisonRow, 'volume'> {
+  const volumes = compareVolumes(previous?.sets ?? [], current?.sets ?? []);
+  return volumes === undefined ? {} : { volume: { previousKg: volumes.firstKg, currentKg: volumes.secondKg } };
+}
+
 function buildCurrentRow(
   currentExercise: WorkoutSessionExercise,
   previousExercise?: WorkoutSessionExercise
@@ -69,11 +77,9 @@ function buildCurrentRow(
   return {
     exerciseId: currentExercise.exerciseId,
     exerciseName: currentExercise.exerciseName,
-    previousText:
-      previousExercise === undefined ? EMPTY_VALUE : formatSetsText(toWeightRepsSets(previousExercise.sets)),
-    currentText: formatSetsText(toWeightRepsSets(currentExercise.sets)),
-    previousVolumeKg: previousExercise === undefined ? 0 : calculateVolumeKg(previousExercise.sets),
-    currentVolumeKg: calculateVolumeKg(currentExercise.sets)
+    previousText: previousExercise === undefined ? EMPTY_VALUE : formatSetsText(previousExercise.sets),
+    currentText: formatSetsText(currentExercise.sets),
+    ...buildVolume(previousExercise, currentExercise)
   };
 }
 
@@ -81,10 +87,9 @@ function buildPreviousOnlyRow(previousExercise: WorkoutSessionExercise): Previou
   return {
     exerciseId: previousExercise.exerciseId,
     exerciseName: previousExercise.exerciseName,
-    previousText: formatSetsText(toWeightRepsSets(previousExercise.sets)),
+    previousText: formatSetsText(previousExercise.sets),
     currentText: EMPTY_VALUE,
-    previousVolumeKg: calculateVolumeKg(previousExercise.sets),
-    currentVolumeKg: 0
+    ...buildVolume(previousExercise)
   };
 }
 

@@ -33,7 +33,7 @@ export const WorkoutSessionDayDetails: FC<WorkoutSessionDayDetailsProps> = ({
       ) : (
         <ul>
           {draft.sets.map((set, setPosition) => (
-            <WorkoutSessionDaySet key={set.key} set={set} setPosition={setPosition} />
+            <WorkoutSessionDaySet key={set.key} measures={draft.measures} set={set} setPosition={setPosition} />
           ))}
         </ul>
       )}

@@ -14,16 +14,20 @@ type PreviousWorkoutComparisonRowProps = {
 };
 
 export const PreviousWorkoutComparisonRow: FC<PreviousWorkoutComparisonRowProps> = ({ row }) => {
+  const deltaKg = row.volume === undefined ? undefined : row.volume.currentKg - row.volume.previousKg;
+
   return (
     <article className={cnPreviousWorkoutComparisonRow()}>
       <strong>{row.exerciseName}</strong>
       <PreviousWorkoutComparisonLine label='прошлая' value={row.previousText} />
       <PreviousWorkoutComparisonLine label='текущая' value={row.currentText} />
-      <PreviousWorkoutComparisonLine
-        label='Δ объём'
-        tone={toneOfDelta(row.currentVolumeKg - row.previousVolumeKg)}
-        value={formatVolumeDeltaKg(row.currentVolumeKg - row.previousVolumeKg)}
-      />
+      {deltaKg !== undefined && (
+        <PreviousWorkoutComparisonLine
+          label='Δ объём'
+          tone={toneOfDelta(deltaKg)}
+          value={formatVolumeDeltaKg(deltaKg)}
+        />
+      )}
     </article>
   );
 };

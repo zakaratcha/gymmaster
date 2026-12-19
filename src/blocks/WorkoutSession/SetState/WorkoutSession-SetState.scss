@@ -1,6 +1,7 @@
 .WorkoutSession-SetState {
+  // Место задаёт строка с полями, вне её состояние встаёт по порядку разметки.
   grid-row: var(--set-plan-row);
-  grid-column: 4 / -1;
+  grid-column: var(--set-state-column);
 
   padding: 0 var(--space-sm);
 

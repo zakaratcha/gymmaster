@@ -1,9 +1,11 @@
-import { Given, Then, When } from '@cucumber/cucumber';
+import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
-import type { ExerciseHistoryResponse } from '../../../src/services/exerciseHistory/exerciseHistory.models';
-import type { WeightRepsSet } from '../../../src/services/setValues/setValues.models';
+import type {
+  ExerciseHistoryEntry,
+  ExerciseHistoryResponse
+} from '../../../src/services/exerciseHistory/exerciseHistory.models';
 import { createClient } from '../commands/clients/createClient';
 import {
   getExerciseHistory,
@@ -17,7 +19,7 @@ import {
   createWorkoutSession,
   updateWorkoutSession
 } from '../commands/workoutSessions/workoutSessions';
-import { parseWeightRepsSets, toSetInput } from '../utils/setValues';
+import { parseWeightRepsSets, toSetInput, toStoredSet, type WeightRepsSet } from '../utils/setValues';
 import type { ApiWorld } from '../world.api';
 
 const MISSING_EXERCISE_ID = '00000000-0000-0000-0000-000000000000';
@@ -212,6 +214,15 @@ Given('упражнение {string} возвращено из архива че
   await updateExercise(exercise.id, { archived: false });
 });
 
+Given(
+  'упражнению {string} поставлена через API единственная мера {string}',
+  async function (this: ApiWorld, exerciseName: string, measureId: string) {
+    const { id } = requireExercise.call(this, exerciseName);
+    const updated = await updateExercise(id, { measures: [{ id: measureId }] });
+    this.exercises = this.exercises?.map(item => (item.id === id ? updated : item));
+  }
+);
+
 When('я запрашиваю историю упражнения {string} через API', async function (this: ApiWorld, exerciseName: string) {
   const exercise = requireExercise.call(this, exerciseName);
   await readHistory.call(this, requireClientId.call(this), exercise.id);
@@ -281,7 +292,9 @@ Then('история упражнения {string} содержит заверш
   const history = requireHistory.call(this);
   const fixtures = (this.historyFixtures ?? []).filter(fixture => fixture.exerciseName === exerciseName);
   expect(history.entries.map(entry => entry.sessionId)).toEqual(reversed(fixtures.map(fixture => fixture.sessionId)));
-  expect(history.entries.map(entry => entry.sets)).toEqual(reversed(fixtures.map(fixture => [...fixture.sets])));
+  expect(history.entries.map(entry => entry.sets)).toStrictEqual(
+    reversed(fixtures.map(fixture => fixture.sets.map(set => toStoredSet(set))))
+  );
 });
 
 Then('в истории упражнения одна запись с подходами по порядку', function (this: ApiWorld) {
@@ -289,7 +302,7 @@ Then('в истории упражнения одна запись с подхо
   const fixture = this.historyFixtures?.[0];
   expect(history.entries).toHaveLength(1);
   expect(history.entries[0]?.sessionId).toBe(fixture?.sessionId);
-  expect(history.entries[0]?.sets).toEqual(fixture?.sets);
+  expect(history.entries[0]?.sets).toStrictEqual(fixture?.sets.map(set => toStoredSet(set)));
 });
 
 When(
@@ -329,7 +342,38 @@ Then(
       .call(this, exerciseName)
       .entries.filter(entry => entry.sessionId === requireCurrentSessionId.call(this));
     expect(entries).toHaveLength(1);
-    expect(entries[0]?.sets).toEqual(parseWeightRepsSets(setsText));
+    expect(entries[0]?.sets).toStrictEqual(parseWeightRepsSets(setsText).map(set => toStoredSet(set)));
+  }
+);
+
+/** Единственный подход строки истории: меры и значения по порядку, других полей у подхода нет. */
+function expectOnlySet(entry: ExerciseHistoryEntry | undefined, table: DataTable): void {
+  expect(entry?.sets).toHaveLength(1);
+  const [set] = entry?.sets ?? [];
+  expect(Object.keys(set ?? {})).toEqual(['values']);
+  expect(
+    set?.values.map(({ measure, value }) => ({
+      мера: measure.name,
+      id: measure.id,
+      вид: measure.kind,
+      значение: String(value)
+    }))
+  ).toEqual(table.hashes());
+}
+
+Then(
+  'в истории упражнения {string} эта тренировка с единственным подходом только из значений:',
+  function (this: ApiWorld, exerciseName: string, table: DataTable) {
+    const { entries } = requireNamedHistory.call(this, exerciseName);
+    expect(entries.map(entry => entry.sessionId)).toEqual([requireCurrentSessionId.call(this)]);
+    expectOnlySet(entries[0], table);
+  }
+);
+
+Then(
+  'в строке {int} истории упражнения единственный подход только из значений:',
+  function (this: ApiWorld, position: number, table: DataTable) {
+    expectOnlySet(requireHistory.call(this).entries[position - 1], table);
   }
 );
 

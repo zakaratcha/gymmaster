@@ -115,3 +115,63 @@ export async function expectNoHorizontalScrollAround(target: Locator): Promise<v
   });
   expect(scrollable).toEqual([]);
 }
+
+/**
+ * Вокруг текста прокручиваются страница и элементы с `overflow`. Остальные не проверяются: нижняя панель вкладки
+ * тренировки заходит в поля формы, и форма «шире» экрана без всякой прокрутки.
+ */
+async function readScrolledAncestors(text: Locator): Promise<string[]> {
+  return await text.evaluate(element => {
+    const { documentElement, defaultView } = element.ownerDocument;
+    const wide: string[] = [];
+    for (let current: Element | null = element; current !== null; current = current.parentElement) {
+      const canScroll = current === documentElement || defaultView?.getComputedStyle(current).overflowX !== 'visible';
+      if (canScroll && current.scrollWidth > current.clientWidth) {
+        wide.push(`${current.tagName} ${current.className}: ${current.scrollWidth} > ${current.clientWidth}`);
+      }
+    }
+    return wide;
+  });
+}
+
+/** Тексты видны целиком: каждый помещается в экран и свой элемент, горизонтальной прокрутки вокруг нет. */
+export async function expectWholeTexts(texts: Locator, count: number): Promise<void> {
+  await expect(texts).toHaveCount(count);
+  for (const text of await texts.all()) {
+    await text.scrollIntoViewIfNeeded();
+    // Не 1: после прокрутки край текста встаёт на долю пикселя мимо границы.
+    await expect(text).toBeInViewport({ ratio: 0.99 });
+    const overflow = await text.evaluate(element => ({
+      x: element.scrollWidth - element.clientWidth,
+      y: element.scrollHeight - element.clientHeight
+    }));
+    expect(overflow.x, 'текст обрезан по ширине').toBeLessThanOrEqual(0);
+    expect(overflow.y, 'текст обрезан по высоте').toBeLessThanOrEqual(0);
+    expect(await readScrolledAncestors(text), 'горизонтальная прокрутка').toEqual([]);
+  }
+}
+
+/** Прямоугольники строк текста сверху вниз. */
+async function readTextLines(text: Locator): Promise<Box[]> {
+  return await text.evaluate(element => {
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    return [...range.getClientRects()].map(({ x, y, width, height }) => ({ x, y, width, height }));
+  });
+}
+
+/** Номер стоит на уровне первой строки перенесённого текста, все строки текста — правее номера. */
+export async function expectNumberBesideFirstLine(number: Locator, text: Locator): Promise<void> {
+  const [first, ...rest] = await readTextLines(text);
+  if (first === undefined) {
+    throw new Error('У подхода нет текста');
+  }
+  expect(rest.length, 'текст не перенесён: проверять нечего').toBeGreaterThan(0);
+
+  const box = await readBox(number);
+  expect(middle(box)).toBeGreaterThanOrEqual(first.y);
+  expect(middle(box)).toBeLessThanOrEqual(first.y + first.height);
+  for (const line of [first, ...rest]) {
+    expect(line.x).toBeGreaterThanOrEqual(box.x + box.width);
+  }
+}

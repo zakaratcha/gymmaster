@@ -936,7 +936,7 @@ export const WorkoutSession: FC = observer(() => {
             <WorkoutSessionMeta client={client} session={session} />
             <WorkoutComparison clientId={clientId} plan={session.plan} session={session} />
             {session.plan === null && (
-              <WorkoutSessionExerciseList drafts={state.drafts} onOpenHistory={handleOpenHistory} />
+              <WorkoutSessionExerciseList exercises={session.exercises} onOpenHistory={handleOpenHistory} />
             )}
             {state.previousSession !== null && clientId !== undefined && sessionId !== undefined && (
               <WorkoutSessionPrevious clientId={clientId} previous={state.previousSession} sessionId={sessionId} />

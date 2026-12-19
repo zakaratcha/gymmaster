@@ -1,6 +1,8 @@
+import type { SetValue } from '../setValues/setValues.models.ts';
+
 export type ExerciseHistorySet = {
-  readonly reps: number;
-  readonly weightKg: number;
+  /** Меры, их порядок и значения, с которыми тренировка завершена, а не нынешние меры упражнения. */
+  readonly values: readonly SetValue[];
 };
 
 export type ExerciseHistoryEntry = {

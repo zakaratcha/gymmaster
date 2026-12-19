@@ -1,18 +1,13 @@
 .WorkoutSession-SetRow {
   display: grid;
-  align-items: center;
-  gap: var(--space-sm);
-  grid-template-columns: 1.75rem minmax(0, 1fr) auto minmax(0, 1fr) auto auto;
+  // Номер и кнопки стоят напротив поля, а не подписи над ним.
+  align-items: end;
+  gap: var(--space-xs);
+  grid-template-columns: var(--set-row-columns);
 
-  &_editable {
-    // Номер и кнопки стоят напротив поля, а не подписи над ним.
-    align-items: end;
-    gap: var(--space-xs);
-    grid-template-columns: var(--set-row-columns);
-
-    /* Ряд цели и состояния: сразу после полей. */
-    --set-plan-row: 2;
-  }
+  /* Ряд цели и состояния: сразу после полей. Состояние — под кнопками. */
+  --set-plan-row: 2;
+  --set-state-column: 4 / -1;
 
   &_tall {
     --set-plan-row: 3;

@@ -74,57 +74,8 @@ export function formatSessionDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : sessionDateFormatter.format(date);
 }
 
-export function formatWeightKg(value: number): string {
-  return `${Number(value.toFixed(2))}`;
-}
-
 export function formatVolumeKg(value: number): string {
   return `${Number(value.toFixed(1))}`;
-}
-
-function groupSets(
-  sets: readonly { readonly reps: number; readonly weightKg: number }[]
-): { count: number; reps: number; weightKg: number }[] {
-  const groups: { count: number; reps: number; weightKg: number }[] = [];
-  for (const set of sets) {
-    const last = groups.at(-1);
-    if (last !== undefined && last.reps === set.reps && last.weightKg === set.weightKg) {
-      last.count += 1;
-      continue;
-    }
-
-    groups.push({ count: 1, reps: set.reps, weightKg: set.weightKg });
-  }
-
-  return groups;
-}
-
-export function formatSetGroupsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {
-  if (sets.length === 0) {
-    return '—';
-  }
-
-  return groupSets(sets)
-    .map(group => `${group.count}×${group.reps}@${formatWeightKg(group.weightKg)}`)
-    .join(' · ');
-}
-
-export function formatPlanSetGroupsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {
-  if (sets.length === 0) {
-    return '—';
-  }
-
-  const groups = groupSets(sets).map(group => `${group.count}×${group.reps}×${formatWeightKg(group.weightKg)}`);
-  return `${groups.join(' · ')} кг`;
-}
-
-export function formatSetsText(sets: readonly { readonly reps: number; readonly weightKg: number }[]): string {
-  if (sets.length === 0) {
-    return '—';
-  }
-
-  const parts = sets.map(set => `${set.reps}×${formatWeightKg(set.weightKg)}`);
-  return `${parts.join(' · ')} кг`;
 }
 
 export function formatVolumeDeltaKg(value: number): string {

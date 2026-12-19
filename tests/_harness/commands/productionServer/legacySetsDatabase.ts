@@ -6,12 +6,12 @@ import bcrypt from 'bcrypt';
 import Database from 'better-sqlite3';
 
 import type { ExercisesListResponse } from '../../../../src/services/exercises/exercises.models';
-import type { WeightRepsSet } from '../../../../src/services/setValues/setValues.models';
 import type {
   CompletedWorkoutSessionsResponse,
   WorkoutSessionActiveResponse,
   WorkoutSessionResponse
 } from '../../../../src/services/workoutSessions/workoutSessions.models';
+import type { WeightRepsSet } from '../../utils/setValues';
 import type { ProductionServer } from './productionServer';
 import { productionServerUrl, startProductionServer } from './productionServer';
 import { rawLogin } from './rawAuth';

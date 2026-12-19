@@ -3,32 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   formatBodyWeightKg,
   formatPlannedDate,
-  formatPlanSetGroupsText,
   formatSessionDate,
   formatSessionTime,
-  formatSetGroupsText,
-  formatSetsText,
   formatVolumeDeltaKg,
   formatVolumeKg,
-  formatWeightKg,
   formatWorkoutCount,
   getFirstName,
   truncateNotes
 } from './format.utils';
-
-describe('formatWeightKg', () => {
-  it('оставляет целый вес без дробной части', () => {
-    expect(formatWeightKg(80)).toBe('80');
-  });
-
-  it('сохраняет дробный вес', () => {
-    expect(formatWeightKg(82.5)).toBe('82.5');
-  });
-
-  it('округляет хвост дальше двух знаков', () => {
-    expect(formatWeightKg(82.4567)).toBe('82.46');
-  });
-});
 
 describe('formatVolumeKg', () => {
   it('округляет объём до одного знака', () => {
@@ -37,103 +19,6 @@ describe('formatVolumeKg', () => {
 
   it('сохраняет половину', () => {
     expect(formatVolumeKg(1469.5)).toBe('1469.5');
-  });
-});
-
-describe('formatSetsText', () => {
-  it('перечисляет подходы через разделитель', () => {
-    expect(formatSetsText([{ reps: 8, weightKg: 80.5 }])).toBe('8×80.5 кг');
-    expect(
-      formatSetsText([
-        { reps: 8, weightKg: 80.5 },
-        { reps: 10, weightKg: 82.5 }
-      ])
-    ).toBe('8×80.5 · 10×82.5 кг');
-  });
-
-  it('возвращает прочерк для пустого списка', () => {
-    expect(formatSetsText([])).toBe('—');
-  });
-});
-
-describe('formatSetGroupsText', () => {
-  it('сворачивает подряд идущие одинаковые подходы', () => {
-    expect(
-      formatSetGroupsText([
-        { reps: 8, weightKg: 82.5 },
-        { reps: 8, weightKg: 82.5 },
-        { reps: 8, weightKg: 82.5 },
-        { reps: 8, weightKg: 82.5 }
-      ])
-    ).toBe('4×8@82.5');
-  });
-
-  it('группирует только соседние равные подходы', () => {
-    expect(
-      formatSetGroupsText([
-        { reps: 8, weightKg: 80 },
-        { reps: 8, weightKg: 80 },
-        { reps: 6, weightKg: 85 }
-      ])
-    ).toBe('2×8@80 · 1×6@85');
-  });
-
-  it('не объединяет одинаковые подходы не подряд', () => {
-    expect(
-      formatSetGroupsText([
-        { reps: 8, weightKg: 80 },
-        { reps: 6, weightKg: 85 },
-        { reps: 8, weightKg: 80 }
-      ])
-    ).toBe('1×8@80 · 1×6@85 · 1×8@80');
-  });
-
-  it('сохраняет порядок разных вхождений', () => {
-    expect(
-      formatSetGroupsText([
-        { reps: 8, weightKg: 80 },
-        { reps: 5, weightKg: 100 }
-      ])
-    ).toBe('1×8@80 · 1×5@100');
-  });
-
-  it('возвращает прочерк для пустого списка', () => {
-    expect(formatSetGroupsText([])).toBe('—');
-  });
-});
-
-describe('formatPlanSetGroupsText', () => {
-  it('сворачивает подряд идущие одинаковые подходы', () => {
-    expect(
-      formatPlanSetGroupsText([
-        { reps: 8, weightKg: 80 },
-        { reps: 8, weightKg: 80 },
-        { reps: 8, weightKg: 80 }
-      ])
-    ).toBe('3×8×80 кг');
-  });
-
-  it('группирует только соседние равные подходы', () => {
-    expect(
-      formatPlanSetGroupsText([
-        { reps: 8, weightKg: 80 },
-        { reps: 6, weightKg: 85 },
-        { reps: 8, weightKg: 80 }
-      ])
-    ).toBe('1×8×80 · 1×6×85 · 1×8×80 кг');
-  });
-
-  it('сохраняет дробный вес', () => {
-    expect(
-      formatPlanSetGroupsText([
-        { reps: 8, weightKg: 80.5 },
-        { reps: 10, weightKg: 82.5 }
-      ])
-    ).toBe('1×8×80.5 · 1×10×82.5 кг');
-  });
-
-  it('возвращает прочерк для пустого списка', () => {
-    expect(formatPlanSetGroupsText([])).toBe('—');
   });
 });
 

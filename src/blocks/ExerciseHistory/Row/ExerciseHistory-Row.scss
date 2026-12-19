@@ -17,6 +17,8 @@
 
   td:last-child {
     font-weight: 600;
+
+    overflow-wrap: anywhere;
   }
 
   &:last-child td {

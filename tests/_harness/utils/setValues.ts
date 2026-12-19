@@ -1,8 +1,15 @@
 import type { Locator } from 'playwright';
 
+import { defaultMeasures } from '../../../src/services/exercises/exerciseMeasures.models';
 import type { Exercise } from '../../../src/services/exercises/exercises.models';
 import type { PlannedExerciseInput } from '../../../src/services/plans/plans.models';
-import type { SetValue, SetValueInput, WeightRepsSet } from '../../../src/services/setValues/setValues.models';
+import type { SetValue, SetValueInput } from '../../../src/services/setValues/setValues.models';
+
+/** Краткая запись подхода упражнения с мерами «Вес» и «Повторы» для подготовки данных. */
+export type WeightRepsSet = {
+  readonly reps: number;
+  readonly weightKg: number;
+};
 
 type SetWithValues = { readonly values: readonly SetValue[] };
 
@@ -30,6 +37,13 @@ export function toSetInput({ reps, weightKg }: WeightRepsSet): { readonly values
       { measureId: 'weight', value: weightKg },
       { measureId: 'reps', value: reps }
     ]
+  };
+}
+
+/** Тот же подход в ответе API. */
+export function toStoredSet({ reps, weightKg }: WeightRepsSet): SetWithValues {
+  return {
+    values: defaultMeasures.map(measure => ({ measure, value: measure.id === 'weight' ? weightKg : reps }))
   };
 }
 

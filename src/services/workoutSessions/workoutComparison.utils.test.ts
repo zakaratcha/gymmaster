@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { defaultMeasures } from '../exercises/exerciseMeasures.models.ts';
 import type { PlannedWorkout } from '../plans/plans.models.ts';
-import { reps, time, weight, weightRepsValues } from '../setValues/setValues.fixtures.ts';
-import { buildWorkoutComparison, calculateVolumeKg, restoreRemovedExercises } from './workoutComparison.utils.ts';
+import { reps, time, weight, weightRepsInput, weightRepsValues } from '../setValues/setValues.fixtures.ts';
+import {
+  buildWorkoutComparison,
+  calculateVolumeKg,
+  compareVolumes,
+  restoreRemovedExercises
+} from './workoutComparison.utils.ts';
 import type { WorkoutSession, WorkoutSessionExercise, WorkoutSessionSet } from './workoutSessions.models.ts';
 
 function factSet(reps: number, weightKg: number): WorkoutSessionSet {
@@ -60,8 +65,70 @@ describe('calculateVolumeKg', () => {
     ).toBe(0);
   });
 
+  it('берёт значения запроса и подходы с мерами сверх веса и повторов в любом порядке', () => {
+    expect(
+      calculateVolumeKg([
+        { values: weightRepsInput(8, 80.5) },
+        {
+          values: [
+            { measure: time, value: 60 },
+            { measure: reps, value: 10 },
+            { measure: weight, value: 10 }
+          ]
+        },
+        { values: [{ measure: reps, value: 15 }] }
+      ])
+    ).toBe(744);
+  });
+
   it('считает пустой набор нулём', () => {
     expect(calculateVolumeKg([])).toBe(0);
+  });
+});
+
+describe('compareVolumes', () => {
+  const squat = [{ values: weightRepsValues(8, 80) }];
+  const pushups = [{ values: [{ measure: reps, value: 15 }] }];
+  const plank = [{ values: [{ measure: time, value: 60 }] }];
+  const carry = [{ values: [{ measure: weight, value: 20 }] }];
+
+  it('вес и повторы на обеих сторонах — два объёма', () => {
+    expect(compareVolumes(squat, [{ values: weightRepsValues(8, 85) }])).toEqual({ firstKg: 640, secondKg: 680 });
+  });
+
+  it('сторона без подходов — 0 кг', () => {
+    expect(compareVolumes(squat, [])).toEqual({ firstKg: 640, secondKg: 0 });
+    expect(compareVolumes([], squat)).toEqual({ firstKg: 0, secondKg: 640 });
+  });
+
+  it.each([
+    ['повторы', pushups],
+    ['время', plank],
+    ['вес', carry]
+  ])('только %s — объёма нет', (_name, sets) => {
+    expect(compareVolumes(sets, sets)).toBeUndefined();
+    expect(compareVolumes(sets, [])).toBeUndefined();
+    expect(compareVolumes([], sets)).toBeUndefined();
+  });
+
+  it('вес и повторы только на одной из сторон с подходами — объёма нет', () => {
+    expect(compareVolumes(squat, pushups)).toBeUndefined();
+    expect(compareVolumes(plank, squat)).toBeUndefined();
+  });
+
+  it('обе стороны без подходов — объёма нет', () => {
+    expect(compareVolumes([], [])).toBeUndefined();
+  });
+
+  it('пустой вес и вес 0 — объём есть и равен 0', () => {
+    expect(compareVolumes([{ values: weightRepsValues(8, null) }], [{ values: weightRepsValues(8, 0) }])).toEqual({
+      firstKg: 0,
+      secondKg: 0
+    });
+  });
+
+  it('подход без веса среди подходов с весом в объём не входит', () => {
+    expect(compareVolumes([...squat, ...pushups], squat)).toEqual({ firstKg: 640, secondKg: 640 });
   });
 });
 
@@ -71,10 +138,9 @@ describe('buildWorkoutComparison', () => {
     const squat = comparison.rows.find(row => row.exerciseId === 'squat');
 
     expect(squat?.status).toBe('deviated');
-    expect(squat?.planText).toBe('8×80 кг');
-    expect(squat?.factText).toBe('8×82.5 кг');
-    expect(squat?.planVolumeKg).toBe(640);
-    expect(squat?.factVolumeKg).toBe(660);
+    expect(squat?.planText).toBe('80 кг × 8');
+    expect(squat?.factText).toBe('82.5 кг × 8');
+    expect(squat?.volume).toEqual({ planKg: 640, factKg: 660 });
   });
 
   it('отмечает упражнение, которого нет в факте', () => {
@@ -82,8 +148,9 @@ describe('buildWorkoutComparison', () => {
     const bench = comparison.rows.find(row => row.exerciseId === 'bench');
 
     expect(bench?.status).toBe('not_done');
-    expect(bench?.planText).toBe('10×50 кг');
+    expect(bench?.planText).toBe('50 кг × 10');
     expect(bench?.factText).toBe('—');
+    expect(bench?.volume).toEqual({ planKg: 500, factKg: 0 });
   });
 
   it('отмечает совпадение, когда подходы те же', () => {
@@ -110,7 +177,8 @@ describe('buildWorkoutComparison', () => {
     const row = comparison.rows.find(item => item.exerciseId === 'row');
     expect(row?.status).toBe('extra');
     expect(row?.planText).toBe('—');
-    expect(row?.factText).toBe('5×100 кг');
+    expect(row?.factText).toBe('100 кг × 5');
+    expect(row?.volume).toEqual({ planKg: 0, factKg: 500 });
   });
 
   it('считает сводку по плану и по факту', () => {
@@ -150,7 +218,7 @@ describe('buildWorkoutComparison', () => {
     );
 
     expect(comparison.rows.map(row => row.status)).toEqual(['matched', 'extra']);
-    expect(comparison.rows.map(row => row.factText)).toEqual(['8×80 кг', '10×20 кг']);
+    expect(comparison.rows.map(row => row.factText)).toEqual(['80 кг × 8', '20 кг × 10']);
   });
 
   it('разводит два одинаковых упражнения плана по своим фактам', () => {
@@ -182,7 +250,7 @@ describe('buildWorkoutComparison', () => {
     );
 
     expect(comparison.rows.map(row => row.status)).toEqual(['matched', 'matched']);
-    expect(comparison.rows.map(row => row.factText)).toEqual(['8×60 кг', '5×100 кг']);
+    expect(comparison.rows.map(row => row.factText)).toEqual(['60 кг × 8', '100 кг × 5']);
   });
 
   it('не отдаёт точное совпадение ранней строке без своей пары', () => {
@@ -214,7 +282,7 @@ describe('buildWorkoutComparison', () => {
     );
 
     expect(comparison.rows.map(row => row.status)).toEqual(['deviated', 'matched']);
-    expect(comparison.rows.map(row => row.factText)).toEqual(['10×20 кг', '5×100 кг']);
+    expect(comparison.rows.map(row => row.factText)).toEqual(['20 кг × 10', '100 кг × 5']);
   });
 
   it('без точного совпадения берёт первое свободное вхождение того же упражнения', () => {
@@ -246,7 +314,7 @@ describe('buildWorkoutComparison', () => {
     );
 
     expect(comparison.rows.map(row => row.status)).toEqual(['deviated', 'deviated']);
-    expect(comparison.rows.map(row => row.factText)).toEqual(['10×20 кг', '3×40 кг']);
+    expect(comparison.rows.map(row => row.factText)).toEqual(['20 кг × 10', '40 кг × 3']);
   });
 });
 
@@ -365,13 +433,13 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: twoSets,
       removed: [benchFact([[8, 62]], 1)],
       removedRows: [
-        ['10×50 кг', '—', 'not_done'],
-        ['8×60 кг', '8×62 кг', 'deviated']
+        ['50 кг × 10', '—', 'not_done'],
+        ['60 кг × 8', '62 кг × 8', 'deviated']
       ],
       kept: [benchFact([]), benchFact([[8, 62]])],
       keptRows: [
-        ['10×50 кг', '—', 'deviated'],
-        ['8×60 кг', '8×62 кг', 'deviated']
+        ['50 кг × 10', '—', 'deviated'],
+        ['60 кг × 8', '62 кг × 8', 'deviated']
       ]
     },
     {
@@ -379,15 +447,15 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: threeSets,
       removed: [benchFact([[10, 52]]), benchFact([[6, 72]], 1)],
       removedRows: [
-        ['10×50 кг', '10×52 кг', 'deviated'],
-        ['8×60 кг', '—', 'not_done'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '52 кг × 10', 'deviated'],
+        ['60 кг × 8', '—', 'not_done'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ],
       kept: [benchFact([[10, 52]]), benchFact([]), benchFact([[6, 72]])],
       keptRows: [
-        ['10×50 кг', '10×52 кг', 'deviated'],
-        ['8×60 кг', '—', 'deviated'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '52 кг × 10', 'deviated'],
+        ['60 кг × 8', '—', 'deviated'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ]
     },
     {
@@ -395,13 +463,13 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: twoSets,
       removed: [benchFact([[10, 52]])],
       removedRows: [
-        ['10×50 кг', '10×52 кг', 'deviated'],
-        ['8×60 кг', '—', 'not_done']
+        ['50 кг × 10', '52 кг × 10', 'deviated'],
+        ['60 кг × 8', '—', 'not_done']
       ],
       kept: [benchFact([[10, 52]]), benchFact([])],
       keptRows: [
-        ['10×50 кг', '10×52 кг', 'deviated'],
-        ['8×60 кг', '—', 'deviated']
+        ['50 кг × 10', '52 кг × 10', 'deviated'],
+        ['60 кг × 8', '—', 'deviated']
       ]
     },
     {
@@ -409,15 +477,15 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: threeSets,
       removed: [benchFact([[6, 72]], 2)],
       removedRows: [
-        ['10×50 кг', '—', 'not_done'],
-        ['8×60 кг', '—', 'not_done'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '—', 'not_done'],
+        ['60 кг × 8', '—', 'not_done'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ],
       kept: [benchFact([]), benchFact([]), benchFact([[6, 72]])],
       keptRows: [
-        ['10×50 кг', '—', 'deviated'],
-        ['8×60 кг', '—', 'deviated'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '—', 'deviated'],
+        ['60 кг × 8', '—', 'deviated'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ]
     },
     {
@@ -425,15 +493,15 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: threeSets,
       removed: [benchFact([]), benchFact([[6, 72]], 1)],
       removedRows: [
-        ['10×50 кг', '—', 'deviated'],
-        ['8×60 кг', '—', 'not_done'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '—', 'deviated'],
+        ['60 кг × 8', '—', 'not_done'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ],
       kept: [benchFact([]), benchFact([]), benchFact([[6, 72]])],
       keptRows: [
-        ['10×50 кг', '—', 'deviated'],
-        ['8×60 кг', '—', 'deviated'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '—', 'deviated'],
+        ['60 кг × 8', '—', 'deviated'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ]
     },
     {
@@ -441,15 +509,15 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: threeSets,
       removed: [benchFact([], 1), benchFact([[6, 72]], 1)],
       removedRows: [
-        ['10×50 кг', '—', 'not_done'],
-        ['8×60 кг', '—', 'deviated'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '—', 'not_done'],
+        ['60 кг × 8', '—', 'deviated'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ],
       kept: [benchFact([]), benchFact([]), benchFact([[6, 72]])],
       keptRows: [
-        ['10×50 кг', '—', 'deviated'],
-        ['8×60 кг', '—', 'deviated'],
-        ['6×70 кг', '6×72 кг', 'deviated']
+        ['50 кг × 10', '—', 'deviated'],
+        ['60 кг × 8', '—', 'deviated'],
+        ['70 кг × 6', '72 кг × 6', 'deviated']
       ]
     },
     {
@@ -457,13 +525,13 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: twoSets,
       removed: [benchFact([[10, 50]], 1)],
       removedRows: [
-        ['10×50 кг', '10×50 кг', 'matched'],
-        ['8×60 кг', '—', 'not_done']
+        ['50 кг × 10', '50 кг × 10', 'matched'],
+        ['60 кг × 8', '—', 'not_done']
       ],
       kept: [benchFact([]), benchFact([[10, 50]])],
       keptRows: [
-        ['10×50 кг', '10×50 кг', 'matched'],
-        ['8×60 кг', '—', 'deviated']
+        ['50 кг × 10', '50 кг × 10', 'matched'],
+        ['60 кг × 8', '—', 'deviated']
       ]
     },
     {
@@ -471,13 +539,13 @@ describe('buildWorkoutComparison: убранные вхождения повто
       planSets: [[[10, 50]]],
       removed: [benchFact([[5, 40]], 1)],
       removedRows: [
-        ['10×50 кг', '—', 'not_done'],
-        ['—', '5×40 кг', 'extra']
+        ['50 кг × 10', '—', 'not_done'],
+        ['—', '40 кг × 5', 'extra']
       ],
       kept: [benchFact([]), benchFact([[5, 40]])],
       keptRows: [
-        ['10×50 кг', '—', 'deviated'],
-        ['—', '5×40 кг', 'extra']
+        ['50 кг × 10', '—', 'deviated'],
+        ['—', '40 кг × 5', 'extra']
       ]
     }
   ];
@@ -499,8 +567,8 @@ describe('buildWorkoutComparison: убранные вхождения повто
 
   it('место убранного не совпадает точно со строкой плана без подходов', () => {
     expect(toRowValues(buildBenchComparison([[[8, 60]], []], [benchFact([[8, 62]], 1)]))).toEqual([
-      ['8×60 кг', '—', 'not_done'],
-      ['—', '8×62 кг', 'deviated']
+      ['60 кг × 8', '—', 'not_done'],
+      ['—', '62 кг × 8', 'deviated']
     ]);
   });
 
@@ -539,9 +607,15 @@ function buildSingle(
 }
 
 describe('buildWorkoutComparison: подходы без веса или повторов', () => {
-  it('подход без веса показывается с весом 0', () => {
-    expect(buildSingle(reps, [15, 15], [15, 20]).rows).toMatchObject([
-      { planText: '15×0 · 15×0 кг', factText: '15×0 · 20×0 кг', status: 'deviated', planVolumeKg: 0, factVolumeKg: 0 }
+  it('у упражнения только с повторами объёма нет', () => {
+    expect(buildSingle(reps, [15, 15], [15, 20]).rows).toEqual([
+      {
+        exerciseId: 'exercise',
+        exerciseName: 'Упражнение',
+        planText: '15 повт. (2 подхода)',
+        factText: '15 повт., 20 повт.',
+        status: 'deviated'
+      }
     ]);
     expect(buildSingle(reps, [15], [15]).rows[0]?.status).toBe('matched');
   });
@@ -553,13 +627,43 @@ describe('buildWorkoutComparison: подходы без веса или повт
       { ...session, exercises: [{ ...pushups, measures: defaultMeasures, sets: [factSet(15, 0)] }] }
     );
 
-    expect(comparison.rows[0]?.status).toBe('matched');
+    expect(comparison.rows).toEqual([
+      {
+        exerciseId: 'pushups',
+        exerciseName: 'Отжимания',
+        planText: '15 повт.',
+        factText: '0 кг × 15',
+        status: 'matched'
+      }
+    ]);
   });
 
-  it('подхода без повторов нет в тексте, но он считается в числе подходов', () => {
+  it('подход с пустым весом в плане: объём плана — 0', () => {
+    const comparison = buildWorkoutComparison(
+      {
+        ...plan,
+        exercises: [
+          {
+            exerciseId: 'squat',
+            exerciseName: 'Присед',
+            measures: defaultMeasures,
+            sets: [{ values: weightRepsValues(8, null) }]
+          }
+        ]
+      },
+      session
+    );
+
+    expect(comparison.rows).toMatchObject([
+      { planText: '— кг × 8', factText: '82.5 кг × 8', volume: { planKg: 0, factKg: 660 } }
+    ]);
+  });
+
+  it('подход без повторов показан и считается в числе подходов', () => {
     const comparison = buildSingle(time, [60, 60], [60]);
 
-    expect(comparison.rows).toMatchObject([{ planText: '—', factText: '—', status: 'deviated' }]);
+    expect(comparison.rows).toMatchObject([{ planText: '1:00 (2 подхода)', factText: '1:00', status: 'deviated' }]);
+    expect(comparison.rows[0]).not.toHaveProperty('volume');
     expect(comparison.planTotals).toEqual({ exerciseCount: 1, setCount: 2, volumeKg: 0 });
     expect(comparison.factTotals).toEqual({ exerciseCount: 1, setCount: 1, volumeKg: 0 });
   });

@@ -1,0 +1,6 @@
+.WorkoutSession-CompletedSet {
+  display: grid;
+  align-items: baseline;
+  gap: var(--space-sm);
+  grid-template-columns: auto minmax(0, 1fr);
+}

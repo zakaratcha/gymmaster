@@ -42,3 +42,21 @@ Then(
 Then('сравнение показывает, что плана нет', async function (this: CustomWorld) {
   await new WorkoutComparisonBlock(this.page).expectNoPlan();
 });
+
+Then(
+  'строка {string} сравнения показывает объём {string}',
+  async function (this: CustomWorld, exerciseName: string, volume: string) {
+    await new WorkoutComparisonBlock(this.page).expectVolume(exerciseName, volume);
+  }
+);
+
+Then('в строке {string} сравнения нет объёма', async function (this: CustomWorld, exerciseName: string) {
+  await new WorkoutComparisonBlock(this.page).expectNoVolume(exerciseName);
+});
+
+Then(
+  'план и факт {string} в сравнении видны целиком без горизонтальной прокрутки',
+  async function (this: CustomWorld, exerciseName: string) {
+    await new WorkoutComparisonBlock(this.page).expectWholeRow(exerciseName);
+  }
+);

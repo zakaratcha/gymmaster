@@ -37,10 +37,9 @@ describe('buildPreviousWorkoutComparison', () => {
       {
         exerciseId: 'squat',
         exerciseName: 'Присед',
-        previousText: '8×80 кг',
-        currentText: '8×82.5 кг',
-        previousVolumeKg: 640,
-        currentVolumeKg: 660
+        previousText: '80 кг × 8',
+        currentText: '82.5 кг × 8',
+        volume: { previousKg: 640, currentKg: 660 }
       }
     ]);
   });
@@ -66,9 +65,8 @@ describe('buildPreviousWorkoutComparison', () => {
         exerciseId: 'row',
         exerciseName: 'Тяга',
         previousText: '—',
-        currentText: '5×100 кг',
-        previousVolumeKg: 0,
-        currentVolumeKg: 500
+        currentText: '100 кг × 5',
+        volume: { previousKg: 0, currentKg: 500 }
       }
     ]);
   });
@@ -83,10 +81,9 @@ describe('buildPreviousWorkoutComparison', () => {
       {
         exerciseId: 'bench',
         exerciseName: 'Жим',
-        previousText: '10×50 кг',
+        previousText: '50 кг × 10',
         currentText: '—',
-        previousVolumeKg: 500,
-        currentVolumeKg: 0
+        volume: { previousKg: 500, currentKg: 0 }
       }
     ]);
   });
@@ -98,8 +95,8 @@ describe('buildPreviousWorkoutComparison', () => {
     );
 
     expect(comparison.rows.map(row => [row.previousText, row.currentText])).toEqual([
-      ['5×90 кг', '5×100 кг'],
-      ['8×80 кг', '8×80 кг']
+      ['90 кг × 5', '100 кг × 5'],
+      ['80 кг × 8', '80 кг × 8']
     ]);
   });
 
@@ -110,8 +107,8 @@ describe('buildPreviousWorkoutComparison', () => {
     );
 
     expect(comparison.rows.map(row => [row.previousText, row.currentText])).toEqual([
-      ['—', '8×80 кг'],
-      ['6×85 кг', '6×85 кг']
+      ['—', '80 кг × 8'],
+      ['85 кг × 6', '85 кг × 6']
     ]);
   });
 
@@ -180,8 +177,8 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
       removed: [bench([[8, 60]], 1)],
       kept: [bench([]), bench([[8, 60]])],
       rows: [
-        ['8×55 кг', '8×60 кг'],
-        ['10×45 кг', '—']
+        ['55 кг × 8', '60 кг × 8'],
+        ['45 кг × 10', '—']
       ]
     },
     {
@@ -190,9 +187,9 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
       removed: [bench([[10, 50]]), bench([[6, 70]], 1)],
       kept: [bench([[10, 50]]), bench([]), bench([[6, 70]])],
       rows: [
-        ['10×45 кг', '10×50 кг'],
-        ['6×65 кг', '6×70 кг'],
-        ['8×55 кг', '—']
+        ['45 кг × 10', '50 кг × 10'],
+        ['65 кг × 6', '70 кг × 6'],
+        ['55 кг × 8', '—']
       ]
     },
     {
@@ -201,9 +198,9 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
       removed: [bench([[6, 70]], 2)],
       kept: [bench([]), bench([]), bench([[6, 70]])],
       rows: [
-        ['6×65 кг', '6×70 кг'],
-        ['10×45 кг', '—'],
-        ['8×55 кг', '—']
+        ['65 кг × 6', '70 кг × 6'],
+        ['45 кг × 10', '—'],
+        ['55 кг × 8', '—']
       ]
     },
     {
@@ -212,9 +209,9 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
       removed: [bench([]), bench([[6, 70]], 1)],
       kept: [bench([]), bench([]), bench([[6, 70]])],
       rows: [
-        ['10×45 кг', '—'],
-        ['6×65 кг', '6×70 кг'],
-        ['8×55 кг', '—']
+        ['45 кг × 10', '—'],
+        ['65 кг × 6', '70 кг × 6'],
+        ['55 кг × 8', '—']
       ]
     },
     {
@@ -223,8 +220,8 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
       removed: [bench([[10, 45]], 1)],
       kept: [bench([]), bench([[10, 45]])],
       rows: [
-        ['10×45 кг', '10×45 кг'],
-        ['8×55 кг', '—']
+        ['45 кг × 10', '45 кг × 10'],
+        ['55 кг × 8', '—']
       ]
     },
     {
@@ -233,8 +230,8 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
       removed: [bench([[5, 40]], 1)],
       kept: [bench([]), bench([[5, 40]])],
       rows: [
-        ['—', '5×40 кг'],
-        ['10×45 кг', '—']
+        ['—', '40 кг × 5'],
+        ['45 кг × 10', '—']
       ]
     }
   ];
@@ -250,28 +247,28 @@ describe('buildPreviousWorkoutComparison: убранные вхождения п
 
   it('вхождение напротив убранного в прошлой остаётся без пары', () => {
     expect(buildRows([bench([[8, 55]], 1)], [bench([[10, 50]])])).toEqual([
-      ['—', '10×50 кг'],
-      ['8×55 кг', '—']
+      ['—', '50 кг × 10'],
+      ['55 кг × 8', '—']
     ]);
   });
 
   it('места в обеих тренировках: пары по порядку, сами места строк не дают', () => {
-    expect(buildRows([bench([[8, 55]], 1)], [bench([[8, 60]], 1)])).toEqual([['8×55 кг', '8×60 кг']]);
+    expect(buildRows([bench([[8, 55]], 1)], [bench([[8, 60]], 1)])).toEqual([['55 кг × 8', '60 кг × 8']]);
     expect(buildRows([bench([[8, 55]], 1), bench([[6, 65]], 1)], [bench([[10, 50]]), bench([[6, 70]], 1)])).toEqual([
-      ['—', '10×50 кг'],
-      ['6×65 кг', '6×70 кг'],
-      ['8×55 кг', '—']
+      ['—', '50 кг × 10'],
+      ['65 кг × 6', '70 кг × 6'],
+      ['55 кг × 8', '—']
     ]);
   });
 
   it('место убранного не совпадает точно с вхождением без подходов', () => {
     expect(buildRows([bench([[6, 55]], 1)], [bench([[8, 60]]), bench([])])).toEqual([
-      ['—', '8×60 кг'],
-      ['6×55 кг', '—']
+      ['—', '60 кг × 8'],
+      ['55 кг × 6', '—']
     ]);
     expect(buildRows([bench([[8, 55]]), bench([])], [bench([[8, 60]], 1)])).toEqual([
-      ['—', '8×60 кг'],
-      ['8×55 кг', '—']
+      ['—', '60 кг × 8'],
+      ['55 кг × 8', '—']
     ]);
   });
 
@@ -304,19 +301,36 @@ function toTexts(previous: readonly WorkoutSessionExercise[], current: readonly 
   return buildPreviousWorkoutComparison(session('previous', previous), session('current', current)).rows.map(row => [
     row.previousText,
     row.currentText,
-    row.currentVolumeKg - row.previousVolumeKg
+    row.volume
   ]);
 }
 
 describe('buildPreviousWorkoutComparison: подходы без веса или повторов', () => {
-  it('подход без веса показывается с весом 0', () => {
+  it('меры сменились: подходы показаны как записаны, объёма нет', () => {
     const previous = { ...single(reps), measures: defaultMeasures, sets: [factSet(15, 0)] };
 
-    expect(toTexts([previous], [single(reps, 20)])).toEqual([['15×0 кг', '20×0 кг', 0]]);
+    expect(toTexts([previous], [single(reps, 20)])).toEqual([['0 кг × 15', '20 повт.', undefined]]);
+    expect(toTexts([single(reps, 20)], [previous])).toEqual([['20 повт.', '0 кг × 15', undefined]]);
   });
 
-  it('подходов без повторов в тексте нет', () => {
-    expect(toTexts([single(time, 60)], [single(time, 90)])).toEqual([['—', '—', 0]]);
+  it('подходы без повторов показаны, объёма у них нет', () => {
+    expect(toTexts([single(time, 60, 60)], [single(time, 90)])).toEqual([['1:00 (2 подхода)', '1:30', undefined]]);
+    expect(toTexts([], [single(time, 90)])).toEqual([['—', '1:30', undefined]]);
+    expect(toTexts([single(time, 90)], [])).toEqual([['1:30', '—', undefined]]);
+  });
+
+  it('упражнение без подходов с обеих сторон — без объёма', () => {
+    expect(toTexts([single(reps)], [single(reps)])).toEqual([['—', '—', undefined]]);
+  });
+
+  it('объём тренировки — только по подходам с весом и повторами', () => {
+    const comparison = buildPreviousWorkoutComparison(
+      session('previous', [exercise('squat', 'Присед', 8, 80), single(time, 60)]),
+      session('current', [exercise('squat', 'Присед', 8, 85), single(time, 90)])
+    );
+
+    expect(comparison).toMatchObject({ previousVolumeKg: 640, currentVolumeKg: 680 });
+    expect(comparison.rows.map(row => row.volume)).toEqual([{ previousKg: 640, currentKg: 680 }, undefined]);
   });
 
   it('точная пара учитывает время', () => {

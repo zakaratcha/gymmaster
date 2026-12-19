@@ -114,6 +114,17 @@ Then('история показывает строку с датой и подх
   await new ExerciseHistoryBlock(this.page).expectDatedSets(setsText);
 });
 
+Then('в истории упражнения строк: {int}', async function (this: CustomWorld, count: number) {
+  await new ExerciseHistoryBlock(this.page).expectRowCount(count);
+});
+
+Then(
+  'подходы в единственной строке истории видны целиком без горизонтальной прокрутки',
+  async function (this: CustomWorld) {
+    await new ExerciseHistoryBlock(this.page).expectWholeSets();
+  }
+);
+
 Then('экран истории показывает {string}', async function (this: CustomWorld, text: string) {
   await new ExerciseHistoryBlock(this.page).expectEmpty(text);
 });

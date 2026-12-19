@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import { expectWholeTexts } from '../../utils/setLayout';
 
 export class WorkoutComparisonBlock extends Block {
   readonly selectors = {
@@ -11,7 +12,8 @@ export class WorkoutComparisonBlock extends Block {
     summaryLine: '.WorkoutComparison-Summary .WorkoutComparison-Line',
     row: '.WorkoutComparison-Row',
     status: '.WorkoutComparison-Status',
-    line: '.WorkoutComparison-Line',
+    lineLabel: '.WorkoutComparison-LineLabel',
+    lineValue: '.WorkoutComparison-LineValue',
     empty: '.WorkoutComparison-Empty'
   } as const;
 
@@ -35,18 +37,32 @@ export class WorkoutComparisonBlock extends Block {
     const row = this.rowByName(exerciseName);
     await expect(row).toHaveCount(1);
 
-    const lines = row.locator('.WorkoutComparison-Line');
-    await expect(lines.nth(0)).toContainText('план');
-    await expect(lines.nth(0)).toContainText(planText);
-    await expect(lines.nth(1)).toContainText('факт');
-    await expect(lines.nth(1)).toContainText(factText);
+    await expect(row.locator(this.getSelector('lineLabel')).nth(0)).toHaveText('план');
+    await expect(row.locator(this.getSelector('lineLabel')).nth(1)).toHaveText('факт');
+    await expect(row.locator(this.getSelector('lineValue')).nth(0)).toHaveText(planText);
+    await expect(row.locator(this.getSelector('lineValue')).nth(1)).toHaveText(factText);
+  }
+
+  async expectVolume(exerciseName: string, volume: string): Promise<void> {
+    const row = this.rowByName(exerciseName);
+    await expect(row.locator(this.getSelector('lineLabel'))).toHaveText(['план', 'факт', 'объём']);
+    await expect(row.locator(this.getSelector('lineValue')).nth(2)).toHaveText(volume);
+  }
+
+  async expectNoVolume(exerciseName: string): Promise<void> {
+    await expect(this.rowByName(exerciseName).locator(this.getSelector('lineLabel'))).toHaveText(['план', 'факт']);
+  }
+
+  /** План и факт — первые два значения строки; у упражнения с объёмом есть и третье. */
+  async expectWholeRow(exerciseName: string): Promise<void> {
+    await expectWholeTexts(this.rowByName(exerciseName).locator(this.getSelector('lineValue')), 3);
   }
 
   async expectRowAt(rowPosition: number, exerciseName: string, planText: string, factText: string): Promise<void> {
     const row = this.findBySelector('row').nth(rowPosition);
     await expect(row).toContainText(exerciseName);
 
-    const values = row.locator('.WorkoutComparison-LineValue');
+    const values = row.locator(this.getSelector('lineValue'));
     await expect(values.nth(0)).toHaveText(planText);
     await expect(values.nth(1)).toHaveText(factText);
   }
@@ -75,19 +91,5 @@ export class WorkoutComparisonBlock extends Block {
 
   async expectNoPlan(): Promise<void> {
     await expect(this.findBySelector('empty')).toBeVisible();
-  }
-
-  async expectFactSet(setPosition: number, reps: number, weightKg: number): Promise<void> {
-    const factValue = this.findBySelector('row')
-      .first()
-      .locator('.WorkoutComparison-Line')
-      .nth(1)
-      .locator('.WorkoutComparison-LineValue');
-    await expect(factValue).toBeVisible();
-
-    const content = await factValue.textContent();
-    const text = content?.trim() ?? '';
-    const sets = text.endsWith(' кг') ? text.slice(0, -' кг'.length).split(' · ') : [];
-    expect(sets[setPosition], text).toBe(`${reps}×${weightKg}`);
   }
 }

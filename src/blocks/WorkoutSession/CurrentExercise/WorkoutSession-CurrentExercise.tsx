@@ -75,7 +75,6 @@ export const WorkoutSessionCurrentExercise: FC<WorkoutSessionCurrentExerciseProp
         {draft.sets.map((set, setPosition) => (
           <WorkoutSessionSetRow
             disabled={mutationDisabled}
-            editable
             exercisePosition={exercisePosition}
             invalidFields={invalidKeys[set.key]}
             key={set.key}

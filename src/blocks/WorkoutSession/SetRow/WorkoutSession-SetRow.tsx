@@ -2,7 +2,6 @@ import { type FC } from 'react';
 import { cn } from '@bem-react/classname';
 
 import type { Measure } from '../../../services/exercises/exerciseMeasures.models';
-import { describeFilledValues } from '../../../services/workoutSessions/workoutSets.utils';
 import { WorkoutSessionRemoveSet } from '../RemoveSet/WorkoutSession-RemoveSet';
 import { WorkoutSessionSetInput } from '../SetInput/WorkoutSession-SetInput';
 import { WorkoutSessionSetLabel } from '../SetLabel/WorkoutSession-SetLabel';
@@ -10,105 +9,100 @@ import { WorkoutSessionSetMark } from '../SetMark/WorkoutSession-SetMark';
 import { WorkoutSessionSetPlan } from '../SetPlan/WorkoutSession-SetPlan';
 import { WorkoutSessionSetState } from '../SetState/WorkoutSession-SetState';
 import { WorkoutSessionSetTarget } from '../SetTarget/WorkoutSession-SetTarget';
-import { WorkoutSessionSetValue } from '../SetValue/WorkoutSession-SetValue';
 import type { DraftSet, SetAction, SetField } from '../types';
 
 import './WorkoutSession-SetRow.scss';
 
 const cnWorkoutSessionSetRow = cn('WorkoutSession', 'SetRow');
 
-// Только для чтения подход показывается на экране завершённой тренировки.
 type WorkoutSessionSetRowProps = {
+  readonly disabled: boolean;
   readonly exercisePosition: number;
+  // Поля с некорректным значением.
+  readonly invalidFields: readonly SetField[] | undefined;
+  // Меры упражнения в порядке полей.
+  readonly measures: readonly Measure[];
   readonly set: DraftSet;
   readonly setPosition: number;
-} & (
-  | {
-      readonly editable: true;
-      readonly disabled: boolean;
-      // Меры упражнения в порядке полей.
-      readonly measures: readonly Measure[];
-      // Поля с некорректным значением.
-      readonly invalidFields: readonly SetField[] | undefined;
-      onAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
-      onBlur(): void;
-      onChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
-    }
-  | { readonly editable?: false }
-);
+  onAction(action: SetAction, exercisePosition: number, setPosition?: number): void;
+  onBlur(): void;
+  onChange(exercisePosition: number, setPosition: number, field: SetField, value: string): void;
+};
 
-export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = props => {
-  const { exercisePosition, set, setPosition } = props;
-  const measures = props.editable === true ? props.measures : [];
+export const WorkoutSessionSetRow: FC<WorkoutSessionSetRowProps> = ({
+  disabled,
+  exercisePosition,
+  invalidFields,
+  measures,
+  set,
+  setPosition,
+  onAction,
+  onBlur,
+  onChange
+}) => {
   // Больше двух полей не помещаются в один ряд.
   const tall = measures.length > 2;
 
+  // Фокус с клавиатуры идёт по разметке: все поля, затем кнопки, хотя кнопки видны в первом ряду полей.
   return (
-    <div className={cnWorkoutSessionSetRow({ editable: props.editable === true, tall })}>
-      <WorkoutSessionSetLabel compact={props.editable === true} field={props.editable === true}>
+    <div className={cnWorkoutSessionSetRow({ tall })}>
+      <WorkoutSessionSetLabel compact field>
         {setPosition + 1}
       </WorkoutSessionSetLabel>
-      {props.editable === true ? (
-        // Фокус с клавиатуры идёт по разметке: все поля, затем кнопки, хотя кнопки видны в первом ряду полей.
-        <>
-          {measures.map((measure, position) => (
-            <WorkoutSessionSetInput
-              disabled={props.disabled}
+      {measures.map((measure, position) => (
+        <WorkoutSessionSetInput
+          disabled={disabled}
+          exercisePosition={exercisePosition}
+          invalid={invalidFields?.includes(measure.id) === true}
+          key={measure.id}
+          labelled={tall}
+          measure={measure}
+          onBlur={onBlur}
+          onChange={onChange}
+          position={position}
+          setPosition={setPosition}
+          value={set.values[measure.id] ?? ''}
+          wide={measures.length === 1}
+        />
+      ))}
+      {set.target !== null &&
+        (set.status === 'pending' ? (
+          <>
+            <WorkoutSessionSetMark
+              action='done'
+              disabled={disabled}
               exercisePosition={exercisePosition}
-              invalid={props.invalidFields?.includes(measure.id) === true}
-              key={measure.id}
-              labelled={tall}
-              measure={measure}
-              onBlur={props.onBlur}
-              onChange={props.onChange}
-              position={position}
               setPosition={setPosition}
-              value={set.values[measure.id] ?? ''}
-              wide={measures.length === 1}
+              onAction={onAction}
             />
-          ))}
-          {set.target !== null &&
-            (set.status === 'pending' ? (
-              <>
-                <WorkoutSessionSetMark
-                  action='done'
-                  disabled={props.disabled}
-                  exercisePosition={exercisePosition}
-                  setPosition={setPosition}
-                  onAction={props.onAction}
-                />
-                <WorkoutSessionSetMark
-                  action='skip'
-                  disabled={props.disabled}
-                  exercisePosition={exercisePosition}
-                  setPosition={setPosition}
-                  onAction={props.onAction}
-                />
-              </>
-            ) : (
-              <WorkoutSessionSetMark
-                action='unmark'
-                disabled={props.disabled}
-                exercisePosition={exercisePosition}
-                setPosition={setPosition}
-                onAction={props.onAction}
-              />
-            ))}
-          <WorkoutSessionRemoveSet
-            disabled={props.disabled}
+            <WorkoutSessionSetMark
+              action='skip'
+              disabled={disabled}
+              exercisePosition={exercisePosition}
+              setPosition={setPosition}
+              onAction={onAction}
+            />
+          </>
+        ) : (
+          <WorkoutSessionSetMark
+            action='unmark'
+            disabled={disabled}
             exercisePosition={exercisePosition}
             setPosition={setPosition}
-            onAction={props.onAction}
+            onAction={onAction}
           />
-          {set.target !== null && (
-            <WorkoutSessionSetPlan>
-              <WorkoutSessionSetTarget target={set.target} />
-              <WorkoutSessionSetState status={set.status} />
-            </WorkoutSessionSetPlan>
-          )}
-        </>
-      ) : (
-        describeFilledValues(set.values).map(text => <WorkoutSessionSetValue key={text}>{text}</WorkoutSessionSetValue>)
+        ))}
+      <WorkoutSessionRemoveSet
+        disabled={disabled}
+        exercisePosition={exercisePosition}
+        setPosition={setPosition}
+        onAction={onAction}
+      />
+      {set.target !== null && (
+        <WorkoutSessionSetPlan>
+          <WorkoutSessionSetTarget target={set.target} />
+          <WorkoutSessionSetState status={set.status} />
+        </WorkoutSessionSetPlan>
       )}
     </div>
   );

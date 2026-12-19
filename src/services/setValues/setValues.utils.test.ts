@@ -15,8 +15,7 @@ import {
   normalizeDraftValue,
   parseDraftValue,
   toDraftValues,
-  toSetValueInputs,
-  toWeightRepsSets
+  toSetValueInputs
 } from './setValues.utils.ts';
 
 const amplitude: Measure = { id: 'custom-1', name: 'Амплитуда', unit: 'см', kind: 'decimal' };
@@ -125,38 +124,6 @@ describe('findUnfilledMeasures', () => {
 
   it('мера, которой в сохранённом подходе нет, пуста и в нём', () => {
     expect(findUnfilledMeasures(set([reps, 8], [time, null]).values, set([reps, 8]).values)).toEqual([]);
-  });
-});
-
-describe('toWeightRepsSets', () => {
-  it('берёт повторы и вес из значений ответа и значений запроса', () => {
-    expect(
-      toWeightRepsSets([
-        set([weight, 80.5], [reps, 8]),
-        {
-          values: [
-            { measureId: 'reps', value: 10 },
-            { measureId: 'weight', value: 82.5 }
-          ]
-        }
-      ])
-    ).toEqual([
-      { reps: 8, weightKg: 80.5 },
-      { reps: 10, weightKg: 82.5 }
-    ]);
-  });
-
-  it('отсутствующий и пустой вес — нулевой', () => {
-    expect(toWeightRepsSets([set([reps, 15]), set([weight, null], [reps, 12])])).toEqual([
-      { reps: 15, weightKg: 0 },
-      { reps: 12, weightKg: 0 }
-    ]);
-  });
-
-  it('подходов без повторов в результате нет', () => {
-    expect(toWeightRepsSets([set([time, 60]), set([weight, 80], [reps, null]), set(), set([reps, 5])])).toEqual([
-      { reps: 5, weightKg: 0 }
-    ]);
   });
 });
 

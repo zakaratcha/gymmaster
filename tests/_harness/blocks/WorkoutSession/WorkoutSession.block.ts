@@ -4,7 +4,13 @@ import type { Locator, Page as PlaywrightPage, Route } from 'playwright';
 import type { SetValue, SetValueInput } from '../../../../src/services/setValues/setValues.models';
 import { Block } from '../../classes/Block';
 import { expectFullyVisible } from '../../utils/expectFullyVisible';
-import { expectButtonsBesideFirstRow, expectFieldRows, expectLabelsAboveFields } from '../../utils/setLayout';
+import {
+  expectButtonsBesideFirstRow,
+  expectFieldRows,
+  expectLabelsAboveFields,
+  expectNumberBesideFirstLine,
+  expectWholeTexts
+} from '../../utils/setLayout';
 import { findSetField, readSetFields } from '../../utils/setValues';
 import { ExercisePickerBlock } from '../ExercisePicker/ExercisePicker.block';
 
@@ -132,6 +138,8 @@ export class WorkoutSessionBlock extends Block {
     setState: '.WorkoutSession-SetState',
     notice: '.WorkoutSession-Notice',
     setValue: '.WorkoutSession-SetValue',
+    setLabel: '.WorkoutSession-SetLabel',
+    completedSet: '.WorkoutSession-CompletedSet',
     complete: '.WorkoutSession-Complete',
     completeDialog: '.WorkoutSession-CompleteDialog',
     cancel: '.WorkoutSession-Cancel',
@@ -449,7 +457,7 @@ export class WorkoutSessionBlock extends Block {
     await expect(item.locator(this.getSelector('daySet'))).toHaveCount(0);
   }
 
-  /** Подходы раскрытой строки целиком: номер, повторы, вес, состояние. */
+  /** Подходы раскрытой строки целиком: номер, текст, состояние. */
   async expectDaySets(exerciseName: string, sets: readonly (readonly string[])[]): Promise<void> {
     const rows = this.dayDetails(exerciseName).locator(this.getSelector('daySet'));
     await expect(rows).toHaveCount(sets.length);
@@ -1008,14 +1016,6 @@ export class WorkoutSessionBlock extends Block {
     await expect(this.findBySelector('status')).toHaveText('Завершена');
   }
 
-  async expectReadonlyFact(exerciseName: string, reps: number, weightKg: number): Promise<void> {
-    const card = this.findBySelector('exerciseCard').filter({ hasText: exerciseName });
-    await expect(card).toHaveCount(1);
-    const values = card.locator('.WorkoutSession-SetValue');
-    await expect(values.nth(0)).toHaveText(`${reps} повт.`);
-    await expect(values.nth(1)).toHaveText(`${weightKg} кг`);
-  }
-
   async expectPreviousTransition(splitTag: string): Promise<void> {
     const previous = this.findBySelector('previous');
     await expect(previous).toBeVisible();
@@ -1414,11 +1414,43 @@ export class WorkoutSessionBlock extends Block {
     await expectButtonsBesideFirstRow(this.currentSetRow(setPosition), [...actions, /^Удалить подход /]);
   }
 
-  /** Подход завершённой тренировки без плана: все его значения. */
-  async expectReadonlySet(exerciseName: string, setPosition: number, values: readonly string[]): Promise<void> {
-    const card = this.findBySelector('exerciseCard').filter({ hasText: exerciseName });
-    const row = card.locator(this.getSelector('setRow')).nth(setPosition);
-    await expect(row.locator(this.getSelector('setValue'))).toHaveText([...values]);
+  private completedSets(exerciseName: string): Locator {
+    return this.findBySelector('exerciseCard')
+      .filter({ hasText: exerciseName })
+      .locator(this.getSelector('completedSet'));
+  }
+
+  /** Подход завершённой тренировки без плана: номер и текст целиком. */
+  async expectCompletedSet(exerciseName: string, setPosition: number, text: string): Promise<void> {
+    const set = this.completedSets(exerciseName).nth(setPosition);
+    await expect(set.locator('> span')).toHaveText([`${setPosition + 1}`, text]);
+  }
+
+  async expectWholePlanText(): Promise<void> {
+    await expectWholeTexts(this.findBySelector('planContext').locator('span'), 1);
+  }
+
+  async expectWholeTargets(count: number): Promise<void> {
+    await expectWholeTexts(this.currentExercise.locator(this.getSelector('setTarget')), count);
+  }
+
+  /** Тексты подходов видны целиком, номера — на уровне первой строки. */
+  private async expectWholeNumberedSets(sets: Locator, count: number): Promise<void> {
+    await expectWholeTexts(sets.locator(this.getSelector('setValue')), count);
+    for (const set of await sets.all()) {
+      await expectNumberBesideFirstLine(
+        set.locator(this.getSelector('setLabel')),
+        set.locator(this.getSelector('setValue'))
+      );
+    }
+  }
+
+  async expectWholeDaySets(exerciseName: string, count: number): Promise<void> {
+    await this.expectWholeNumberedSets(this.dayDetails(exerciseName).locator(this.getSelector('daySet')), count);
+  }
+
+  async expectWholeCompletedSets(exerciseName: string, count: number): Promise<void> {
+    await this.expectWholeNumberedSets(this.completedSets(exerciseName), count);
   }
 
   async expectSetCount(exerciseName: string, count: number): Promise<void> {

@@ -1,8 +1,10 @@
+import type { ReadyMeasureId } from '../exercises/exerciseMeasures.models.ts';
 import type { PlannedWorkout } from '../plans/plans.models.ts';
+import { formatSetsText } from '../setValues/setTexts.utils.ts';
 import type { SetValue, SetValueInput } from '../setValues/setValues.models.ts';
-import { areSetsEqual, toWeightRepsSets } from '../setValues/setValues.utils.ts';
-import { formatSetsText } from '../util/format.utils.ts';
+import { areSetsEqual } from '../setValues/setValues.utils.ts';
 import type {
+  VolumePair,
   WorkoutComparison,
   WorkoutComparisonRow,
   WorkoutComparisonTotals,
@@ -20,9 +22,43 @@ type ExerciseWithSets = {
 
 const EMPTY_VALUE = '—';
 
-/** Объём подходов: у подхода без повторов или веса он нулевой. */
+/** Значение меры подхода: `undefined` — такой меры у подхода нет, `null` — значение пусто. */
+function findValue({ values }: SetWithValues, id: ReadyMeasureId): number | null | undefined {
+  return values.find(item => ('measure' in item ? item.measure.id : item.measureId) === id)?.value;
+}
+
+/** Объём подходов — вес × повторы; подход без веса или повторов в него не входит. */
 export function calculateVolumeKg(sets: readonly SetWithValues[]): number {
-  return toWeightRepsSets(sets).reduce((total, set) => total + set.reps * set.weightKg, 0);
+  return sets.reduce((total, set) => total + (findValue(set, 'weight') ?? 0) * (findValue(set, 'reps') ?? 0), 0);
+}
+
+// Решают меры, а не числа: у подхода с незаполненным весом объём есть и равен нулю.
+function hasVolume(sets: readonly SetWithValues[]): boolean {
+  return sets.some(set => findValue(set, 'weight') !== undefined && findValue(set, 'reps') !== undefined);
+}
+
+/**
+ * Объёмы двух сторон сравнения. `undefined` — сравнивать нечего: подходов с весом и повторами нет ни на одной стороне
+ * или на одной из них есть только другие подходы. Сторона совсем без подходов — 0 кг.
+ */
+export function compareVolumes(
+  first: readonly SetWithValues[],
+  second: readonly SetWithValues[]
+): VolumePair | undefined {
+  const sides = [first, second].filter(sets => sets.length > 0);
+  if (sides.length === 0 || !sides.every(sets => hasVolume(sets))) {
+    return undefined;
+  }
+
+  return { firstKg: calculateVolumeKg(first), secondKg: calculateVolumeKg(second) };
+}
+
+function buildVolume(
+  planSets: readonly SetWithValues[],
+  factSets: readonly SetWithValues[]
+): Pick<WorkoutComparisonRow, 'volume'> {
+  const volumes = compareVolumes(planSets, factSets);
+  return volumes === undefined ? {} : { volume: { planKg: volumes.firstKg, factKg: volumes.secondKg } };
 }
 
 /**
@@ -96,28 +132,24 @@ function buildPlanRow(
   planExercise: PlannedWorkout['exercises'][number],
   factExercise?: WorkoutSessionExercise
 ): WorkoutComparisonRow {
-  const planVolumeKg = calculateVolumeKg(planExercise.sets);
-
   if (factExercise === undefined) {
     return {
       exerciseId: planExercise.exerciseId,
       exerciseName: planExercise.exerciseName,
-      planText: formatSetsText(toWeightRepsSets(planExercise.sets)),
+      planText: formatSetsText(planExercise.sets),
       factText: EMPTY_VALUE,
       status: 'not_done',
-      planVolumeKg,
-      factVolumeKg: 0
+      ...buildVolume(planExercise.sets, [])
     };
   }
 
   return {
     exerciseId: planExercise.exerciseId,
     exerciseName: factExercise.exerciseName,
-    planText: formatSetsText(toWeightRepsSets(planExercise.sets)),
-    factText: formatSetsText(toWeightRepsSets(factExercise.sets)),
+    planText: formatSetsText(planExercise.sets),
+    factText: formatSetsText(factExercise.sets),
     status: areSetsEqual(planExercise.sets, factExercise.sets) ? 'matched' : 'deviated',
-    planVolumeKg,
-    factVolumeKg: calculateVolumeKg(factExercise.sets)
+    ...buildVolume(planExercise.sets, factExercise.sets)
   };
 }
 
@@ -126,10 +158,9 @@ function buildExtraRow(factExercise: WorkoutSessionExercise): WorkoutComparisonR
     exerciseId: factExercise.exerciseId,
     exerciseName: factExercise.exerciseName,
     planText: EMPTY_VALUE,
-    factText: formatSetsText(toWeightRepsSets(factExercise.sets)),
+    factText: formatSetsText(factExercise.sets),
     status: 'extra',
-    planVolumeKg: 0,
-    factVolumeKg: calculateVolumeKg(factExercise.sets)
+    ...buildVolume([], factExercise.sets)
   };
 }
 

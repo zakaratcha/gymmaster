@@ -183,7 +183,7 @@ describe('buildCompletionSummary: объём', () => {
     ).toBe('644 кг');
   });
 
-  it('подход без веса или повторов входит в процент плана, а его объём — 0', () => {
+  it('подход без веса или повторов входит в процент плана, а в объём — нет', () => {
     const summary = build({
       plan: createPlan([
         plannedExercise('squat', 'Присед', 1),
@@ -199,6 +199,20 @@ describe('buildCompletionSummary: объём', () => {
 
     expect(summary.planCompletion).toBe('100%');
     expect(summary.volume).toBe('644 кг');
+  });
+
+  it('только упражнения без веса или повторов — «0 кг» и без фразы', () => {
+    const summary = build({
+      plan: createPlan([plannedExercise('pushups', 'Отжимания', 1), plannedExercise('plank', 'Планка', 1)]),
+      exercises: [
+        { exerciseId: 'pushups', sets: [{ values: [{ measureId: 'reps', value: 15 }], status: 'done' }] },
+        { exerciseId: 'plank', sets: [{ values: [{ measureId: 'time', value: 60 }], status: 'done' }] }
+      ]
+    });
+
+    expect(summary.planCompletion).toBe('100%');
+    expect(summary.volume).toBe('0 кг');
+    expect(summary.phrase).toBeUndefined();
   });
 
   it('без выполненных подходов — «0 кг» и без фразы', () => {

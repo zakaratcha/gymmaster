@@ -1,5 +1,4 @@
-import type { WeightRepsSet } from '../../../src/services/setValues/setValues.models';
-import { parseWeightRepsSets } from './setValues';
+import { parseWeightRepsSets, type WeightRepsSet } from './setValues';
 
 export type PlanTextExercise = {
   readonly name: string;

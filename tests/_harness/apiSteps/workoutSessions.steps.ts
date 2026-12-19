@@ -2,7 +2,6 @@ import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
-import { toWeightRepsSets } from '../../../src/services/setValues/setValues.utils';
 import type {
   CompletedWorkoutSessionsResponse,
   CompleteWorkoutSessionRequest,
@@ -1031,7 +1030,7 @@ Then('история упражнения плана через API содерж
   const history = await getExerciseHistory(requireClient.call(this), exercise.exerciseId);
   expect(history.entries).toHaveLength(1);
   expect(history.entries[0]?.sessionId).toBe(requireSessionId.call(this));
-  expect(history.entries[0]?.sets).toEqual(toWeightRepsSets(exercise.sets));
+  expect(history.entries[0]?.sets).toStrictEqual(exercise.sets.map(({ values }) => ({ values })));
 });
 
 function requireExerciseByName(this: ApiWorld, name: string): { readonly id: string; readonly name: string } {

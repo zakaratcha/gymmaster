@@ -14,8 +14,17 @@ export type WorkoutComparisonRow = {
   readonly planText: string;
   readonly factText: string;
   readonly status: WorkoutComparisonStatus;
-  readonly planVolumeKg: number;
-  readonly factVolumeKg: number;
+  /** Нет у упражнения, подходы которого объёмом не сравнить: без веса или повторов хотя бы на одной стороне. */
+  readonly volume?: {
+    readonly planKg: number;
+    readonly factKg: number;
+  };
+};
+
+/** Объём подходов упражнения на двух сторонах сравнения. */
+export type VolumePair = {
+  readonly firstKg: number;
+  readonly secondKg: number;
 };
 
 export type WorkoutComparisonTotals = {

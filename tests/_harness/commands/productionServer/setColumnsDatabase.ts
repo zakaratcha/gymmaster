@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import type Database from 'better-sqlite3';
 
 import type { PlannedWorkout, PlansListResponse } from '../../../../src/services/plans/plans.models';
-import type { SetValueInput, WeightRepsSet } from '../../../../src/services/setValues/setValues.models';
+import type { SetValueInput } from '../../../../src/services/setValues/setValues.models';
 import type {
   WorkoutSession,
   WorkoutSessionActiveResponse,
   WorkoutSessionLatestCompletedResponse,
   WorkoutSessionSetStatus
 } from '../../../../src/services/workoutSessions/workoutSessions.models';
+import type { WeightRepsSet } from '../../utils/setValues';
 import {
   createLegacySetsDatabase,
   ensureExercise,

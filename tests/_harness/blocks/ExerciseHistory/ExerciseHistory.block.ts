@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import { expectWholeTexts } from '../../utils/setLayout';
 
 const historyUrl = /\/api\/clients\/[^/]+\/exercise-history\/[^/]+$/;
 
@@ -39,9 +40,18 @@ export class ExerciseHistoryBlock extends Block {
   }
 
   async expectDatedSets(setsText: string): Promise<void> {
-    const row = this.findBySelector('row').filter({ hasText: setsText });
+    const sets = this.page.getByRole('cell', { name: setsText, exact: true });
+    const row = this.findBySelector('row').filter({ has: sets });
     await expect(row).toHaveCount(1);
-    await expect(row).toHaveText(/\d{2}\.\d{2}\.\d{4}/);
+    await expect(row.locator('td')).toHaveText([/^\d{2}\.\d{2}\.\d{4}$/, setsText]);
+  }
+
+  async expectRowCount(count: number): Promise<void> {
+    await expect(this.findBySelector('row')).toHaveCount(count);
+  }
+
+  async expectWholeSets(): Promise<void> {
+    await expectWholeTexts(this.findBySelector('row').locator('td:last-child'), 1);
   }
 
   async expectEmpty(text: string): Promise<void> {

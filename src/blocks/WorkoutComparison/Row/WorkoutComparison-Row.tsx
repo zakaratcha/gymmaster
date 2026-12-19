@@ -16,6 +16,8 @@ type WorkoutComparisonRowProps = {
 };
 
 export const WorkoutComparisonRow: FC<WorkoutComparisonRowProps> = ({ clientId, row }) => {
+  const { volume } = row;
+
   return (
     <article className={cnWorkoutComparisonRow()}>
       <WorkoutComparisonRowHeader
@@ -26,10 +28,12 @@ export const WorkoutComparisonRow: FC<WorkoutComparisonRowProps> = ({ clientId, 
       />
       <WorkoutComparisonLine label='план' value={row.planText} />
       <WorkoutComparisonLine label='факт' value={row.factText} />
-      <WorkoutComparisonLine
-        label='объём'
-        value={`${formatVolumeKg(row.planVolumeKg)} → ${formatVolumeKg(row.factVolumeKg)} кг (${formatVolumeDeltaKg(row.factVolumeKg - row.planVolumeKg)})`}
-      />
+      {volume !== undefined && (
+        <WorkoutComparisonLine
+          label='объём'
+          value={`${formatVolumeKg(volume.planKg)} → ${formatVolumeKg(volume.factKg)} кг (${formatVolumeDeltaKg(volume.factKg - volume.planKg)})`}
+        />
+      )}
     </article>
   );
 };

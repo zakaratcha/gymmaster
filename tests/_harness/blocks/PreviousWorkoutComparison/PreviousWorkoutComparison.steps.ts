@@ -51,3 +51,17 @@ Then('в сравнении с прошлой строк: {int}', async function
 Then('в сравнении с прошлой нет строки {string}', async function (this: CustomWorld, exerciseName: string) {
   await new PreviousWorkoutComparisonBlock(this.page).expectNoRow(exerciseName);
 });
+
+Then(
+  'строка сравнения с прошлой для {string} показывает прошлую {string}, текущую {string} и не показывает объём',
+  async function (this: CustomWorld, exerciseName: string, previousText: string, currentText: string) {
+    await new PreviousWorkoutComparisonBlock(this.page).expectRow(exerciseName, previousText, currentText);
+  }
+);
+
+Then(
+  'прошлая и текущая {string} в сравнении с прошлой видны целиком без горизонтальной прокрутки',
+  async function (this: CustomWorld, exerciseName: string) {
+    await new PreviousWorkoutComparisonBlock(this.page).expectWholeRow(exerciseName);
+  }
+);

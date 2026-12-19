@@ -1,8 +1,7 @@
 import type { Measure } from '../exercises/exerciseMeasures.models.ts';
-import type { DraftValues, SetValue, SetValueInput, WeightRepsSet } from './setValues.models.ts';
+import type { DraftValues, SetValue, SetValueInput } from './setValues.models.ts';
 
 const WEIGHT_ID = 'weight';
-const REPS_ID = 'reps';
 
 /** Значение подходит виду меры: вес не меньше 0, остальные больше 0, целое и время — без дробной части. */
 export function isMeasureValueValid({ id, kind }: Measure, value: unknown): boolean {
@@ -52,17 +51,6 @@ export function findUnfilledMeasures(
 
   const filledIds = new Set(storedDoneValues.filter(({ value }) => value !== null).map(({ measure }) => measure.id));
   return unfilled.filter(({ id }) => filledIds.has(id));
-}
-
-/** Подходы с повторами; отсутствующий вес — нулевой, подходов без повторов в результате нет. */
-export function toWeightRepsSets(
-  sets: readonly { readonly values: readonly (SetValue | SetValueInput)[] }[]
-): WeightRepsSet[] {
-  return sets.flatMap(({ values }) => {
-    const valueById = new Map(values.map(item => ['measure' in item ? item.measure.id : item.measureId, item.value]));
-    const reps = valueById.get(REPS_ID) ?? null;
-    return reps === null ? [] : [{ reps, weightKg: valueById.get(WEIGHT_ID) ?? 0 }];
-  });
 }
 
 // Пустое значение равно отсутствующему, отсутствующий вес — нулевому.

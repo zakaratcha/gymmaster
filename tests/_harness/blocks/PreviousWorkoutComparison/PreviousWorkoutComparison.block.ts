@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import type { Locator, Page as PlaywrightPage } from 'playwright';
 
 import { Block } from '../../classes/Block';
+import { expectWholeTexts } from '../../utils/setLayout';
 
 export class PreviousWorkoutComparisonBlock extends Block {
   readonly selectors = {
@@ -10,6 +11,8 @@ export class PreviousWorkoutComparisonBlock extends Block {
     dates: '.PreviousWorkoutComparison-Dates',
     summary: '.PreviousWorkoutComparison-Summary',
     row: '.PreviousWorkoutComparison-Row',
+    lineLabel: '.PreviousWorkoutComparison-LineLabel',
+    lineValue: '.PreviousWorkoutComparison-LineValue',
     empty: '.PreviousWorkoutComparison-Empty'
   } as const;
 
@@ -51,15 +54,25 @@ export class PreviousWorkoutComparisonBlock extends Block {
     await expect(summary).toContainText(delta);
   }
 
-  async expectRow(exerciseName: string, previousText: string, currentText: string, delta: string): Promise<void> {
+  /** Без `delta` у строки нет и самой подписи «Δ объём». */
+  async expectRow(exerciseName: string, previousText: string, currentText: string, delta?: string): Promise<void> {
     const row = this.rowByName(exerciseName);
     await expect(row).toHaveCount(1);
-    await expect(row).toContainText('прошлая');
-    await expect(row).toContainText(previousText);
-    await expect(row).toContainText('текущая');
-    await expect(row).toContainText(currentText);
-    await expect(row).toContainText('Δ объём');
-    await expect(row).toContainText(delta);
+    await expect(row.locator(this.getSelector('lineLabel'))).toHaveText([
+      'прошлая',
+      'текущая',
+      ...(delta === undefined ? [] : ['Δ объём'])
+    ]);
+    await expect(row.locator(this.getSelector('lineValue'))).toHaveText([
+      previousText,
+      currentText,
+      ...(delta === undefined ? [] : [delta])
+    ]);
+  }
+
+  /** Прошлая, текущая и разница объёма. */
+  async expectWholeRow(exerciseName: string): Promise<void> {
+    await expectWholeTexts(this.rowByName(exerciseName).locator(this.getSelector('lineValue')), 3);
   }
 
   async expectRowAt(
@@ -71,7 +84,7 @@ export class PreviousWorkoutComparisonBlock extends Block {
     const row = this.findBySelector('row').nth(rowPosition);
     await expect(row).toContainText(exerciseName);
 
-    const values = row.locator('.PreviousWorkoutComparison-LineValue');
+    const values = row.locator(this.getSelector('lineValue'));
     await expect(values.nth(0)).toHaveText(previousText);
     await expect(values.nth(1)).toHaveText(currentText);
   }

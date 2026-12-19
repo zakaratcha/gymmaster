@@ -22,7 +22,6 @@ import { ExercisesBlock } from '../Exercises/Exercises.block';
 import { LoginFormBlock } from '../LoginForm/LoginForm.block';
 import { PreviousWorkoutComparisonBlock } from '../PreviousWorkoutComparison/PreviousWorkoutComparison.block';
 import { ShellBlock } from '../Shell/Shell.block';
-import { WorkoutComparisonBlock } from '../WorkoutComparison/WorkoutComparison.block';
 import { type SaveStatusAction, type SetMarkAction, WorkoutSessionBlock } from './WorkoutSession.block';
 
 async function requireExerciseId(exerciseName: string): Promise<string> {
@@ -370,16 +369,9 @@ Then(
 );
 
 Then(
-  'завершённая тренировка содержит в факте подход {int} с повторами {int} и весом {float}',
-  async function (this: CustomWorld, setPosition: number, reps: number, weightKg: number) {
-    await new WorkoutComparisonBlock(this.page).expectFactSet(setPosition - 1, reps, weightKg);
-  }
-);
-
-Then(
   'завершённая тренировка без плана показывает упражнение {string} с повторами {int} и весом {float}',
   async function (this: CustomWorld, exerciseName: string, reps: number, weightKg: number) {
-    await new WorkoutSessionBlock(this.page).expectReadonlyFact(exerciseName, reps, weightKg);
+    await new WorkoutSessionBlock(this.page).expectCompletedSet(exerciseName, 0, `${weightKg} кг × ${reps}`);
   }
 );
 
@@ -706,7 +698,7 @@ Then('в списке упражнений дня не видны подходы
   await new WorkoutSessionBlock(this.page).expectDaySetsHidden(exerciseName);
 });
 
-// Столбцы таблицы: номер, повторы, вес, состояние.
+// Столбцы таблицы: номер, текст, состояние.
 Then(
   'раскрытая строка {string} показывает подходы:',
   async function (this: CustomWorld, exerciseName: string, sets: DataTable) {
@@ -1262,10 +1254,35 @@ Then('поле веса подхода {int} подсвечено как оши�
   await new WorkoutSessionBlock(this.page).expectSetFieldInvalid(setPosition - 1, 'Вес');
 });
 
-// Значения через запятую: «15 повт., 10 кг».
 Then(
   'подход {int} упражнения {string} завершённой тренировки показывает {string}',
-  async function (this: CustomWorld, setPosition: number, exerciseName: string, values: string) {
-    await new WorkoutSessionBlock(this.page).expectReadonlySet(exerciseName, setPosition - 1, values.split(', '));
+  async function (this: CustomWorld, setPosition: number, exerciseName: string, text: string) {
+    await new WorkoutSessionBlock(this.page).expectCompletedSet(exerciseName, setPosition - 1, text);
+  }
+);
+
+Then('план текущего упражнения виден целиком без горизонтальной прокрутки', async function (this: CustomWorld) {
+  await new WorkoutSessionBlock(this.page).expectWholePlanText();
+});
+
+Then(
+  'цели подходов текущего упражнения, всего {int}, видны целиком без горизонтальной прокрутки',
+  async function (this: CustomWorld, count: number) {
+    await new WorkoutSessionBlock(this.page).expectWholeTargets(count);
+  }
+);
+
+// Заодно сверяет номера подходов: они на уровне первой строки текста.
+Then(
+  'подходы раскрытой строки {string}, всего {int}, видны целиком с номером у первой строки текста',
+  async function (this: CustomWorld, exerciseName: string, count: number) {
+    await new WorkoutSessionBlock(this.page).expectWholeDaySets(exerciseName, count);
+  }
+);
+
+Then(
+  'подходы {string} завершённой тренировки, всего {int}, видны целиком с номером у первой строки текста',
+  async function (this: CustomWorld, exerciseName: string, count: number) {
+    await new WorkoutSessionBlock(this.page).expectWholeCompletedSets(exerciseName, count);
   }
 );

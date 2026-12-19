@@ -82,7 +82,10 @@ async function createCompletedSession(
     for (const exercise of exercises) {
       payload.push({
         exerciseId: await requireExerciseId(exercise.name),
-        sets: parseSetGroup(exercise.sets).map(set => toSetInput(set))
+        sets: exercise.sets
+          .split(',')
+          .flatMap(group => parseSetGroup(group))
+          .map(set => toSetInput(set))
       });
     }
 

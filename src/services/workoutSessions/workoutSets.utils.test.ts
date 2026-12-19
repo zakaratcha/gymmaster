@@ -1,26 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Measure } from '../exercises/exerciseMeasures.models.ts';
-import {
-  distance,
-  reps,
-  speed,
-  time,
-  weight,
-  weightRepsDraft,
-  weightRepsValues
-} from '../setValues/setValues.fixtures.ts';
-import type { SetValue } from '../setValues/setValues.models.ts';
+import { weightRepsDraft, weightRepsValues } from '../setValues/setValues.fixtures.ts';
 import type { WorkoutSessionSetStatus, WorkoutSetMark } from './workoutSessions.models.ts';
-import {
-  countPendingSets,
-  describeFilledValues,
-  describeValues,
-  formatTargetText,
-  isExercisePlanClosed,
-  isUnmarkedExercise,
-  skipPendingSets
-} from './workoutSets.utils.ts';
+import { countPendingSets, isExercisePlanClosed, isUnmarkedExercise, skipPendingSets } from './workoutSets.utils.ts';
 
 const target = { values: weightRepsValues(8, 80) };
 
@@ -132,56 +114,5 @@ describe('countPendingSets', () => {
   it('упражнение без подходов и пустой список — 0', () => {
     expect(countPendingSets([{ sets: [] }])).toBe(0);
     expect(countPendingSets([])).toBe(0);
-  });
-});
-
-describe('formatTargetText', () => {
-  const amplitude: Measure = { id: 'custom-1', name: 'Амплитуда', unit: 'см', kind: 'decimal' };
-  const slope: Measure = { id: 'custom-2', name: 'Наклон', kind: 'integer' };
-  const hold: Measure = { id: 'custom-3', name: 'Удержание', kind: 'time' };
-  const one = (measure: Measure, value: number | null): SetValue => ({ measure, value });
-
-  it.each<[string, readonly SetValue[], string]>([
-    ['вес и повторы', weightRepsValues(8, 80.5), '8 × 80.5 кг'],
-    ['повторы и вес', [one(reps, 8), one(weight, 80.5)], '8 × 80.5 кг'],
-    ['нулевой вес', weightRepsValues(8, 0), '8 × 0 кг'],
-    ['вес не задан', weightRepsValues(15, null), '15 × — кг'],
-    ['повторы не заданы', weightRepsValues(null, 80), '— × 80 кг'],
-    ['ни вес, ни повторы не заданы', weightRepsValues(null, null), '— × — кг'],
-    ['только вес', [one(weight, 10)], '10 кг'],
-    ['только повторы', [one(reps, 15)], '15 повт.'],
-    ['только время', [one(time, 90)], '1:30'],
-    ['только дистанция', [one(distance, 1500.5)], '1500.5 м'],
-    ['только скорость', [one(speed, 9.5)], '9.5 км/ч'],
-    ['своя с единицей', [one(amplitude, 45)], 'Амплитуда 45 см'],
-    ['своя без единицы', [one(slope, 3)], 'Наклон 3'],
-    ['своя вида «время»', [one(hold, 90)], 'Удержание 1:30'],
-    [
-      'четыре меры по порядку',
-      [...weightRepsValues(8, 10), one(time, 90), one(amplitude, 45)],
-      '10 кг · 8 повт. · 1:30 · Амплитуда 45 см'
-    ],
-    ['другой порядок мер', [one(time, 90), one(reps, 8), one(weight, 10)], '1:30 · 8 повт. · 10 кг'],
-    ['вес и время', [one(weight, 10), one(time, 60)], '10 кг · 1:00'],
-    ['пустая единственная', [one(time, null)], '—'],
-    ['пустая своя', [one(amplitude, null)], '—'],
-    ['пустые среди заполненных', [one(weight, null), one(reps, 8), one(time, null)], '— · 8 повт. · —'],
-    ['нет мер', [], '—']
-  ])('%s', (_name, values, expected) => {
-    expect(formatTargetText(values)).toBe(expected);
-  });
-});
-
-describe('describeValues и describeFilledValues', () => {
-  it.each([
-    ['повторы и вес', weightRepsDraft('8', '80.5'), ['8 повт.', '80.5 кг'], ['8 повт.', '80.5 кг']],
-    ['вес не введён', weightRepsDraft('15', ''), ['15 повт.', '— кг'], ['15 повт.']],
-    ['ничего не введено', weightRepsDraft('', ''), ['— повт.', '— кг'], ['—']],
-    ['только повторы', { reps: '15' }, ['15 повт.'], ['15 повт.']],
-    ['только вес', { weight: '0' }, ['0 кг'], ['0 кг']],
-    ['только время', { time: '1:00' }, [], ['—']]
-  ])('%s', (_name, values, all, filled) => {
-    expect(describeValues(values)).toEqual(all);
-    expect(describeFilledValues(values)).toEqual(filled);
   });
 });
