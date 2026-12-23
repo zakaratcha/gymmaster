@@ -1,7 +1,9 @@
 import { defineParameterType, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
+import Database from 'better-sqlite3';
 
 import { buildCookieHeader } from '../../../src/services/api/api.utils';
+import type { WorkoutSessionResponse } from '../../../src/services/workoutSessions/workoutSessions.models';
 import { createScenarioTrainerEmail, requireScenarioTrainer } from '../commands/admin/scenarioTrainer';
 import { ensureUserCookies } from '../commands/auth/apiSession';
 import type { TestUsername } from '../commands/auth/testUsers';
@@ -24,6 +26,9 @@ const SESSION_MAX_AGE_SECONDS = '2592000';
 /** Методы, у которых запрос без входа уходит с телом `{}`. */
 const BODY_METHODS = new Set(['POST', 'PATCH', 'PUT']);
 const DEV_SERVER = 'dev-сервер';
+const BYTES_IN_KB = 1024;
+/** Строка стека ошибки в выводе Node: `    at …`, у причины ошибки — с большим отступом. */
+const STACK_LINE = /^\s+at /;
 
 /** Невалидные тела действий администратора: пароль короче 8 символов или неизвестный статус. */
 const INVALID_ADMIN_BODIES: Readonly<Record<string, unknown>> = {
@@ -94,6 +99,28 @@ const createdAccountRouteData: RouteData = {
   }
 };
 
+function requireCreatedAccountClientId(this: ApiWorld): string {
+  if (this.createdAccountClientId === undefined) {
+    throw new Error('У созданной учётки нет клиента');
+  }
+
+  return this.createdAccountClientId;
+}
+
+function createdAccountSessionPath(this: ApiWorld): string {
+  if (this.createdAccountSessionId === undefined) {
+    throw new Error('У клиента созданной учётки нет тренировки');
+  }
+
+  return `/api/clients/${requireCreatedAccountClientId.call(this)}/workout-sessions/${this.createdAccountSessionId}`;
+}
+
+/** JSON-объект с одним строковым полем, длина которого в байтах — ровно `sizeKb` КБ. */
+function jsonBodyOfSize(sizeKb: number): string {
+  const wrapper = JSON.stringify({ name: '' });
+  return JSON.stringify({ name: 'x'.repeat(sizeKb * BYTES_IN_KB - wrapper.length) });
+}
+
 function expectSessionSetCookie(this: ApiWorld, clearing: boolean): ReadonlyMap<string, string> {
   const setCookie = this.sessionSetCookie;
   if (setCookie === undefined) {
@@ -150,6 +177,32 @@ Given('у созданной учётки есть клиент', async function
   this.createdAccountClientId = client.id;
 });
 
+Given('у клиента созданной учётки идёт тренировка', async function (this: ApiWorld) {
+  const response = await sendRawRequest({
+    ...requireCreatedAccount.call(this),
+    method: 'POST',
+    path: `/api/clients/${requireCreatedAccountClientId.call(this)}/workout-sessions`,
+    body: { splitTag: 'ноги' }
+  });
+  expect(response.status, response.text).toBe(201);
+  const { workoutSession } = JSON.parse(response.text) as WorkoutSessionResponse;
+  this.createdAccountSessionId = workoutSession.id;
+});
+
+Given('в БД прод-сервера сценария переименована таблица клиентов', function (this: ApiWorld) {
+  if (this.productionServer === undefined) {
+    throw new Error('Прод-сервер в сценарии не запускался');
+  }
+
+  // Только временная БД прод-сервера сценария: dev-БД не трогается.
+  const sqlite = new Database(this.productionServer.dbPath);
+  try {
+    sqlite.exec('ALTER TABLE clients RENAME TO clients_renamed_by_scenario');
+  } finally {
+    sqlite.close();
+  }
+});
+
 When('я отправляю подготовленный запрос как {роль}', async function (this: ApiWorld, role: TestUsername) {
   if (this.preparedRequest === undefined) {
     throw new Error('Запрос не подготовлен');
@@ -171,6 +224,13 @@ When('я отправляю запрос {string} без входа', async func
     body: BODY_METHODS.has(method) ? {} : undefined
   });
 });
+
+When(
+  'я отправляю запрос {string} без входа с сырым телом {string}',
+  async function (this: ApiWorld, route: string, rawBody: string) {
+    this.httpResponse = await sendRawRequest({ baseUrl: getBaseUrl(), ...parseRoute(route), rawBody });
+  }
+);
 
 When(
   'я как {роль} отправляю невалидный запрос {string}',
@@ -200,6 +260,56 @@ When(
     this.httpResponse = await sendRawRequest({ ...requireCreatedAccount.call(this), ...request });
   }
 );
+
+When(
+  'созданная учётка отправляет запрос {string} с сырым телом {string}',
+  async function (this: ApiWorld, route: string, rawBody: string) {
+    this.httpResponse = await sendRawRequest({ ...requireCreatedAccount.call(this), ...parseRoute(route), rawBody });
+  }
+);
+
+When(
+  'созданная учётка отправляет запрос {string} с JSON-телом размером {int} КБ',
+  async function (this: ApiWorld, route: string, sizeKb: number) {
+    this.httpResponse = await sendRawRequest({
+      ...requireCreatedAccount.call(this),
+      ...parseRoute(route),
+      rawBody: jsonBodyOfSize(sizeKb)
+    });
+  }
+);
+
+When(
+  'созданная учётка отправляет запрос {string} с Content-Encoding {string} и телом {string}',
+  async function (this: ApiWorld, route: string, contentEncoding: string, rawBody: string) {
+    this.httpResponse = await sendRawRequest({
+      ...requireCreatedAccount.call(this),
+      ...parseRoute(route),
+      headers: { 'Content-Encoding': contentEncoding },
+      rawBody
+    });
+  }
+);
+
+When(
+  'созданная учётка завершает эту тренировку с сырым телом {string}',
+  async function (this: ApiWorld, rawBody: string) {
+    this.httpResponse = await sendRawRequest({
+      ...requireCreatedAccount.call(this),
+      method: 'POST',
+      path: `${createdAccountSessionPath.call(this)}/complete`,
+      rawBody
+    });
+  }
+);
+
+When('созданная учётка запрашивает эту тренировку', async function (this: ApiWorld) {
+  this.createdAccountSessionResponse = await sendRawRequest({
+    ...requireCreatedAccount.call(this),
+    method: 'GET',
+    path: createdAccountSessionPath.call(this)
+  });
+});
 
 When(
   'созданная учётка переименовывает клиента в {string} запросом PATCH с Content-Type {string}',
@@ -243,6 +353,31 @@ Then('тело ответа — пустое', function (this: ApiWorld) {
 
 Then('тело ответа ровно {string}', function (this: ApiWorld, text: string) {
   expect(requireHttpResponse.call(this).text).toBe(text);
+});
+
+Then('тело ответа не содержит {string}', function (this: ApiWorld, text: string) {
+  expect(requireHttpResponse.call(this).text).not.toContain(text);
+});
+
+Then('тренировка не завершена', function (this: ApiWorld) {
+  const response = this.createdAccountSessionResponse;
+  if (response === undefined) {
+    throw new Error('Тренировку в сценарии не запрашивали');
+  }
+
+  expect(response.status, response.text).toBe(200);
+  const { workoutSession } = JSON.parse(response.text) as WorkoutSessionResponse;
+  expect(workoutSession.status).toBe('in_progress');
+});
+
+Then('в выводе прод-сервера есть {string} и после него строки стека', function (this: ApiWorld, text: string) {
+  const output = this.productionServer?.output ?? [];
+  const index = output.findIndex(line => line.includes(text));
+  expect(index, output.join('\n')).toBeGreaterThanOrEqual(0);
+  expect(
+    output.slice(index + 1).some(line => STACK_LINE.test(line)),
+    output.join('\n')
+  ).toBe(true);
 });
 
 Then('в JSON ответа поле ok равно false', function (this: ApiWorld) {

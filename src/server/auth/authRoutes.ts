@@ -21,7 +21,9 @@ export const CHANGE_PASSWORD_PATH = '/current-user/password';
 export const authRouter: Router = express.Router();
 
 authRouter.post('/login', async (req, res) => {
-  const body = req.body as { email?: unknown; password?: unknown };
+  // Без тела, с битым JSON или с телом не-объектом — как пустой объект: некорректный ввод, а не 500.
+  const body: { email?: unknown; password?: unknown } =
+    typeof req.body === 'object' && req.body !== null ? (req.body as { email?: unknown; password?: unknown }) : {};
   const clientAddress = readClientAddress(req);
 
   if (typeof body.email !== 'string' || typeof body.password !== 'string') {

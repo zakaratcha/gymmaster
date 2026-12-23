@@ -55,9 +55,40 @@
 - Имя **блока** в коде совпадает с именем компонента (`LoginForm`, `Profile` и т.д.).
 - Строки `className` собираются только через **`cn`** из **`@bem-react/classname`**; селекторы в **`.scss`** соответствуют тому же неймингу (`LoginForm`, `LoginForm-Main`, … для React-схемы пакета). Стили блока оформляются вложенными селекторами по БЭМ-сущностям (`&-Element`, `&_modifier`).
 
+## Сервер: каркас NestJS
+
+Сервер переезжает с Express на NestJS домен за доменом. Пока домены не переехали, старые маршруты Express и Nest работают в одном процессе на одном порту.
+
+### Сборка приложения — `createApp.ts` и `app.module.ts`
+
+- [createApp.ts](../../src/server/createApp.ts): `createApp({ frontend, trustProxy })` — общая сборка прод- ([index.ts](../../src/server/index.ts)) и dev-сервера ([dev.ts](../../src/server/dev.ts)), они различаются только `trustProxy` и отдачей фронтенда. `configureApp` ставит слои по порядку: без `X-Powered-By` и `trust proxy` на экземпляре Express → JSON-парсер (`application/json`, `application/merge-patch+json`; `urlencoded` не разбирается) → слой битого JSON → `cookieParser` → старый `apiRouter` на `/api` → обработчики `frontend` (запросы к `/api` их обходят) → глобальный префикс `api` → `init()`. `NEST_APP_OPTIONS`: без встроенного парсера, `abortOnError: false`, логгер только `warn`, `error`, `fatal`.
+- [app.module.ts](../../src/server/app.module.ts): `AppModule` подключает `DatabaseModule` и `AuthModule`, глобальный фильтр `ApiExceptionFilter` и пайп `StandardSchemaValidationPipe` (отказ схемы — `ValidationError`).
+
+### Общее — `common/`
+
+- [domainErrors.ts](../../src/server/common/domainErrors.ts): `NotFoundError` (404 `{"error":"not_found"}`), `ValidationError` (400 `{"error": текст}`), `ConflictError` (409 `{"error": код}`), `RateLimitedError` (429 `{"error": текст}` и `Retry-After`).
+- [apiException.filter.ts](../../src/server/common/apiException.filter.ts): `ApiExceptionFilter` переводит любую ошибку в JSON — доменную по таблице выше, `HttpException` ниже 500 — статус и код из текста статуса (`bad_request`, `forbidden`, `not_found`, `payload_too_large`, `unsupported_media_type`), остальное — 500 `{"message":"internal_error"}`, а ошибка со стеком — в `console.error`. Сюда же попадают ошибки старых маршрутов и разбора тела.
+- [invalidJsonBody.middleware.ts](../../src/server/common/invalidJsonBody.middleware.ts): битый JSON доходит до маршрута как `null`, маршрут отвечает своей проверкой тела.
+- [validatorSchema.ts](../../src/server/common/validatorSchema.ts): `validatorSchema(validate*Input)` — валидатор как Standard Schema для `@Body({ schema })`; отказ — 400 `{"error": текст валидатора}`.
+
+### `DatabaseModule` и `DatabaseService`
+
+[database.module.ts](../../src/server/db/database.module.ts) — глобальный модуль, экспортирует [DatabaseService](../../src/server/db/database.service.ts): `db` (drizzle) и `sqlite` — то же соединение, что `getDb()` и `getSqlite()` у старых маршрутов.
+
+### Вход: guard, `@Public()` и `@CurrentTrainer()`
+
+- [auth.guard.ts](../../src/server/auth/auth.guard.ts): `AuthGuard` — глобальный guard (`APP_GUARD` в [auth.module.ts](../../src/server/auth/auth.module.ts)). Читает сессию из cookie, без входа — 403 `{"error":"forbidden"}`. Стоит раньше пайпов: вход проверяется до валидации тела.
+- [public.decorator.ts](../../src/server/auth/public.decorator.ts): `@Public()` на обработчике или контроллере открывает маршрут без входа.
+- [currentTrainer.decorator.ts](../../src/server/auth/currentTrainer.decorator.ts): `@CurrentTrainer()` — `AuthContext` вошедшего тренера.
+- Внедряемые классы (`Reflector`, `DatabaseService`) импортируются значением, не `import type`: иначе нет метаданных для внедрения.
+
+### Старые маршруты `apiRouter`
+
+[routes.ts](../../src/server/routes.ts) — маршрутизаторы Express доменов, которые ещё не переехали. Они стоят перед контроллерами Nest: запрос, который они не обработали, идёт дальше к контроллерам и к ответу 404 `{"error":"not_found"}`. Маршрутизатор с `requireAuth` отвечает 403 и на неизвестный путь внутри себя — до переноса домена.
+
 ## Запуск и порты
 
-- **`npm run dev`** — один процесс Express + Vite (HMR фронта, перезапуск процесса при правках через `node --watch`: Node следит за всеми модулями, которые загрузил процесс, в том числе за `vite.config.ts`). Порт по умолчанию **5173**, переопределение переменной **`PORT`**.
+- **`npm run dev`** — один процесс Nest + Vite (HMR фронта, перезапуск процесса при правках через `node --watch`: Node следит за всеми модулями, которые загрузил процесс, в том числе за `vite.config.ts`). Порт по умолчанию **5173**, переопределение переменной **`PORT`**.
 - **`npm run build`** — статика клиента в `dist/client`, прод-сборка сервера в `dist/server` (из `src/server/`), затем [scripts/copy-server-assets.mjs](../../scripts/copy-server-assets.mjs) копирует SQL-миграции в `dist/server/db/migrations`: `migrate.ts` читает их из каталога `migrations` рядом со своим модулем, поэтому сборка не обращается к `src/`.
 - **`npm start`** — прод: API + статика с `dist/client`; порт по умолчанию **3000** (или **`PORT`**), адрес прослушивания по умолчанию **`127.0.0.1`** (или **`GYMMASTER_HOST`**). Окружение разбирает `parseServerConfig` ([serverConfig.utils.ts](../../src/server/serverConfig.utils.ts)); переменные — в README, «Переменные окружения».
 - Служебные команды: **`db:migrate`**, **`db:backup`**, **`admin:create|admin:grant|admin:revoke`** — по исходникам через `node --import ./scripts/register-ts.mjs` (dev и тесты); **`prod:db:migrate`**, **`prod:db:backup`**, **`prod:admin:create|prod:admin:grant|prod:admin:revoke`** — те же модули из `dist/server` через `node`, для установки без dev-зависимостей.

@@ -11,6 +11,8 @@ export type RawHttpRequest = {
   readonly headers?: Readonly<Record<string, string>>;
   /** Тело уходит как `JSON.stringify(body)`; без тела запрос уходит без `Content-Type`. */
   readonly body?: unknown;
+  /** Тело строкой как есть, вместо `body`: например, битый JSON. */
+  readonly rawBody?: string;
   /** Заменяет `Content-Type: application/json` тела. */
   readonly contentType?: string;
 };
@@ -30,18 +32,20 @@ export async function sendRawRequest({
   cookie,
   headers,
   body,
+  rawBody,
   contentType
 }: RawHttpRequest): Promise<RawHttpResponse> {
+  const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     redirect: 'manual',
     headers: {
       ...(baseUrl === getBaseUrl() && defaultScenarioAddressHeaders()),
-      ...(body !== undefined && { 'Content-Type': contentType ?? 'application/json' }),
+      ...(payload !== undefined && { 'Content-Type': contentType ?? 'application/json' }),
       ...(cookie !== undefined && { Cookie: cookie }),
       ...headers
     },
-    body: body === undefined ? undefined : JSON.stringify(body)
+    body: payload
   });
 
   return { status: response.status, headers: response.headers, text: await response.text() };

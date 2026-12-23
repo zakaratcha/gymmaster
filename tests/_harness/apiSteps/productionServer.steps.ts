@@ -1,4 +1,5 @@
 import { isIP } from 'node:net';
+import { stripVTControlCharacters } from 'node:util';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
@@ -26,6 +27,8 @@ import { parseSetCookieAttributes } from '../utils/setCookie';
 import type { ApiWorld } from '../world.api';
 
 const LOOPBACK = '127.0.0.1';
+const STACK_LINE_PREFIX = '    at ';
+const NEST_LOGGER_MARK = '[Nest]';
 
 async function ensureProductionServer(this: ApiWorld): Promise<ProductionServer> {
   this.productionServer ??= await prepareProductionServer();
@@ -239,6 +242,14 @@ Then('прод-сервер завершается с ненулевым код�
   const server = requireProductionServer.call(this);
   expectExitedWithError.call(this, `Не удалось слушать 127.0.0.1:${String(server.port)}`);
   expect(server.output.join('\n')).toContain('EADDRINUSE');
+});
+
+Then('в выводе прод-сервера нет стека ошибки', function (this: ApiWorld) {
+  const { output } = requireProductionServer.call(this);
+  const stackLines = output
+    .map(line => stripVTControlCharacters(line))
+    .filter(line => line.startsWith(STACK_LINE_PREFIX) || line.includes(NEST_LOGGER_MARK));
+  expect(stackLines, output.join('\n')).toEqual([]);
 });
 
 Then('в логе прод-сервера нет строки о прослушивании адреса', function (this: ApiWorld) {

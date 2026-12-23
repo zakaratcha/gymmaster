@@ -15,7 +15,9 @@ import {
   loginScenarioTrainerWithSpoofedAddress,
   loginWithJsonFromAddress
 } from '../commands/auth/loginFromAddress';
-import { assignSameNetwork, DEFAULT_ADDRESS_ALIAS } from '../commands/auth/scenarioAddresses';
+import { assignSameNetwork, DEFAULT_ADDRESS_ALIAS, scenarioAddress } from '../commands/auth/scenarioAddresses';
+import { type RawHttpResponse, sendRawRequest } from '../commands/httpContract/rawRequest';
+import { getBaseUrl } from '../config/env';
 import { readApiErrorMessage } from '../utils/apiError';
 import type { ApiWorld } from '../world.api';
 
@@ -33,6 +35,19 @@ async function recordLogin(this: ApiWorld, login: () => Promise<AuthResult>): Pr
     this.authResult = undefined;
     this.lastError = error;
   }
+}
+
+const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+
+/** Вход сырым запросом с адреса сценария: тело строкой как есть или без тела. */
+async function loginRawFromAddress(alias: string, rawBody?: string): Promise<RawHttpResponse> {
+  return await sendRawRequest({
+    baseUrl: getBaseUrl(),
+    method: 'POST',
+    path: '/api/login',
+    headers: { 'X-Forwarded-For': scenarioAddress(alias) },
+    rawBody
+  });
 }
 
 Given('выполнено {int} входов в созданную учётку с паролем {string}', async function (times: number, password: string) {
@@ -140,6 +155,28 @@ When(
 
 When('с адреса {word} выполняется вход с телом JSON:', async function (this: ApiWorld, alias: string, json: string) {
   await recordLogin.call(this, () => loginWithJsonFromAddress(alias, json));
+});
+
+When('с адреса {word} выполняется вход без тела', async function (this: ApiWorld, alias: string) {
+  this.httpResponse = await loginRawFromAddress(alias);
+});
+
+When(
+  'с адреса {word} выполняется вход с сырым телом {string}',
+  async function (this: ApiWorld, alias: string, rawBody: string) {
+    this.httpResponse = await loginRawFromAddress(alias, rawBody);
+  }
+);
+
+Then('ответ входа — 200 ровно с телом {string}', function (this: ApiWorld, body: string) {
+  const response = this.httpResponse;
+  if (response === undefined) {
+    throw new Error('В сценарии не было сырого входа');
+  }
+
+  expect(response.status, response.text).toBe(200);
+  expect(response.headers.get('content-type')).toBe(JSON_CONTENT_TYPE);
+  expect(response.text).toBe(body);
 });
 
 Then('оба входа через API неуспешны с ошибкой {string}', function (this: ApiWorld, error: string) {

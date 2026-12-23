@@ -1,15 +1,13 @@
 import { isIPv6 } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import cookieParser from 'cookie-parser';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 
-import { CHANGE_PASSWORD_PATH } from './auth/authRoutes.ts';
 import { configureSessionCookie } from './auth/sessionStore.ts';
+import { createApp, InvalidTrustProxyError } from './createApp.ts';
 import { findExposedDevTrainerEmails } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
-import { acceptInvalidJsonBody } from './middleware/acceptInvalidJsonBody.ts';
-import { apiRouter } from './routes.ts';
 import type { ServerConfig } from './serverConfig.models.ts';
 import { parseServerConfig } from './serverConfig.utils.ts';
 
@@ -43,33 +41,37 @@ if (exposedDevTrainerEmails.length > 0) {
   );
 }
 
-const app = express();
-app.disable('x-powered-by');
-if (config.trustProxy.length > 0) {
+async function createServerApp(): Promise<NestExpressApplication> {
   try {
-    app.set('trust proxy', config.trustProxy);
+    return await createApp({
+      trustProxy: config.trustProxy.length > 0 ? config.trustProxy : undefined,
+      frontend: [
+        express.static(clientDir, { index: false }),
+        (_req, res) => {
+          res.sendFile(path.join(clientDir, 'index.html'));
+        }
+      ]
+    });
   } catch (error) {
-    console.error(
-      `Некорректная переменная окружения GYMMASTER_TRUST_PROXY: ${error instanceof Error ? error.message : String(error)}`
-    );
+    if (error instanceof InvalidTrustProxyError) {
+      console.error(`Некорректная переменная окружения GYMMASTER_TRUST_PROXY: ${error.message}`);
+    } else {
+      console.error(error);
+    }
     process.exit(1);
   }
 }
-app.use(express.json({ type: ['application/json', 'application/merge-patch+json'] }));
-app.use(`/api${CHANGE_PASSWORD_PATH}`, acceptInvalidJsonBody);
-app.use(cookieParser());
-app.use('/api', apiRouter);
-app.use(express.static(clientDir, { index: false }));
-app.use((_req, res) => {
-  res.sendFile(path.join(clientDir, 'index.html'));
-});
 
-app.listen(config.port, config.host, error => {
-  if (error !== undefined) {
-    console.error(`Не удалось слушать ${config.host}:${config.port}: ${error.message}`);
-    process.exit(1);
-  }
+const app = await createServerApp();
 
-  const host = isIPv6(config.host) ? `[${config.host}]` : config.host;
-  console.info(`GymMaster http://${host}:${config.port}`);
-});
+try {
+  await app.listen(config.port, config.host);
+} catch (error) {
+  console.error(
+    `Не удалось слушать ${config.host}:${config.port}: ${error instanceof Error ? error.message : String(error)}`
+  );
+  process.exit(1);
+}
+
+const host = isIPv6(config.host) ? `[${config.host}]` : config.host;
+console.info(`GymMaster http://${host}:${config.port}`);

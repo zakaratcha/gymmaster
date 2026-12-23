@@ -45,6 +45,10 @@ export class ApiWorld extends World {
   createdAccountCookie?: string;
   /** Клиент созданной учётки на её сервере. */
   createdAccountClientId?: string;
+  /** Тренировка клиента созданной учётки на её сервере. */
+  createdAccountSessionId?: string;
+  /** Ответ на чтение этой тренировки. */
+  createdAccountSessionResponse?: RawHttpResponse;
   /** База прод-сервера, созданная схемой до появления состояний подходов. */
   legacySetsDatabase?: LegacySetsDatabase;
   /** Ответы прод-сервера на чтение тренировок такой базы. */
