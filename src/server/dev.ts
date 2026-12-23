@@ -34,6 +34,8 @@ async function main(): Promise<void> {
 
   const vite = await createViteServer({
     configFile: path.join(root, 'vite.config.ts'),
+    // Конфиг импортирует сам Node: при сборке во временный файл, который Vite удаляет, `node --watch` перезапускает сервер по кругу.
+    configLoader: 'native',
     root,
     server: { middlewareMode: true },
     appType: 'spa'

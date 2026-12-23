@@ -13,6 +13,7 @@ import {
   findLastAuthJournalRecord,
   parseAuthJournalLine
 } from '../auth/authJournal';
+import { sourceProcessArgs } from '../sourceProcess/sourceProcess';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 /** Префикс временных каталогов блока: по нему видно, что каталоги удалены. */
@@ -22,7 +23,7 @@ const ADMIN_CLI_ENTRY = 'src/server/trainers/adminCli.ts';
 export const LISTENING_LINE_PREFIX = 'GymMaster http://';
 const START_TIMEOUT_MS = 20_000;
 const STOP_TIMEOUT_MS = 5000;
-/** Переменные окружения, которые задаёт только сценарий; `NODE_OPTIONS` — чтобы не грузить `tsx` второй раз. */
+/** Переменные окружения, которые задаёт только сценарий; `NODE_OPTIONS` — загрузчик TypeScript потомку подключает `sourceProcessArgs`. */
 const STRIPPED_ENV = new Set(['NODE_ENV', 'PORT', 'NODE_OPTIONS']);
 const STRIPPED_ENV_PREFIX = 'GYMMASTER_';
 
@@ -112,7 +113,7 @@ export async function createProductionAccount(
   email: string,
   password: string
 ): Promise<void> {
-  const child = spawn(process.execPath, ['--import', 'tsx', ADMIN_CLI_ENTRY, 'create', email], {
+  const child = spawn(process.execPath, sourceProcessArgs(ADMIN_CLI_ENTRY, ['create', email]), {
     cwd: ROOT,
     env: childEnv(server, {}),
     stdio: ['pipe', 'pipe', 'pipe']
@@ -168,7 +169,7 @@ function waitForStart(server: ProductionServer, child: ChildProcess): Promise<Pr
   });
 }
 
-/** Запускает `node --import tsx src/server/index.ts` и ждёт строки о прослушивании или выхода процесса. */
+/** Запускает `src/server/index.ts` по исходникам и ждёт строки о прослушивании или выхода процесса. */
 export async function startProductionServer(
   server: ProductionServer,
   vars: Readonly<Record<string, string>> = {}
@@ -177,7 +178,7 @@ export async function startProductionServer(
     throw new Error('Прод-сервер сценария уже запущен');
   }
 
-  const child = spawn(process.execPath, ['--import', 'tsx', PRODUCTION_SERVER_ENTRY], {
+  const child = spawn(process.execPath, sourceProcessArgs(PRODUCTION_SERVER_ENTRY), {
     cwd: ROOT,
     env: childEnv(server, vars),
     stdio: ['ignore', 'pipe', 'pipe']

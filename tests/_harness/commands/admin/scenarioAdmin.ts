@@ -12,6 +12,7 @@ import type {
 import { loginWithCredentials } from '../auth/apiSession';
 import { DEFAULT_ADDRESS_ALIAS, fromScenarioAddress } from '../auth/scenarioAddresses';
 import { requestWithEmailSession } from '../requestAs';
+import { sourceProcessArgs, sourceProcessEnv } from '../sourceProcess/sourceProcess';
 import {
   createScenarioTrainerEmail,
   requireScenarioTrainer,
@@ -33,7 +34,10 @@ export function resetScenarioAdmin(): void {
 
 /** Роль platform_admin выдаётся только через CLI; он пишет в ту же dev-БД, что и сервер. */
 async function grantPlatformAdmin(email: string): Promise<void> {
-  await execFileAsync('npx', ['tsx', 'src/server/trainers/adminCli.ts', 'grant', email], { cwd: ROOT });
+  await execFileAsync(process.execPath, sourceProcessArgs('src/server/trainers/adminCli.ts', ['grant', email]), {
+    cwd: ROOT,
+    env: sourceProcessEnv()
+  });
 }
 
 /**

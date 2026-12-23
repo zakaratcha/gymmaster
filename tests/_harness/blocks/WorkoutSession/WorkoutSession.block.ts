@@ -1635,7 +1635,7 @@ export class WorkoutSessionBlock extends Block {
   }
 
   // Браузер без окна не скрывает страницу, не закрывая её: подменяется состояние и отправляется событие.
-  // Свойство задано значением: функцию-геттер tsx обернул бы в хелпер, которого нет на странице.
+  // Свойство задано значением: функцию-геттер компилятор TypeScript в обвязке мог бы обернуть в хелпер, которого нет на странице.
   async hidePage(): Promise<void> {
     await this.page.locator(':root').evaluate(root => {
       const page = root.ownerDocument;
