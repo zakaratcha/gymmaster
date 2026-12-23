@@ -6,15 +6,17 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports`, чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`.
+Образец — `src/server/clients/`. Параметр запроса и транзакции — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля и внутренний провайдер — по `src/server/measures/` и `src/server/setValues/`. Мост, в том числе мост сервиса с зависимостями, — по `src/server/exercises/exercises.bridge.ts` и `src/server/measures/measures.bridge.ts`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports` — по `src/server/exerciseHistory/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`. Модуль с двумя контроллерами и перевод нарушения уникального индекса в конфликт — по `src/server/workoutSessions/`.
 
-- Область применения: домены на модуле Nest и перенос домена на Nest. Старые домены в `apiRouter` (`src/server/routes.ts`) пока устроены по-прежнему. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
+- Область применения: домены на модуле Nest и перенос домена на Nest. В `apiRouter` (`src/server/routes.ts`) остался только вход, он устроен по-прежнему до своего переноса. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
 
   ```ts
   @Module({ controllers: [ClientsController], providers: [ClientsService] })
   export class ClientsModule {}
   ```
+
+- Домен с двумя префиксами путей — один модуль и один сервис, по контроллеру на префикс: `workoutSessions.controller.ts` (`clients/:clientId/workout-sessions`) и `activeWorkoutSessions.controller.ts` (`workout-sessions`, `ActiveWorkoutSessionsController`) в `WorkoutSessionsModule`.
 
 - Модуль без маршрутов — часть сервера, которую вызывают другие домены: контроллера и `bruno/` нет, сервис — в `exports`. Модуль подключается в `AppModule`, как и остальные.
 
@@ -88,7 +90,7 @@ alwaysApply: false
   ```
 
 - Отказ — доменная ошибка из `common/domainErrors.ts`, а не пустое значение: `throw new NotFoundError()`. В HTTP её переводит `ApiExceptionFilter`.
-- Если для другого домена отсутствие записи — обычный случай, а не отказ, чтение с `undefined` — отдельный синхронный метод (`PlansService.findOptional`: тренировкам план нужен «если есть»). `findOne` для маршрута опирается на него и бросает `NotFoundError`. Мост отдаёт метод с `undefined`, ошибки не перехватывает.
+- Если для другого домена отсутствие записи — обычный случай, а не отказ, чтение с `undefined` — отдельный синхронный метод (`PlansService.findOptional`: тренировкам план нужен «если есть»). `findOne` для маршрута опирается на него и бросает `NotFoundError`.
 
   ```ts
   findOne(trainer: AuthContext, clientId: string, planId: string): PlanResponse {
@@ -163,15 +165,20 @@ alwaysApply: false
     .immediate();
   ```
 
-- Метод сервиса нужен доменам, которые ещё на старых маршрутах, — мост `<domain>.bridge.ts`: функция с прежней сигнатурой создаёт сервис при вызове и вызывает метод, логики в мосте нет. Сервис создаётся внутри функции, не при импорте: БД открывается после того, как задан путь к ней и выполнены миграции. Код на Nest мост не импортирует; мост удаляется с переносом последнего потребителя.
+- Метод сервиса нужен коду вне контейнера Nest — миграциям и созданию dev-учёток до старта приложения, — мост `<domain>.bridge.ts`: функция создаёт сервис при вызове и вызывает метод, логики в мосте нет. Сервис создаётся внутри функции, не при импорте: БД открывается после того, как задан путь к ней и выполнены миграции. Код на Nest мост не импортирует; мост удаляется, когда у него не остаётся потребителей.
 
   ```ts
-  export function ensureSplitTag(trainerId: string, clientId: string, tag: string, now: string): string {
-    return new SplitTagsService(new DatabaseService()).ensure(trainerId, clientId, tag, now);
+  export function replaceExerciseTags(
+    trainerId: string,
+    exerciseId: string,
+    tags: Partial<ExerciseTags>,
+    now: string
+  ): void {
+    new ExerciseTagsService(new DatabaseService()).replaceForExercise(trainerId, exerciseId, tags, now);
   }
   ```
 
-- У сервиса с зависимостями мост собирает их локальной функцией через `new` на одном `DatabaseService`. Мост не импортирует другой мост: мост значений подходов создаёт `MeasuresService` сам, а не берёт его из `measures.bridge.ts`. Мост вызывают и миграции, внутри своих транзакций (`setExistingExerciseMeasures` → `replaceExerciseMeasures`): запись идёт на том же соединении.
+- У сервиса с зависимостями мост собирает их локальной функцией через `new` на одном `DatabaseService`. Мост не импортирует другой мост: мост упражнений создаёт `MeasuresService` сам, а не берёт его из `measures.bridge.ts`. Мост вызывают и миграции, внутри своих транзакций (`setExistingExerciseMeasures` → `replaceExerciseMeasures`): запись идёт на том же соединении.
 
   ```ts
   function createMeasuresService(): MeasuresService {
@@ -200,6 +207,20 @@ alwaysApply: false
     // …
   } finally {
     await context.close();
+  }
+  ```
+
+- Нарушение ограничения БД, которое означает конфликт, переводится в `ConflictError` в `catch` вокруг транзакции; распознаёт его чистая функция маппера (`isActiveSessionUniqueError`): два одновременных старта тренировки одного клиента оба проходят обычную проверку, второй упирается в уникальный индекс.
+
+  ```ts
+  try {
+    created = this.database.sqlite.transaction(() => this.insert(trainer, clientId, id, input)).immediate();
+  } catch (error) {
+    if (isActiveSessionUniqueError(error)) {
+      throw new ConflictError('workout_session_already_in_progress');
+    }
+
+    throw error;
   }
   ```
 

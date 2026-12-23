@@ -14,14 +14,14 @@ const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-split-tags-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
 
 type PlansService = import('../plans/plans.service.ts').PlansService;
-type WorkoutSessionsService = typeof import('../workoutSessions/workoutSessionsService.ts');
+type WorkoutSessionsService = import('../workoutSessions/workoutSessions.service.ts').WorkoutSessionsService;
 type SplitTagsService = import('./splitTags.service.ts').SplitTagsService;
 
 type DbApi = {
   migrate(): void;
   createPlan: PlansService['create'];
   updatePlan: PlansService['update'];
-  createWorkoutSession: WorkoutSessionsService['createWorkoutSession'];
+  createWorkoutSession: WorkoutSessionsService['create'];
   ensureSplitTag: SplitTagsService['ensure'];
   renameSplitTag: SplitTagsService['rename'];
   insertTrainer(id: string): void;
@@ -38,22 +38,24 @@ async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
   const { getDb, getSqlite } = await import('../db/client.ts');
   const { clients, clientSplitTags, plannedWorkouts, trainers, workoutSessions } = await import('../db/schema.ts');
-  const { createWorkoutSession } = await import('../workoutSessions/workoutSessionsService.ts');
   const { DatabaseModule } = await import('../db/database.module.ts');
   const { PlansModule } = await import('../plans/plans.module.ts');
   const { PlansService } = await import('../plans/plans.service.ts');
+  const { WorkoutSessionsModule } = await import('../workoutSessions/workoutSessions.module.ts');
+  const { WorkoutSessionsService } = await import('../workoutSessions/workoutSessions.service.ts');
   const { SplitTagsService } = await import('./splitTags.service.ts');
   const moduleRef = await Test.createTestingModule({
-    imports: [DatabaseModule, PlansModule]
+    imports: [DatabaseModule, PlansModule, WorkoutSessionsModule]
   }).compile();
   const plansService = moduleRef.get(PlansService);
+  const workoutSessionsService = moduleRef.get(WorkoutSessionsService);
   const splitTagsService = moduleRef.get(SplitTagsService);
 
   return {
     migrate,
     createPlan: (trainer, clientId, input) => plansService.create(trainer, clientId, input),
     updatePlan: (trainer, clientId, planId, input) => plansService.update(trainer, clientId, planId, input),
-    createWorkoutSession,
+    createWorkoutSession: (trainer, clientId, input) => workoutSessionsService.create(trainer, clientId, input),
     ensureSplitTag: (trainerId, clientId, tag, now) => splitTagsService.ensure(trainerId, clientId, tag, now),
     renameSplitTag: (trainer, clientId, tag, input) => splitTagsService.rename(trainer, clientId, tag, input),
     insertTrainer(id) {

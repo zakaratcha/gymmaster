@@ -9,6 +9,7 @@ import { PlansService } from './plans.service.ts';
 @Module({
   imports: [SplitTagsModule, MeasuresModule, SetValuesModule],
   controllers: [PlansController],
-  providers: [PlansService]
+  providers: [PlansService],
+  exports: [PlansService]
 })
 export class PlansModule {}

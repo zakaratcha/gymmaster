@@ -13,6 +13,7 @@ import { PlansModule } from './plans/plans.module.ts';
 import { SetValuesModule } from './setValues/setValues.module.ts';
 import { SplitTagsModule } from './splitTags/splitTags.module.ts';
 import { TrainersModule } from './trainers/trainers.module.ts';
+import { WorkoutSessionsModule } from './workoutSessions/workoutSessions.module.ts';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { TrainersModule } from './trainers/trainers.module.ts';
     ExercisesModule,
     ExerciseHistoryModule,
     PlansModule,
+    WorkoutSessionsModule,
     TrainersModule
   ],
   providers: [

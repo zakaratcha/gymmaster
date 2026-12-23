@@ -1,12 +1,19 @@
+import { defaultMeasures, type Measure } from '../../services/exercises/exerciseMeasures.models.ts';
+import type { PlannedWorkout } from '../../services/plans/plans.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
 import {
   type CreateWorkoutSessionRequest,
   UNMARKED_SETS_CHOICES,
   type UnmarkedSetsChoice,
   WORKOUT_SESSION_SET_STATUSES,
+  type WorkoutSession,
+  type WorkoutSessionExercise,
+  type WorkoutSessionSet,
   type WorkoutSessionSetStatus
 } from '../../services/workoutSessions/workoutSessions.models.ts';
-import { parseSetValues, type RawSetValue } from '../setValues/setValues.mapper.ts';
+import type { ValidatorResult } from '../common/validatorSchema.ts';
+import type { SessionExerciseRow, SessionSetRow, WorkoutSessionRow } from '../db/schema.ts';
+import { parseSetValues, type RawSetValue, type SessionSetValues } from '../setValues/setValues.mapper.ts';
 
 export type ValidatedCreateWorkoutSessionInput = CreateWorkoutSessionRequest;
 
@@ -25,8 +32,6 @@ export type ValidatedUpdateWorkoutSessionInput = {
   readonly exercises: readonly ValidatedWorkoutSessionExerciseInput[];
 };
 
-type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
-
 function readRecordField(record: object, key: string): unknown {
   if (!Object.hasOwn(record, key)) {
     return undefined;
@@ -35,7 +40,7 @@ function readRecordField(record: object, key: string): unknown {
   return Reflect.get(record, key);
 }
 
-function parseRequiredString(value: unknown, fieldName: string): ValidationResult<string> {
+function parseRequiredString(value: unknown, fieldName: string): ValidatorResult<string> {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return { ok: false, error: `Поле ${fieldName} обязательно` };
   }
@@ -43,7 +48,7 @@ function parseRequiredString(value: unknown, fieldName: string): ValidationResul
   return { ok: true, value: value.trim() };
 }
 
-function parseOptionalString(value: unknown, fieldName: string): ValidationResult<string | undefined> {
+function parseOptionalString(value: unknown, fieldName: string): ValidatorResult<string | undefined> {
   if (value === undefined) {
     return { ok: true, value: undefined };
   }
@@ -69,7 +74,7 @@ function isUnmarkedSetsChoice(value: unknown): value is UnmarkedSetsChoice {
   return UNMARKED_SETS.has(value);
 }
 
-function parseSet(value: unknown): ValidationResult<ValidatedWorkoutSessionSetInput> {
+function parseSet(value: unknown): ValidatorResult<ValidatedWorkoutSessionSetInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: INVALID_SET };
   }
@@ -99,7 +104,7 @@ function parseSet(value: unknown): ValidationResult<ValidatedWorkoutSessionSetIn
   };
 }
 
-function parseExercise(value: unknown): ValidationResult<ValidatedWorkoutSessionExerciseInput> {
+function parseExercise(value: unknown): ValidatorResult<ValidatedWorkoutSessionExerciseInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: 'Некорректное упражнение' };
   }
@@ -127,7 +132,7 @@ function parseExercise(value: unknown): ValidationResult<ValidatedWorkoutSession
   return { ok: true, value: { exerciseId: exerciseId.value, sets } };
 }
 
-function parseExercises(value: unknown): ValidationResult<readonly ValidatedWorkoutSessionExerciseInput[]> {
+function parseExercises(value: unknown): ValidatorResult<readonly ValidatedWorkoutSessionExerciseInput[]> {
   if (!isArray(value)) {
     return { ok: false, error: 'Поле exercises должно быть массивом' };
   }
@@ -145,7 +150,7 @@ function parseExercises(value: unknown): ValidationResult<readonly ValidatedWork
   return { ok: true, value: exercises };
 }
 
-export function validateCreateWorkoutSessionInput(body: unknown): ValidationResult<ValidatedCreateWorkoutSessionInput> {
+export function validateCreateWorkoutSessionInput(body: unknown): ValidatorResult<ValidatedCreateWorkoutSessionInput> {
   if (typeof body !== 'object' || body === null || isArray(body)) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -175,7 +180,7 @@ export function validateCreateWorkoutSessionInput(body: unknown): ValidationResu
   return { ok: true, value: { splitTag: splitTag.value } };
 }
 
-export function validateUpdateWorkoutSessionInput(body: unknown): ValidationResult<ValidatedUpdateWorkoutSessionInput> {
+export function validateUpdateWorkoutSessionInput(body: unknown): ValidatorResult<ValidatedUpdateWorkoutSessionInput> {
   if (typeof body !== 'object' || body === null || isArray(body)) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -189,7 +194,7 @@ export function validateUpdateWorkoutSessionInput(body: unknown): ValidationResu
 }
 
 /** Выбор для неотмеченных подходов; запрос без тела или без поля работает как `keep`. */
-export function validateCompleteWorkoutSessionInput(body: unknown): ValidationResult<UnmarkedSetsChoice> {
+export function validateCompleteWorkoutSessionInput(body: unknown): ValidatorResult<UnmarkedSetsChoice> {
   if (body === undefined) {
     return { ok: true, value: 'keep' };
   }
@@ -208,4 +213,112 @@ export function validateCompleteWorkoutSessionInput(body: unknown): ValidationRe
   }
 
   return { ok: true, value: unmarkedSets };
+}
+
+/** Тег фильтра списка завершённых: нет параметра — `undefined`, пустой тег — без фильтра, повторённый — отказ. */
+export function validateSplitTagFilterQuery(value: unknown): ValidatorResult<string | undefined> {
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+
+  if (typeof value !== 'string') {
+    return { ok: false, error: 'Некорректный тег' };
+  }
+
+  return { ok: true, value };
+}
+
+/** Подход тренировки до сохранения факта: упражнение справочника, состояние, значения и цель. */
+export type StoredSet = SessionSetValues & {
+  readonly exerciseId: string;
+  readonly status: WorkoutSessionSetStatus;
+  readonly planned: number;
+};
+
+export type ResolvedSet = SessionSetValues & {
+  readonly id: string;
+  readonly status: WorkoutSessionSetStatus;
+  /** 1 — у подхода есть цель плана. */
+  readonly planned: number;
+};
+
+export type SessionContentRows = {
+  readonly sessionExerciseRows: readonly SessionExerciseRow[];
+  readonly sessionSetRows: readonly SessionSetRow[];
+  /** Значения подходов и целей по `id` подхода. */
+  readonly valuesBySet: ReadonlyMap<string, SessionSetValues>;
+};
+
+export type SessionExercisePlace = {
+  readonly workoutSessionId: string;
+  readonly exerciseId: string;
+  readonly position: number;
+  readonly now: string;
+};
+
+/** Упражнения, которые убирает завершение, и число убранных перед каждым оставшимся вхождением. */
+export type UnmarkedExercises = {
+  readonly removedIds: readonly string[];
+  readonly removedBeforeById: ReadonlyMap<string, number>;
+};
+
+export function toPublicWorkoutSession(
+  row: WorkoutSessionRow,
+  { sessionExerciseRows, sessionSetRows, valuesBySet }: SessionContentRows,
+  exerciseNames: ReadonlyMap<string, string>,
+  measuresByExercise: ReadonlyMap<string, readonly Measure[]>,
+  plan: PlannedWorkout | null
+): WorkoutSession {
+  const setsByExercise = new Map<string, WorkoutSessionSet[]>();
+  for (const setRow of sessionSetRows) {
+    const sets = setsByExercise.get(setRow.sessionExerciseId) ?? [];
+    const stored = valuesBySet.get(setRow.id);
+    sets.push({
+      id: setRow.id,
+      values: stored?.values ?? [],
+      status: setRow.status,
+      target: setRow.planned === 1 ? { values: stored?.targetValues ?? [] } : null
+    });
+    setsByExercise.set(setRow.sessionExerciseId, sets);
+  }
+
+  const sessionExercises: WorkoutSessionExercise[] = sessionExerciseRows.map(sessionExerciseRow => {
+    const exerciseName = exerciseNames.get(sessionExerciseRow.exerciseId);
+    if (exerciseName === undefined) {
+      throw new Error('Failed to load session exercise');
+    }
+
+    return {
+      exerciseId: sessionExerciseRow.exerciseId,
+      exerciseName,
+      measures: measuresByExercise.get(sessionExerciseRow.exerciseId) ?? defaultMeasures,
+      sets: setsByExercise.get(sessionExerciseRow.id) ?? [],
+      ...(sessionExerciseRow.removedBefore > 0 ? { removedBefore: sessionExerciseRow.removedBefore } : {})
+    };
+  });
+
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    ...(row.plannedWorkoutId === null ? {} : { plannedWorkoutId: row.plannedWorkoutId }),
+    splitTag: row.splitTag,
+    status: row.status,
+    startedAt: row.startedAt,
+    ...(row.completedAt === null ? {} : { completedAt: row.completedAt }),
+    exercises: sessionExercises,
+    plan
+  };
+}
+
+export function isActiveSessionUniqueError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const code: unknown = Reflect.get(error, 'code');
+  return (
+    code === 'SQLITE_CONSTRAINT_UNIQUE' &&
+    (error.message.includes('workout_sessions.trainer_id') ||
+      error.message.includes('uq_workout_sessions_trainer_client_active'))
+  );
 }

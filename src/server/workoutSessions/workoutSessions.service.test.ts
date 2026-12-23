@@ -2,11 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { eq, inArray } from 'drizzle-orm';
+import { Test } from '@nestjs/testing';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkoutSessionStatus } from '../../services/workoutSessions/workoutSessions.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
+import { ConflictError, NotFoundError } from '../common/domainErrors.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-cancel-workout-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
@@ -25,26 +27,50 @@ type StoredRows = {
   readonly values: number;
 };
 
+type WorkoutSessionsService = import('./workoutSessions.service.ts').WorkoutSessionsService;
+
+type ActiveSession = {
+  readonly id: string;
+  readonly splitTag: string;
+};
+
 type DbApi = {
   migrate(): void;
-  cancel(auth: AuthContext, clientId: string, sessionId: string): Promise<true | undefined>;
-  completedError: new () => Error;
+  cancel: WorkoutSessionsService['cancel'];
+  create: WorkoutSessionsService['create'];
   insertTrainer(): AuthContext;
+  insertClient(auth: AuthContext): string;
   insertSession(auth: AuthContext, status: WorkoutSessionStatus): SeededSession;
   countRows(session: SeededSession): StoredRows;
+  poolTags(clientId: string): readonly string[];
+  activeSessions(clientId: string): readonly ActiveSession[];
 };
 
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
   const { getDb } = await import('../db/client.ts');
-  const { clients, exercises, sessionExercises, sessionSets, sessionSetValues, trainers, workoutSessions } =
-    await import('../db/schema.ts');
-  const { cancelWorkoutSession, WorkoutSessionCompletedError } = await import('./workoutSessionsService.ts');
+  const {
+    clients,
+    clientSplitTags,
+    exercises,
+    sessionExercises,
+    sessionSets,
+    sessionSetValues,
+    trainers,
+    workoutSessions
+  } = await import('../db/schema.ts');
+  const { DatabaseModule } = await import('../db/database.module.ts');
+  const { WorkoutSessionsModule } = await import('./workoutSessions.module.ts');
+  const { WorkoutSessionsService } = await import('./workoutSessions.service.ts');
+  const moduleRef = await Test.createTestingModule({
+    imports: [DatabaseModule, WorkoutSessionsModule]
+  }).compile();
+  const workoutSessionsService = moduleRef.get(WorkoutSessionsService);
 
   return {
     migrate,
-    cancel: cancelWorkoutSession,
-    completedError: WorkoutSessionCompletedError,
+    cancel: (trainer, clientId, sessionId) => workoutSessionsService.cancel(trainer, clientId, sessionId),
+    create: (trainer, clientId, input) => workoutSessionsService.create(trainer, clientId, input),
     insertTrainer() {
       const id = randomUUID();
       const email = `cancel-${id}@local`;
@@ -55,6 +81,16 @@ async function loadDbApi(): Promise<DbApi> {
         .run();
 
       return { trainerId: id, email, status: 'active', roles: [] };
+    },
+    insertClient(auth) {
+      const id = randomUUID();
+      const now = new Date().toISOString();
+      getDb()
+        .insert(clients)
+        .values({ id, trainerId: auth.trainerId, name: 'Анна', createdAt: now, updatedAt: now })
+        .run();
+
+      return id;
     },
     insertSession(auth, status) {
       const db = getDb();
@@ -136,14 +172,34 @@ async function loadDbApi(): Promise<DbApi> {
           .where(inArray(sessionSetValues.sessionSetId, [...session.setRowIds]))
           .all().length
       };
+    },
+    poolTags(clientId) {
+      return getDb()
+        .select({ tag: clientSplitTags.tag })
+        .from(clientSplitTags)
+        .where(eq(clientSplitTags.clientId, clientId))
+        .orderBy(asc(clientSplitTags.createdAt), sql`rowid`)
+        .all()
+        .map(row => row.tag);
+    },
+    activeSessions(clientId) {
+      return getDb()
+        .select({ id: workoutSessions.id, splitTag: workoutSessions.splitTag })
+        .from(workoutSessions)
+        .where(and(eq(workoutSessions.clientId, clientId), eq(workoutSessions.status, 'in_progress')))
+        .all();
     }
   };
 }
 
+afterAll(() => {
+  rmSync(dbDir, { recursive: true, force: true });
+});
+
 const ALL_ROWS: StoredRows = { sessions: 1, exercises: 2, sets: 4, values: 8 };
 const NO_ROWS: StoredRows = { sessions: 0, exercises: 0, sets: 0, values: 0 };
 
-describe('cancelWorkoutSession', () => {
+describe('cancel', () => {
   let api: DbApi;
   let auth: AuthContext;
 
@@ -156,16 +212,12 @@ describe('cancelWorkoutSession', () => {
     auth = api.insertTrainer();
   });
 
-  afterAll(() => {
-    rmSync(dbDir, { recursive: true, force: true });
-  });
-
   it('удаляет тренировку в процессе вместе с упражнениями, подходами и их значениями, не трогая другую', async () => {
     const cancelled = api.insertSession(auth, 'in_progress');
     const other = api.insertSession(auth, 'in_progress');
     expect(api.countRows(cancelled)).toEqual(ALL_ROWS);
 
-    await expect(api.cancel(auth, cancelled.clientId, cancelled.sessionId)).resolves.toBe(true);
+    await expect(api.cancel(auth, cancelled.clientId, cancelled.sessionId)).resolves.toBeUndefined();
 
     expect(api.countRows(cancelled)).toEqual(NO_ROWS);
     expect(api.countRows(other)).toEqual(ALL_ROWS);
@@ -174,7 +226,9 @@ describe('cancelWorkoutSession', () => {
   it('не удаляет завершённую тренировку', async () => {
     const completed = api.insertSession(auth, 'completed');
 
-    await expect(api.cancel(auth, completed.clientId, completed.sessionId)).rejects.toBeInstanceOf(api.completedError);
+    const cancelled = api.cancel(auth, completed.clientId, completed.sessionId);
+    await expect(cancelled).rejects.toBeInstanceOf(ConflictError);
+    await expect(cancelled).rejects.toMatchObject({ error: 'workout_session_completed' });
 
     expect(api.countRows(completed)).toEqual(ALL_ROWS);
   });
@@ -182,7 +236,9 @@ describe('cancelWorkoutSession', () => {
   it.each(['in_progress', 'completed'] as const)('не находит тренировку другого тренера в статусе %s', async status => {
     const session = api.insertSession(auth, status);
 
-    await expect(api.cancel(api.insertTrainer(), session.clientId, session.sessionId)).resolves.toBeUndefined();
+    await expect(api.cancel(api.insertTrainer(), session.clientId, session.sessionId)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
 
     expect(api.countRows(session)).toEqual(ALL_ROWS);
   });
@@ -191,7 +247,7 @@ describe('cancelWorkoutSession', () => {
     const session = api.insertSession(auth, 'in_progress');
     const other = api.insertSession(auth, 'in_progress');
 
-    await expect(api.cancel(auth, other.clientId, session.sessionId)).resolves.toBeUndefined();
+    await expect(api.cancel(auth, other.clientId, session.sessionId)).rejects.toBeInstanceOf(NotFoundError);
 
     expect(api.countRows(session)).toEqual(ALL_ROWS);
     expect(api.countRows(other)).toEqual(ALL_ROWS);
@@ -200,8 +256,42 @@ describe('cancelWorkoutSession', () => {
   it('не находит несуществующую тренировку', async () => {
     const session = api.insertSession(auth, 'in_progress');
 
-    await expect(api.cancel(auth, session.clientId, randomUUID())).resolves.toBeUndefined();
+    await expect(api.cancel(auth, session.clientId, randomUUID())).rejects.toBeInstanceOf(NotFoundError);
 
     expect(api.countRows(session)).toEqual(ALL_ROWS);
+  });
+});
+
+describe('create', () => {
+  let api: DbApi;
+  let auth: AuthContext;
+
+  beforeAll(async () => {
+    api = await loadDbApi();
+    api.migrate();
+  });
+
+  beforeEach(() => {
+    auth = api.insertTrainer();
+  });
+
+  it('второй одновременный старт клиента отклонён уникальным индексом и не оставляет свой тег в пуле', async () => {
+    const clientId = api.insertClient(auth);
+
+    const results = await Promise.allSettled([
+      api.create(auth, clientId, { splitTag: 'ноги' }),
+      api.create(auth, clientId, { splitTag: 'кардио' })
+    ]);
+
+    const fulfilled = results.flatMap((result, index) => (result.status === 'fulfilled' ? [index] : []));
+    const rejected = results.flatMap((result): unknown[] => (result.status === 'rejected' ? [result.reason] : []));
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]).toBeInstanceOf(ConflictError);
+    expect(rejected[0]).toMatchObject({ error: 'workout_session_already_in_progress' });
+
+    const startedTag = fulfilled[0] === 0 ? 'ноги' : 'кардио';
+    expect(api.activeSessions(clientId).map(session => session.splitTag)).toEqual([startedTag]);
+    expect(api.poolTags(clientId)).toEqual([startedTag]);
   });
 });
