@@ -1,4 +1,5 @@
 import type { Client } from '../../services/clients/clients.models.ts';
+import type { ValidatorResult } from '../common/validatorSchema.ts';
 import type { ClientRow } from '../db/schema.ts';
 
 export function toPublicClient(row: ClientRow): Client {
@@ -24,8 +25,6 @@ export type ValidatedUpdateClientInput = {
   readonly bodyWeightKg?: number | null;
 };
 
-type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
-
 function readRecordField(record: object, key: string): unknown {
   if (!Object.hasOwn(record, key)) {
     return undefined;
@@ -34,7 +33,7 @@ function readRecordField(record: object, key: string): unknown {
   return Reflect.get(record, key);
 }
 
-function parseOptionalNotes(value: unknown): ValidationResult<string | undefined> {
+function parseOptionalNotes(value: unknown): ValidatorResult<string | undefined> {
   if (value === undefined) {
     return { ok: true, value: undefined };
   }
@@ -46,7 +45,7 @@ function parseOptionalNotes(value: unknown): ValidationResult<string | undefined
   return { ok: true, value };
 }
 
-function parseOptionalBodyWeightKg(value: unknown): ValidationResult<number | undefined> {
+function parseOptionalBodyWeightKg(value: unknown): ValidatorResult<number | undefined> {
   if (value === undefined) {
     return { ok: true, value: undefined };
   }
@@ -58,7 +57,7 @@ function parseOptionalBodyWeightKg(value: unknown): ValidationResult<number | un
   return { ok: true, value };
 }
 
-export function validateCreateClientInput(body: unknown): ValidationResult<ValidatedCreateClientInput> {
+export function validateCreateClientInput(body: unknown): ValidatorResult<ValidatedCreateClientInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -89,7 +88,7 @@ export function validateCreateClientInput(body: unknown): ValidationResult<Valid
   };
 }
 
-export function validateUpdateClientInput(body: unknown): ValidationResult<ValidatedUpdateClientInput> {
+export function validateUpdateClientInput(body: unknown): ValidatorResult<ValidatedUpdateClientInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }

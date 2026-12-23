@@ -62,7 +62,7 @@
 ### Сборка приложения — `createApp.ts` и `app.module.ts`
 
 - [createApp.ts](../../src/server/createApp.ts): `createApp({ frontend, trustProxy })` — общая сборка прод- ([index.ts](../../src/server/index.ts)) и dev-сервера ([dev.ts](../../src/server/dev.ts)), они различаются только `trustProxy` и отдачей фронтенда. `configureApp` ставит слои по порядку: без `X-Powered-By` и `trust proxy` на экземпляре Express → JSON-парсер (`application/json`, `application/merge-patch+json`; `urlencoded` не разбирается) → слой битого JSON → `cookieParser` → старый `apiRouter` на `/api` → обработчики `frontend` (запросы к `/api` их обходят) → глобальный префикс `api` → `init()`. `NEST_APP_OPTIONS`: без встроенного парсера, `abortOnError: false`, логгер только `warn`, `error`, `fatal`.
-- [app.module.ts](../../src/server/app.module.ts): `AppModule` подключает `DatabaseModule` и `AuthModule`, глобальный фильтр `ApiExceptionFilter` и пайп `StandardSchemaValidationPipe` (отказ схемы — `ValidationError`).
+- [app.module.ts](../../src/server/app.module.ts): `AppModule` подключает `DatabaseModule`, `AuthModule` и модули перенесённых доменов (`ClientsModule`), глобальный фильтр `ApiExceptionFilter` и пайп `StandardSchemaValidationPipe` (отказ схемы — `ValidationError`).
 
 ### Общее — `common/`
 
@@ -81,6 +81,11 @@
 - [public.decorator.ts](../../src/server/auth/public.decorator.ts): `@Public()` на обработчике или контроллере открывает маршрут без входа.
 - [currentTrainer.decorator.ts](../../src/server/auth/currentTrainer.decorator.ts): `@CurrentTrainer()` — `AuthContext` вошедшего тренера.
 - Внедряемые классы (`Reflector`, `DatabaseService`) импортируются значением, не `import type`: иначе нет метаданных для внедрения.
+
+### Перенесённые домены
+
+- Клиенты — первый домен на Nest: [src/server/clients/](../../src/server/clients/) — `ClientsModule`, `ClientsController`, `ClientsService`, маппер с валидаторами.
+- Устройство домена на Nest, в том числе при переносе, — правило [server-modules.mdc](../../.cursor/rules/server-modules.mdc).
 
 ### Старые маршруты `apiRouter`
 

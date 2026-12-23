@@ -1,0 +1,41 @@
+---
+description: Домен сервера на модуле NestJS — module, controller, service, mapper
+globs: "src/server/**/*.ts"
+alwaysApply: false
+---
+
+# Серверные модули NestJS
+
+Образец — `src/server/clients/`.
+
+- Область применения: домены на модуле Nest и перенос домена на Nest. Старые домены в `apiRouter` (`src/server/routes.ts`) пока устроены по-прежнему. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
+- Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`. Модуль подключается в `imports` у `AppModule`.
+
+  ```ts
+  @Module({ controllers: [ClientsController], providers: [ClientsService] })
+  export class ClientsModule {}
+  ```
+
+- Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res`, `req.auth` и `if` на отказ.
+
+  ```ts
+  @Delete(':id')
+  @HttpCode(204)
+  remove(@CurrentTrainer() trainer: AuthContext, @Param('id') id: string): Promise<void> {
+    return this.clientsService.remove(trainer, id);
+  }
+  ```
+
+- Сервис — `@Injectable()`, БД — через внедрённый `DatabaseService` (`this.database.db`), без `getDb()`. Про `Request` и `Response` не знает.
+
+  ```ts
+  @Injectable()
+  export class ClientsService {
+    constructor(private readonly database: DatabaseService) {}
+  }
+  ```
+
+- Отказ — доменная ошибка из `common/domainErrors.ts`, а не пустое значение: `throw new NotFoundError()`. В HTTP её переводит `ApiExceptionFilter`.
+- Валидация тела — валидатор `validate*Input` в маппере. Он возвращает `ValidatorResult` из `common/validatorSchema.ts` и подключается к `@Body` через `validatorSchema`: `@Body({ schema: validatorSchema(validateCreateClientInput) })`.
+- Каждый запрос к данным тренера — с условием по `trainerId`, у вставки — `trainerId` в значениях: `.where(and(eq(clients.id, id), eq(clients.trainerId, trainer.trainerId)))`.
+- Внедряемые классы (`ClientsService`, `DatabaseService`) импортируются значением, не `import type`: иначе сборка `tsc` теряет метаданные внедрения.
