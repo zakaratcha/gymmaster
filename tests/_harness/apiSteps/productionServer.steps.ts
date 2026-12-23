@@ -2,15 +2,12 @@ import { isIP } from 'node:net';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
-import {
-  createScenarioTrainerEmail,
-  rememberScenarioTrainer,
-  requireScenarioTrainer
-} from '../commands/admin/scenarioTrainer';
-import { DEFAULT_ADDRESS_ALIAS, scenarioAddress } from '../commands/auth/scenarioAddresses';
+import { requireScenarioTrainer } from '../commands/admin/scenarioTrainer';
+import { defaultScenarioAddressHeaders, scenarioAddress } from '../commands/auth/scenarioAddresses';
 import { deleteProductionExercise, listProductionExercises } from '../commands/productionServer/productionExercises';
 import {
-  createProductionAccount,
+  createProductionScenarioTrainer,
+  expectProductionServerListening,
   findNonLoopbackIpv4,
   findProductionJournalRecord,
   LISTENING_LINE_PREFIX,
@@ -18,14 +15,14 @@ import {
   prepareProductionServer,
   probeProductionServer,
   type ProductionServer,
-  type ProductionServerStart,
   productionServerUrl,
   productionStartupOutput,
   restartProductionServer,
   startProductionServer
 } from '../commands/productionServer/productionServer';
-import { isClearingSetCookie, rawLogin, rawLogout, setCookieAttributes } from '../commands/productionServer/rawAuth';
+import { isClearingSetCookie, rawLogin, rawLogout } from '../commands/productionServer/rawAuth';
 import { getBaseUrl } from '../config/env';
+import { parseSetCookieAttributes } from '../utils/setCookie';
 import type { ApiWorld } from '../world.api';
 
 const LOOPBACK = '127.0.0.1';
@@ -55,13 +52,7 @@ function parseVariable(assignment: string): Readonly<Record<string, string>> {
 
 async function startListening(this: ApiWorld, vars: Readonly<Record<string, string>>): Promise<void> {
   const server = await ensureProductionServer.call(this);
-  expectListening(server, await startProductionServer(server, vars));
-}
-
-function expectListening(server: ProductionServer, start: ProductionServerStart): void {
-  if (start.status !== 'listening') {
-    throw new Error(`Прод-сервер завершился с кодом ${String(start.code)}:\n${server.output.join('\n')}`);
-  }
+  expectProductionServerListening(server, await startProductionServer(server, vars));
 }
 
 async function launch(this: ApiWorld, vars: Readonly<Record<string, string>>): Promise<void> {
@@ -111,11 +102,6 @@ async function logoutRaw(this: ApiWorld, baseUrl: string, headers?: Record<strin
   this.sessionSetCookie = response.sessionSetCookie;
 }
 
-/** Адрес сценария для запросов к dev-серверу: он доверяет `X-Forwarded-For` от loopback. */
-function devHeaders(): Record<string, string> {
-  return { 'X-Forwarded-For': scenarioAddress(DEFAULT_ADDRESS_ALIAS) };
-}
-
 function expectExitedWithError(this: ApiWorld, text: string): void {
   const { start, output } = requireProductionServer.call(this);
   const log = output.join('\n');
@@ -127,9 +113,7 @@ function expectExitedWithError(this: ApiWorld, text: string): void {
 Given(
   'в БД прод-сервера создана учётка сценария с паролем {string}',
   async function (this: ApiWorld, password: string) {
-    const email = createScenarioTrainerEmail();
-    await createProductionAccount(await ensureProductionServer.call(this), email, password);
-    rememberScenarioTrainer({ email, password });
+    await createProductionScenarioTrainer(await ensureProductionServer.call(this), password);
   }
 );
 
@@ -151,7 +135,7 @@ Given('созданная учётка вошла в прод-сервер с п
 });
 
 Given('созданная учётка вошла в dev-сервер с паролем {string}', async function (this: ApiWorld, password: string) {
-  await loginRaw.call(this, getBaseUrl(), password, devHeaders());
+  await loginRaw.call(this, getBaseUrl(), password, defaultScenarioAddressHeaders());
   requireSessionSetCookie.call(this);
 });
 
@@ -169,7 +153,7 @@ Given('созданная учётка удалила на прод-сервер
 
 When('прод-сервер перезапускается без настройки окружения', async function (this: ApiWorld) {
   const server = requireProductionServer.call(this);
-  expectListening(server, await restartProductionServer(server));
+  expectProductionServerListening(server, await restartProductionServer(server));
 });
 
 When('созданная учётка запрашивает на прод-сервере список упражнений с архивными', async function (this: ApiWorld) {
@@ -189,7 +173,7 @@ When('созданная учётка входит в прод-сервер с �
 });
 
 When('созданная учётка входит в dev-сервер с паролем {string}', async function (this: ApiWorld, password: string) {
-  await loginRaw.call(this, getBaseUrl(), password, devHeaders());
+  await loginRaw.call(this, getBaseUrl(), password, defaultScenarioAddressHeaders());
 });
 
 When('созданная учётка выходит из прод-сервера', async function (this: ApiWorld) {
@@ -197,7 +181,7 @@ When('созданная учётка выходит из прод-сервер�
 });
 
 When('созданная учётка выходит из dev-сервера', async function (this: ApiWorld) {
-  await logoutRaw.call(this, getBaseUrl(), devHeaders());
+  await logoutRaw.call(this, getBaseUrl(), defaultScenarioAddressHeaders());
 });
 
 When(
@@ -224,19 +208,19 @@ When('пользователь обращается к порту прод-се�
 });
 
 Then('заголовок Set-Cookie cookie сессии содержит Secure', function (this: ApiWorld) {
-  expect(setCookieAttributes(requireSessionSetCookie.call(this))).toContain('secure');
+  expect(parseSetCookieAttributes(requireSessionSetCookie.call(this)).has('secure')).toBe(true);
 });
 
 Then('заголовок Set-Cookie cookie сессии не содержит Secure', function (this: ApiWorld) {
-  expect(setCookieAttributes(requireSessionSetCookie.call(this))).not.toContain('secure');
+  expect(parseSetCookieAttributes(requireSessionSetCookie.call(this)).has('secure')).toBe(false);
 });
 
 Then('заголовок Set-Cookie, снимающий cookie сессии, содержит Secure', function (this: ApiWorld) {
-  expect(setCookieAttributes(requireClearingSetCookie.call(this))).toContain('secure');
+  expect(parseSetCookieAttributes(requireClearingSetCookie.call(this)).has('secure')).toBe(true);
 });
 
 Then('заголовок Set-Cookie, снимающий cookie сессии, не содержит Secure', function (this: ApiWorld) {
-  expect(setCookieAttributes(requireClearingSetCookie.call(this))).not.toContain('secure');
+  expect(parseSetCookieAttributes(requireClearingSetCookie.call(this)).has('secure')).toBe(false);
 });
 
 Then('в логе прод-сервера при старте есть предупреждение об отключённом Secure', function (this: ApiWorld) {

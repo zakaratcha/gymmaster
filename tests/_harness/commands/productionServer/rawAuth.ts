@@ -46,14 +46,6 @@ export async function rawLogout(
   return await rawPost(`${baseUrl}/api/logout`, { headers: { ...headers, Cookie: cookie } });
 }
 
-/** Атрибуты `Set-Cookie` после пары имя=значение, без учёта регистра имён. */
-export function setCookieAttributes(setCookie: string): readonly string[] {
-  return setCookie
-    .split(';')
-    .slice(1)
-    .map(attribute => attribute.trim().split('=', 1)[0]?.toLowerCase() ?? '');
-}
-
 /** `Set-Cookie` снимает cookie: пустое значение и срок в прошлом. */
 export function isClearingSetCookie(setCookie: string): boolean {
   const [pair = '', ...attributes] = setCookie.split(';').map(part => part.trim());

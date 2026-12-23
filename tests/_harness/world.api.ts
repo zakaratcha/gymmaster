@@ -14,6 +14,8 @@ import type {
   CompletedWorkoutSessionSummary,
   WorkoutSession
 } from '../../src/services/workoutSessions/workoutSessions.models';
+import type { RawHttpResponse } from './commands/httpContract/rawRequest';
+import type { PreparedRequest } from './commands/httpContract/routeRequests';
 import type { LegacySetsDatabase, LegacySetsResponses } from './commands/productionServer/legacySetsDatabase';
 import type { AddressProbe, ProductionServer } from './commands/productionServer/productionServer';
 import type { SetColumnsDatabase } from './commands/productionServer/setColumnsDatabase';
@@ -33,6 +35,16 @@ export class ApiWorld extends World {
   /** Исходная строка записи журнала, найденной последней проверкой. */
   authJournalLine?: string;
   lastError?: ApiError;
+  /** Ответ последнего сырого HTTP-запроса. */
+  httpResponse?: RawHttpResponse;
+  /** Запрос из таблицы маршрутов с подставленными id и телом. */
+  preparedRequest?: PreparedRequest;
+  /** Сервер, на который созданная учётка вошла сырым запросом. */
+  createdAccountBaseUrl?: string;
+  /** Cookie сессии созданной учётки строкой `имя=значение`. */
+  createdAccountCookie?: string;
+  /** Клиент созданной учётки на её сервере. */
+  createdAccountClientId?: string;
   /** База прод-сервера, созданная схемой до появления состояний подходов. */
   legacySetsDatabase?: LegacySetsDatabase;
   /** Ответы прод-сервера на чтение тренировок такой базы. */

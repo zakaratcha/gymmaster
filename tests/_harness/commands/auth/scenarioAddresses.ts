@@ -48,6 +48,11 @@ export function scenarioAddress(alias: string): string {
   return address;
 }
 
+/** Заголовки сырого запроса к dev-серверу от адреса сценария по умолчанию: лимит входа не делится с другими сценариями. */
+export function defaultScenarioAddressHeaders(): Record<string, string> {
+  return { 'X-Forwarded-For': scenarioAddress(DEFAULT_ADDRESS_ALIAS) };
+}
+
 /** Выполняет запросы `api` от адреса сценария: dev-сервер доверяет `X-Forwarded-For` от loopback. */
 export async function fromScenarioAddress<R>(alias: string, fn: () => Promise<R>): Promise<R> {
   return await withApiHeaders({ 'X-Forwarded-For': scenarioAddress(alias) }, fn);

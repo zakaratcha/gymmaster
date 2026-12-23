@@ -1,8 +1,10 @@
-import type { Measure } from '../../../../src/services/exercises/exerciseMeasures.models';
+import type { Measure, NewMeasure } from '../../../../src/services/exercises/exerciseMeasures.models';
 import { exercisesClient } from '../../../../src/services/exercises/exercises.client';
 import type { CreateExerciseRequest } from '../../../../src/services/exercises/exercises.models';
 import { ensureScenarioTrainerSession, ensureSecondScenarioTrainerSession } from '../admin/trainers';
-import { requestWithEmailSession, requestWithoutAuth } from '../requestAs';
+import { requestAsTrainer, requestWithEmailSession, requestWithoutAuth } from '../requestAs';
+import { createExerciseForTrainer } from './createExercise';
+import { deleteExerciseForTrainer } from './deleteExercise';
 
 /** Учётка сценария: созданный тренер или вторая учётка. */
 export type MeasureOwner = 'created' | 'second';
@@ -39,6 +41,19 @@ export async function createUnusedCustomMeasure(
   const payload: CreateExerciseRequest = { name: 'Упражнение для своей меры', measures };
   const { exercise } = await requestWithEmailSession(email, exercisesClient.create, payload);
   await requestWithEmailSession(email, exercisesClient.delete, exercise.id);
+}
+
+/** Заводит роли «Тренер» свою меру, которая не стоит ни в одном упражнении, и возвращает её id. */
+export async function createUnusedCustomMeasureForTrainer(measure: NewMeasure): Promise<string> {
+  const exercise = await createExerciseForTrainer({ name: 'Упражнение для своей меры', measures: [measure] });
+  await deleteExerciseForTrainer(exercise.id);
+  const { customMeasures } = await requestAsTrainer(exercisesClient.listCustomMeasures);
+  const created = customMeasures.find(item => item.name === measure.name);
+  if (created === undefined) {
+    throw new Error(`Нет своей меры «${measure.name}» у роли «Тренер»`);
+  }
+
+  return created.id;
 }
 
 export async function listCustomMeasuresWithoutAuth(): Promise<readonly Measure[]> {

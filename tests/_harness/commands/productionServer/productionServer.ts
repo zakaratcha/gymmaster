@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
+import { createScenarioTrainerEmail, rememberScenarioTrainer } from '../admin/scenarioTrainer';
 import {
   type AuthJournalFields,
   type AuthJournalRecord,
@@ -126,6 +127,13 @@ export async function createProductionAccount(
   }
 }
 
+/** Учётка сценария в БД сервера: её запоминает `rememberScenarioTrainer`, удаляет общий `After`. */
+export async function createProductionScenarioTrainer(server: ProductionServer, password: string): Promise<void> {
+  const email = createScenarioTrainerEmail();
+  await createProductionAccount(server, email, password);
+  rememberScenarioTrainer({ email, password });
+}
+
 /** Занимает порт сервера на `127.0.0.1` своим `net.Server`. */
 export async function occupyProductionPort(server: ProductionServer): Promise<void> {
   const blocker = net.createServer();
@@ -180,6 +188,13 @@ export async function startProductionServer(
   const start = await waitForStart(server, child);
   server.start = start;
   return start;
+}
+
+/** Требует, чтобы сервер начал слушать порт; иначе ошибка с выводом процесса. */
+export function expectProductionServerListening(server: ProductionServer, start: ProductionServerStart): void {
+  if (start.status !== 'listening') {
+    throw new Error(`Прод-сервер завершился с кодом ${String(start.code)}:\n${server.output.join('\n')}`);
+  }
 }
 
 export function productionServerUrl(server: ProductionServer, host = '127.0.0.1'): string {
