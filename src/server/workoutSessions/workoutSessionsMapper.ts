@@ -6,7 +6,7 @@ import {
   WORKOUT_SESSION_SET_STATUSES,
   type WorkoutSessionSetStatus
 } from '../../services/workoutSessions/workoutSessions.models.ts';
-import { parseSetValues, type RawSetValue } from '../setValues/setValuesMapper.ts';
+import { parseSetValues, type RawSetValue } from '../setValues/setValues.mapper.ts';
 
 export type ValidatedCreateWorkoutSessionInput = CreateWorkoutSessionRequest;
 

@@ -14,8 +14,8 @@ import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import type { PlannedExerciseRow, PlannedSetRow, PlannedWorkoutRow } from '../db/schema.ts';
 import { clients, exercises, plannedExercises, plannedSets, plannedWorkouts, workoutSessions } from '../db/schema.ts';
-import { readExerciseMeasures } from '../exercises/exerciseMeasuresStore.ts';
-import { insertPlannedSetValues, readPlannedSetValues, resolveSetValues } from '../setValues/setValuesStore.ts';
+import { readExerciseMeasures } from '../measures/measures.bridge.ts';
+import { insertPlannedSetValues, readPlannedSetValues, resolveSetValues } from '../setValues/setValues.bridge.ts';
 import { ensureSplitTag } from '../splitTags/splitTags.bridge.ts';
 import {
   type ValidatedCreatePlanInput,

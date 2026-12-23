@@ -1,6 +1,6 @@
 import type { PlansListPeriod } from '../../services/plans/plans.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
-import { parseSetValues, type RawSetValue } from '../setValues/setValuesMapper.ts';
+import { parseSetValues, type RawSetValue } from '../setValues/setValues.mapper.ts';
 
 export type ValidatedPlannedSetInput = {
   readonly values: readonly RawSetValue[];

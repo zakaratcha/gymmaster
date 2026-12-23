@@ -1,7 +1,7 @@
 import express, { type Request, type Router } from 'express';
 
+import { ValidationError } from '../common/domainErrors.ts';
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { SetValuesInputError } from '../setValues/setValuesStore.ts';
 import { validateCreatePlanInput, validateListPlansQuery, validateUpdatePlanInput } from './plansMapper.ts';
 import { createPlan, deletePlan, getPlanById, listPlans, PlanInputError, updatePlan } from './plansService.ts';
 
@@ -69,7 +69,7 @@ plansRouter.post('/', async (req, res) => {
 
     res.status(201).json(result);
   } catch (error) {
-    if (error instanceof PlanInputError || error instanceof SetValuesInputError) {
+    if (error instanceof PlanInputError || error instanceof ValidationError) {
       res.status(400).json({ error: error.message });
       return;
     }
@@ -120,7 +120,7 @@ plansRouter.patch('/:planId', async (req, res) => {
 
     res.json(result);
   } catch (error) {
-    if (error instanceof PlanInputError || error instanceof SetValuesInputError) {
+    if (error instanceof PlanInputError || error instanceof ValidationError) {
       res.status(400).json({ error: error.message });
       return;
     }

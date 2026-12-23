@@ -1,7 +1,7 @@
 import express, { type Request, type Response, type Router } from 'express';
 
+import { ValidationError } from '../common/domainErrors.ts';
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { SetValuesInputError } from '../setValues/setValuesStore.ts';
 import {
   validateCompleteWorkoutSessionInput,
   validateCreateWorkoutSessionInput,
@@ -41,7 +41,7 @@ function readParams(req: Request): { readonly clientId?: string; readonly sessio
 }
 
 function handleWorkoutSessionError(error: unknown, res: Response): boolean {
-  if (error instanceof WorkoutSessionInputError || error instanceof SetValuesInputError) {
+  if (error instanceof WorkoutSessionInputError || error instanceof ValidationError) {
     res.status(400).json({ error: error.message });
     return true;
   }

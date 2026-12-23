@@ -8,7 +8,7 @@ import type {
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb } from '../db/client.ts';
 import { clients, exercises, sessionExercises, sessionSets, workoutSessions } from '../db/schema.ts';
-import { readSessionSetValues } from '../setValues/setValuesStore.ts';
+import { readSessionSetValues } from '../setValues/setValues.bridge.ts';
 
 type HistorySetRow = {
   readonly sessionId: string;

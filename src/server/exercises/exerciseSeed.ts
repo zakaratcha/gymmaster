@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { exerciseSeed } from '../../services/exercises/exerciseSeed.models.ts';
 import { getDb } from '../db/client.ts';
 import { exercises } from '../db/schema.ts';
-import { replaceExerciseMeasures } from './exerciseMeasuresStore.ts';
+import { replaceExerciseMeasures } from '../measures/measures.bridge.ts';
 import { replaceExerciseTags } from './exerciseTagsStore.ts';
 
 /** Вставляет стартовый справочник с тегами и мерами. Синхронная: вызывается внутри транзакции создания учётки. */

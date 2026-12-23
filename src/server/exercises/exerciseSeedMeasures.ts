@@ -3,7 +3,7 @@ import { normalizeExerciseName } from '../../services/exercises/exercises.utils.
 import { exerciseSeed } from '../../services/exercises/exerciseSeed.models.ts';
 import { getDb } from '../db/client.ts';
 import { exercises } from '../db/schema.ts';
-import { replaceExerciseMeasures } from './exerciseMeasuresStore.ts';
+import { replaceExerciseMeasures } from '../measures/measures.bridge.ts';
 
 /**
  * Ставит меры существующим упражнениям всех тренеров, в том числе архивным: с названиями стартового набора — его меры,

@@ -14,21 +14,21 @@ import { sortByName } from '../../services/util/collation.utils.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import { type ExerciseRow, exercises } from '../db/schema.ts';
-import { alignStoredSets } from '../setValues/setValuesStore.ts';
+import {
+  deleteCustomMeasure,
+  listCustomMeasures,
+  readExerciseMeasures,
+  replaceExerciseMeasures,
+  resolveMeasures
+} from '../measures/measures.bridge.ts';
+import type { DeleteCustomMeasureResult } from '../measures/measures.mapper.ts';
+import { alignStoredSets } from '../setValues/setValues.bridge.ts';
 import {
   toPublicExercise,
   type ValidatedCreateExerciseInput,
   type ValidatedUpdateExerciseInput,
   type ValidationResult
 } from './exerciseMapper.ts';
-import {
-  deleteCustomMeasure,
-  type DeleteCustomMeasureResult,
-  listCustomMeasures,
-  readExerciseMeasures,
-  replaceExerciseMeasures,
-  resolveMeasures
-} from './exerciseMeasuresStore.ts';
 import { listCustomTags, readExerciseTags, replaceExerciseTags } from './exerciseTagsStore.ts';
 import { findUsedExerciseIds } from './exerciseUsage.ts';
 

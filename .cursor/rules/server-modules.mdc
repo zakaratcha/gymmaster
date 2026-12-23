@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`.
+Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`.
 
 - Область применения: домены на модуле Nest и перенос домена на Nest. Старые домены в `apiRouter` (`src/server/routes.ts`) пока устроены по-прежнему. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
@@ -15,6 +15,20 @@ alwaysApply: false
   @Module({ controllers: [ClientsController], providers: [ClientsService] })
   export class ClientsModule {}
   ```
+
+- Модуль без маршрутов — часть сервера, которую вызывают другие домены: контроллера и `bruno/` нет, сервис — в `exports`. Модуль подключается в `AppModule`, как и остальные.
+
+  ```ts
+  @Module({
+    providers: [MeasuresService, MeasureUsageService],
+    exports: [MeasuresService]
+  })
+  export class MeasuresModule {}
+  ```
+
+- Модуль импортирует модуль, чей сервис внедряет: `SetValuesModule` — `imports: [MeasuresModule]`, `SetValuesService` получает `MeasuresService` в конструкторе. Зависимости идут в одну сторону, циклов и `forwardRef` нет: часть, которая нужна обоим модулям, уходит в модуль, от которого они зависят. Поиск записанных значений своей меры — в `MeasuresModule`, хотя читает таблицы значений подходов.
+- Внутренний провайдер — `<name>.service.ts` в папке домена (`measureUsage.service.ts`, `MeasureUsageService`): он в `providers`, но не в `exports`, его внедряют только сервисы своего модуля.
+- Чистые функции и общие типы домена — в маппере, без БД и `@Injectable()`. Другие домены импортируют их из маппера напрямую, а не через сервис: `toStoredMeasure` и `toMeasureColumns` из `measures.mapper.ts`, `RawSetValue` и `SessionSetValues` из `setValues.mapper.ts`.
 
 - Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res`, `req.auth` и `if` на отказ.
 
@@ -64,11 +78,39 @@ alwaysApply: false
   })();
   ```
 
+- Транзакция начинается с чтения, а блокировка записи нужна сразу — `.immediate()` вместо вызова транзакции.
+
+  ```ts
+  return this.database.sqlite
+    .transaction((): DeleteCustomMeasureResult => {
+      // …
+    })
+    .immediate();
+  ```
+
 - Метод сервиса нужен доменам, которые ещё на старых маршрутах, — мост `<domain>.bridge.ts`: функция с прежней сигнатурой создаёт сервис при вызове и вызывает метод, логики в мосте нет. Сервис создаётся внутри функции, не при импорте: БД открывается после того, как задан путь к ней и выполнены миграции. Код на Nest мост не импортирует; мост удаляется с переносом последнего потребителя.
 
   ```ts
   export function ensureSplitTag(trainerId: string, clientId: string, tag: string, now: string): string {
     return new SplitTagsService(new DatabaseService()).ensure(trainerId, clientId, tag, now);
+  }
+  ```
+
+- У сервиса с зависимостями мост собирает их локальной функцией через `new` на одном `DatabaseService`. Мост не импортирует другой мост: мост значений подходов создаёт `MeasuresService` сам, а не берёт его из `measures.bridge.ts`. Мост вызывают и миграции, внутри своих транзакций (`setExistingExerciseMeasures` → `replaceExerciseMeasures`): запись идёт на том же соединении.
+
+  ```ts
+  function createMeasuresService(): MeasuresService {
+    const database = new DatabaseService();
+    return new MeasuresService(database, new MeasureUsageService(database));
+  }
+
+  export function replaceExerciseMeasures(
+    trainerId: string,
+    exerciseId: string,
+    measures: readonly MeasureInput[],
+    now: string
+  ): void {
+    createMeasuresService().replaceForExercise(trainerId, exerciseId, measures, now);
   }
   ```
 

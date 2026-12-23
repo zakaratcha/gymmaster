@@ -26,15 +26,15 @@ import type { AuthContext } from '../auth/authContext.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import type { SessionExerciseRow, SessionSetRow, WorkoutSessionRow } from '../db/schema.ts';
 import { clients, exercises, sessionExercises, sessionSets, sessionSetValues, workoutSessions } from '../db/schema.ts';
-import { readExerciseMeasures } from '../exercises/exerciseMeasuresStore.ts';
+import { readExerciseMeasures } from '../measures/measures.bridge.ts';
 import { getPlanById } from '../plans/plansService.ts';
 import {
   assertDoneSetFilled,
   insertSessionSetValues,
   readSessionSetValues,
-  resolveSetValues,
-  type SessionSetValues
-} from '../setValues/setValuesStore.ts';
+  resolveSetValues
+} from '../setValues/setValues.bridge.ts';
+import type { SessionSetValues } from '../setValues/setValues.mapper.ts';
 import { ensureSplitTag } from '../splitTags/splitTags.bridge.ts';
 import {
   type ValidatedCreateWorkoutSessionInput,
