@@ -16,7 +16,7 @@ import type { PlannedExerciseRow, PlannedSetRow, PlannedWorkoutRow } from '../db
 import { clients, exercises, plannedExercises, plannedSets, plannedWorkouts, workoutSessions } from '../db/schema.ts';
 import { readExerciseMeasures } from '../exercises/exerciseMeasuresStore.ts';
 import { insertPlannedSetValues, readPlannedSetValues, resolveSetValues } from '../setValues/setValuesStore.ts';
-import { ensureSplitTag } from '../splitTags/splitTagsService.ts';
+import { ensureSplitTag } from '../splitTags/splitTags.bridge.ts';
 import {
   type ValidatedCreatePlanInput,
   type ValidatedPlannedExerciseInput,

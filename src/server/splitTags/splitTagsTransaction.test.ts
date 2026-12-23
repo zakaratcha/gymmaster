@@ -2,26 +2,28 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Test } from '@nestjs/testing';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkoutSessionStatus } from '../../services/workoutSessions/workoutSessions.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
+import { NotFoundError } from '../common/domainErrors.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-split-tags-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
 
 type PlansService = typeof import('../plans/plansService.ts');
 type WorkoutSessionsService = typeof import('../workoutSessions/workoutSessionsService.ts');
-type SplitTagsService = typeof import('./splitTagsService.ts');
+type SplitTagsService = import('./splitTags.service.ts').SplitTagsService;
 
 type DbApi = {
   migrate(): void;
   createPlan: PlansService['createPlan'];
   updatePlan: PlansService['updatePlan'];
   createWorkoutSession: WorkoutSessionsService['createWorkoutSession'];
-  ensureSplitTag: SplitTagsService['ensureSplitTag'];
-  renameSplitTag: SplitTagsService['renameSplitTag'];
+  ensureSplitTag: SplitTagsService['ensure'];
+  renameSplitTag: SplitTagsService['rename'];
   insertTrainer(id: string): void;
   insertClient(id: string, trainerId: string): void;
   insertPlan(id: string, trainerId: string, clientId: string, splitTag: string): void;
@@ -38,15 +40,21 @@ async function loadDbApi(): Promise<DbApi> {
   const { clients, clientSplitTags, plannedWorkouts, trainers, workoutSessions } = await import('../db/schema.ts');
   const { createPlan, updatePlan } = await import('../plans/plansService.ts');
   const { createWorkoutSession } = await import('../workoutSessions/workoutSessionsService.ts');
-  const { ensureSplitTag, renameSplitTag } = await import('./splitTagsService.ts');
+  const { DatabaseModule } = await import('../db/database.module.ts');
+  const { SplitTagsService } = await import('./splitTags.service.ts');
+  const moduleRef = await Test.createTestingModule({
+    imports: [DatabaseModule],
+    providers: [SplitTagsService]
+  }).compile();
+  const splitTagsService = moduleRef.get(SplitTagsService);
 
   return {
     migrate,
     createPlan,
     updatePlan,
     createWorkoutSession,
-    ensureSplitTag,
-    renameSplitTag,
+    ensureSplitTag: (trainerId, clientId, tag, now) => splitTagsService.ensure(trainerId, clientId, tag, now),
+    renameSplitTag: (trainer, clientId, tag, input) => splitTagsService.rename(trainer, clientId, tag, input),
     insertTrainer(id) {
       const now = new Date().toISOString();
       getDb()
@@ -247,7 +255,7 @@ describe('renameSplitTag', () => {
     seedPool(clientId, ['ногм']);
     const planId = seedPlan(clientId, 'спина');
 
-    await expect(api.renameSplitTag(auth, clientId, 'спина', { tag: 'плечи' })).resolves.toBeUndefined();
+    await expect(api.renameSplitTag(auth, clientId, 'спина', { tag: 'плечи' })).rejects.toBeInstanceOf(NotFoundError);
     expect(api.poolTags(clientId)).toEqual(['ногм']);
     expect(api.planTag(planId)).toBe('спина');
   });
@@ -258,7 +266,9 @@ describe('renameSplitTag', () => {
     api.insertTrainer(otherTrainerId);
     const otherAuth: AuthContext = { trainerId: otherTrainerId, email: 'other@local', status: 'active', roles: [] };
 
-    await expect(api.renameSplitTag(otherAuth, clientId, 'ногм', { tag: 'ноги' })).resolves.toBeUndefined();
+    await expect(api.renameSplitTag(otherAuth, clientId, 'ногм', { tag: 'ноги' })).rejects.toBeInstanceOf(
+      NotFoundError
+    );
     expect(api.poolTags(clientId)).toEqual(['ногм']);
   });
 

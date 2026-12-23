@@ -35,7 +35,7 @@ import {
   resolveSetValues,
   type SessionSetValues
 } from '../setValues/setValuesStore.ts';
-import { ensureSplitTag } from '../splitTags/splitTagsService.ts';
+import { ensureSplitTag } from '../splitTags/splitTags.bridge.ts';
 import {
   type ValidatedCreateWorkoutSessionInput,
   type ValidatedUpdateWorkoutSessionInput

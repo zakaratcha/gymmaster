@@ -6,9 +6,10 @@ import { ClientsModule } from './clients/clients.module.ts';
 import { ApiExceptionFilter } from './common/apiException.filter.ts';
 import { ValidationError } from './common/domainErrors.ts';
 import { DatabaseModule } from './db/database.module.ts';
+import { SplitTagsModule } from './splitTags/splitTags.module.ts';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, ClientsModule],
+  imports: [DatabaseModule, AuthModule, ClientsModule, SplitTagsModule],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
     {

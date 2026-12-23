@@ -1,13 +1,12 @@
 import type { AddSplitTagRequest, RenameSplitTagRequest } from '../../services/splitTags/splitTags.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
+import type { ValidatorResult } from '../common/validatorSchema.ts';
 
 export type ValidatedAddSplitTagInput = AddSplitTagRequest;
 
 export type ValidatedRenameSplitTagInput = RenameSplitTagRequest;
 
-type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
-
-export function validateAddSplitTagInput(body: unknown): ValidationResult<ValidatedAddSplitTagInput> {
+export function validateAddSplitTagInput(body: unknown): ValidatorResult<ValidatedAddSplitTagInput> {
   if (typeof body !== 'object' || body === null || isArray(body)) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -20,7 +19,7 @@ export function validateAddSplitTagInput(body: unknown): ValidationResult<Valida
   return { ok: true, value: { tag: tag.trim() } };
 }
 
-export function validateSplitTagQuery(value: unknown): ValidationResult<string> {
+export function validateSplitTagQuery(value: unknown): ValidatorResult<string> {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return { ok: false, error: 'Параметр tag обязателен' };
   }
