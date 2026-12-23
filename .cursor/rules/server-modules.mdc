@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`. Порядок маршрутов в контроллере, модуль без `exports` и приведение параметра запроса — по `src/server/exercises/`.
+Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`. Порядок маршрутов в контроллере, модуль без `exports` и приведение параметра запроса — по `src/server/exercises/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`.
 
 - Область применения: домены на модуле Nest и перенос домена на Nest. Старые домены в `apiRouter` (`src/server/routes.ts`) пока устроены по-прежнему. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
@@ -71,6 +71,18 @@ alwaysApply: false
   ```
 
 - Отказ — доменная ошибка из `common/domainErrors.ts`, а не пустое значение: `throw new NotFoundError()`. В HTTP её переводит `ApiExceptionFilter`.
+- Если для другого домена отсутствие записи — обычный случай, а не отказ, чтение с `undefined` — отдельный синхронный метод (`PlansService.findOptional`: тренировкам план нужен «если есть»). `findOne` для маршрута опирается на него и бросает `NotFoundError`. Мост отдаёт метод с `undefined`, ошибки не перехватывает.
+
+  ```ts
+  findOne(trainer: AuthContext, clientId: string, planId: string): PlanResponse {
+    const plan = this.findOptional(trainer, clientId, planId);
+    if (plan === undefined) {
+      throw new NotFoundError();
+    }
+
+    return plan;
+  }
+  ```
 - Валидация тела — валидатор `validate*Input` в маппере. Он возвращает `ValidatorResult` из `common/validatorSchema.ts` и подключается к `@Body` через `validatorSchema`: `@Body({ schema: validatorSchema(validateCreateClientInput) })`.
 - Параметр запроса проверяется так же, как тело: валидатор в маппере, `schema` у `@Query`. Проверки в обработчике нет.
 
@@ -92,6 +104,22 @@ alwaysApply: false
   ```ts
   export function validateIncludeArchivedQuery(value: unknown): ValidatorResult<boolean> {
     return { ok: true, value: value === 'true' };
+  }
+  ```
+
+- Схема у `@Query` получает и отсутствующий параметр — `undefined` — и задаёт значение по умолчанию: `validatePeriodQuery` — нет параметра → `upcoming`, неизвестное значение, в том числе пустое, — отказ.
+
+  ```ts
+  export function validatePeriodQuery(value: unknown): ValidatorResult<PlansListPeriod> {
+    if (value === undefined) {
+      return { ok: true, value: 'upcoming' };
+    }
+
+    if (value !== 'upcoming' && value !== 'past') {
+      return { ok: false, error: 'Некорректный период' };
+    }
+
+    return { ok: true, value };
   }
   ```
 

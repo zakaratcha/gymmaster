@@ -1,5 +1,9 @@
-import type { PlansListPeriod } from '../../services/plans/plans.models.ts';
+import { defaultMeasures, type Measure } from '../../services/exercises/exerciseMeasures.models.ts';
+import type { PlannedSet, PlannedWorkout, PlansListPeriod } from '../../services/plans/plans.models.ts';
+import type { SetValue } from '../../services/setValues/setValues.models.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
+import type { ValidatorResult } from '../common/validatorSchema.ts';
+import type { PlannedExerciseRow, PlannedSetRow, PlannedWorkoutRow } from '../db/schema.ts';
 import { parseSetValues, type RawSetValue } from '../setValues/setValues.mapper.ts';
 
 export type ValidatedPlannedSetInput = {
@@ -23,8 +27,6 @@ export type ValidatedUpdatePlanInput = {
   readonly exercises?: readonly ValidatedPlannedExerciseInput[];
 };
 
-type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
-
 function readRecordField(record: object, key: string): unknown {
   if (!Object.hasOwn(record, key)) {
     return undefined;
@@ -33,7 +35,7 @@ function readRecordField(record: object, key: string): unknown {
   return Reflect.get(record, key);
 }
 
-function parseDate(value: unknown): ValidationResult<string> {
+function parseDate(value: unknown): ValidatorResult<string> {
   if (value === undefined) {
     return { ok: false, error: 'Поле plannedDate обязательно' };
   }
@@ -54,7 +56,7 @@ function parseDate(value: unknown): ValidationResult<string> {
   return { ok: true, value };
 }
 
-function parseRequiredString(value: unknown, fieldName: string): ValidationResult<string> {
+function parseRequiredString(value: unknown, fieldName: string): ValidatorResult<string> {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return { ok: false, error: `Поле ${fieldName} обязательно` };
   }
@@ -62,7 +64,7 @@ function parseRequiredString(value: unknown, fieldName: string): ValidationResul
   return { ok: true, value: value.trim() };
 }
 
-function parseSet(value: unknown): ValidationResult<ValidatedPlannedSetInput> {
+function parseSet(value: unknown): ValidatorResult<ValidatedPlannedSetInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: 'Некорректный подход' };
   }
@@ -71,7 +73,7 @@ function parseSet(value: unknown): ValidationResult<ValidatedPlannedSetInput> {
   return values.ok ? { ok: true, value: { values: values.value } } : values;
 }
 
-function parseExercise(value: unknown): ValidationResult<ValidatedPlannedExerciseInput> {
+function parseExercise(value: unknown): ValidatorResult<ValidatedPlannedExerciseInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: 'Некорректное упражнение' };
   }
@@ -99,7 +101,7 @@ function parseExercise(value: unknown): ValidationResult<ValidatedPlannedExercis
   return { ok: true, value: { exerciseId: exerciseId.value, sets } };
 }
 
-function parseExercises(value: unknown): ValidationResult<readonly ValidatedPlannedExerciseInput[]> {
+function parseExercises(value: unknown): ValidatorResult<readonly ValidatedPlannedExerciseInput[]> {
   if (!isArray(value)) {
     return { ok: false, error: 'Поле exercises должно быть массивом' };
   }
@@ -117,20 +119,19 @@ function parseExercises(value: unknown): ValidationResult<readonly ValidatedPlan
   return { ok: true, value: exercises };
 }
 
-export function validateListPlansQuery(query: object): ValidationResult<PlansListPeriod> {
-  const period = readRecordField(query, 'period');
-  if (period === undefined) {
+export function validatePeriodQuery(value: unknown): ValidatorResult<PlansListPeriod> {
+  if (value === undefined) {
     return { ok: true, value: 'upcoming' };
   }
 
-  if (period !== 'upcoming' && period !== 'past') {
+  if (value !== 'upcoming' && value !== 'past') {
     return { ok: false, error: 'Некорректный период' };
   }
 
-  return { ok: true, value: period };
+  return { ok: true, value };
 }
 
-export function validateCreatePlanInput(body: unknown): ValidationResult<ValidatedCreatePlanInput> {
+export function validateCreatePlanInput(body: unknown): ValidatorResult<ValidatedCreatePlanInput> {
   if (typeof body !== 'object' || body === null || isArray(body)) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -153,7 +154,7 @@ export function validateCreatePlanInput(body: unknown): ValidationResult<Validat
   return { ok: true, value: { plannedDate: plannedDate.value, splitTag: splitTag.value, exercises: exercises.value } };
 }
 
-export function validateUpdatePlanInput(body: unknown): ValidationResult<ValidatedUpdatePlanInput> {
+export function validateUpdatePlanInput(body: unknown): ValidatorResult<ValidatedUpdatePlanInput> {
   if (typeof body !== 'object' || body === null || isArray(body)) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -199,4 +200,52 @@ export function validateUpdatePlanInput(body: unknown): ValidationResult<Validat
   }
 
   return { ok: true, value };
+}
+
+export function formatLocalDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, '0');
+  const day = `${date.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export type PlanContentRows = {
+  readonly plannedExerciseRows: readonly PlannedExerciseRow[];
+  readonly plannedSetRows: readonly PlannedSetRow[];
+  /** Значения подходов по `id` подхода. */
+  readonly valuesBySet: ReadonlyMap<string, readonly SetValue[]>;
+};
+
+export function toPublicPlan(
+  row: PlannedWorkoutRow,
+  { plannedExerciseRows, plannedSetRows, valuesBySet }: PlanContentRows,
+  exerciseNames: ReadonlyMap<string, string>,
+  measuresByExercise: ReadonlyMap<string, readonly Measure[]>
+): PlannedWorkout {
+  const setsByExercise = new Map<string, PlannedSet[]>();
+  for (const setRow of plannedSetRows) {
+    const sets = setsByExercise.get(setRow.plannedExerciseId) ?? [];
+    sets.push({ values: valuesBySet.get(setRow.id) ?? [] });
+    setsByExercise.set(setRow.plannedExerciseId, sets);
+  }
+
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    plannedDate: row.plannedDate,
+    splitTag: row.splitTag,
+    exercises: plannedExerciseRows.map(plannedExerciseRow => {
+      const exerciseName = exerciseNames.get(plannedExerciseRow.exerciseId);
+      if (exerciseName === undefined) {
+        throw new Error('Failed to load planned exercise');
+      }
+
+      return {
+        exerciseId: plannedExerciseRow.exerciseId,
+        exerciseName,
+        measures: measuresByExercise.get(plannedExerciseRow.exerciseId) ?? defaultMeasures,
+        sets: setsByExercise.get(plannedExerciseRow.id) ?? []
+      };
+    })
+  };
 }

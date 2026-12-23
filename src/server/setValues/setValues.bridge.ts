@@ -6,7 +6,7 @@ import type { ExerciseMeasures, RawSetValue, SessionSetValues } from './setValue
 import { SetValuesService } from './setValues.service.ts';
 
 /**
- * Временный мост для доменов на старых маршрутах (планы, тренировки): значения подходов сервисом значений на том же
+ * Временный мост для доменов на старых маршрутах (тренировки): значения подходов сервисом значений на том же
  * соединении с БД, внутри транзакции вызывающего. Код на Nest его не импортирует.
  * Сервис создаётся при вызове, а не при импорте: БД открывается после того, как задан путь к ней и выполнены миграции.
  */
@@ -32,22 +32,11 @@ export function assertDoneSetFilled(
   createSetValuesService().assertDoneFilled(trainerId, exerciseId, values, storedDoneValues);
 }
 
-export function readPlannedSetValues(
-  trainerId: string,
-  plannedExerciseIds: readonly string[]
-): ReadonlyMap<string, readonly SetValue[]> {
-  return createSetValuesService().findForPlannedExercises(trainerId, plannedExerciseIds);
-}
-
 export function readSessionSetValues(
   trainerId: string,
   sessionExerciseIds: readonly string[]
 ): ReadonlyMap<string, SessionSetValues> {
   return createSetValuesService().findForSessionExercises(trainerId, sessionExerciseIds);
-}
-
-export function insertPlannedSetValues(trainerId: string, plannedSetId: string, values: readonly SetValue[]): void {
-  createSetValuesService().addToPlannedSet(trainerId, plannedSetId, values);
 }
 
 export function insertSessionSetValues(trainerId: string, sessionSetId: string, values: SessionSetValues): void {

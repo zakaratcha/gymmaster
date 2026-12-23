@@ -410,6 +410,16 @@ Then('список планов через API пуст', function (this: ApiWor
   expect(this.plans).toEqual([]);
 });
 
+Then('у клиента через API нет предстоящих планов', async function (this: ApiWorld) {
+  expect(await listPlans(requireClient.call(this))).toEqual([]);
+});
+
+// Шаг правки при отказе `this.plan` не трогает: в нём план из шага создания.
+Then('созданный план через API не изменился', async function (this: ApiWorld) {
+  const { clientId, planId } = requirePlan.call(this);
+  expect(await getPlan(clientId, planId)).toEqual(this.plan);
+});
+
 function requirePlanExercise(plan: PlannedWorkout | undefined, exerciseName: string): PlannedExercise {
   const exercise = plan?.exercises.find(item => item.exerciseName === exerciseName);
   if (exercise === undefined) {

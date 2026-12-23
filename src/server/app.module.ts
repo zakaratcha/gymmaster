@@ -9,6 +9,7 @@ import { DatabaseModule } from './db/database.module.ts';
 import { ExerciseHistoryModule } from './exerciseHistory/exerciseHistory.module.ts';
 import { ExercisesModule } from './exercises/exercises.module.ts';
 import { MeasuresModule } from './measures/measures.module.ts';
+import { PlansModule } from './plans/plans.module.ts';
 import { SetValuesModule } from './setValues/setValues.module.ts';
 import { SplitTagsModule } from './splitTags/splitTags.module.ts';
 
@@ -21,7 +22,8 @@ import { SplitTagsModule } from './splitTags/splitTags.module.ts';
     MeasuresModule,
     SetValuesModule,
     ExercisesModule,
-    ExerciseHistoryModule
+    ExerciseHistoryModule,
+    PlansModule
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

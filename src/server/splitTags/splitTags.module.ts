@@ -5,6 +5,7 @@ import { SplitTagsService } from './splitTags.service.ts';
 
 @Module({
   controllers: [SplitTagsController],
-  providers: [SplitTagsService]
+  providers: [SplitTagsService],
+  exports: [SplitTagsService]
 })
 export class SplitTagsModule {}

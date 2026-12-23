@@ -13,14 +13,14 @@ import { NotFoundError } from '../common/domainErrors.ts';
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-split-tags-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
 
-type PlansService = typeof import('../plans/plansService.ts');
+type PlansService = import('../plans/plans.service.ts').PlansService;
 type WorkoutSessionsService = typeof import('../workoutSessions/workoutSessionsService.ts');
 type SplitTagsService = import('./splitTags.service.ts').SplitTagsService;
 
 type DbApi = {
   migrate(): void;
-  createPlan: PlansService['createPlan'];
-  updatePlan: PlansService['updatePlan'];
+  createPlan: PlansService['create'];
+  updatePlan: PlansService['update'];
   createWorkoutSession: WorkoutSessionsService['createWorkoutSession'];
   ensureSplitTag: SplitTagsService['ensure'];
   renameSplitTag: SplitTagsService['rename'];
@@ -38,20 +38,21 @@ async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
   const { getDb, getSqlite } = await import('../db/client.ts');
   const { clients, clientSplitTags, plannedWorkouts, trainers, workoutSessions } = await import('../db/schema.ts');
-  const { createPlan, updatePlan } = await import('../plans/plansService.ts');
   const { createWorkoutSession } = await import('../workoutSessions/workoutSessionsService.ts');
   const { DatabaseModule } = await import('../db/database.module.ts');
+  const { PlansModule } = await import('../plans/plans.module.ts');
+  const { PlansService } = await import('../plans/plans.service.ts');
   const { SplitTagsService } = await import('./splitTags.service.ts');
   const moduleRef = await Test.createTestingModule({
-    imports: [DatabaseModule],
-    providers: [SplitTagsService]
+    imports: [DatabaseModule, PlansModule]
   }).compile();
+  const plansService = moduleRef.get(PlansService);
   const splitTagsService = moduleRef.get(SplitTagsService);
 
   return {
     migrate,
-    createPlan,
-    updatePlan,
+    createPlan: (trainer, clientId, input) => plansService.create(trainer, clientId, input),
+    updatePlan: (trainer, clientId, planId, input) => plansService.update(trainer, clientId, planId, input),
     createWorkoutSession,
     ensureSplitTag: (trainerId, clientId, tag, now) => splitTagsService.ensure(trainerId, clientId, tag, now),
     renameSplitTag: (trainer, clientId, tag, input) => splitTagsService.rename(trainer, clientId, tag, input),
