@@ -126,6 +126,10 @@ export async function setMissingTrainerStatus(status: TrainerStatus): Promise<Ad
   return response.trainer;
 }
 
+export async function resetMissingTrainerPassword(password: string): Promise<void> {
+  await requestAsAdmin(adminTrainersClient.resetPassword, MISSING_TRAINER_ID, { password });
+}
+
 async function ensureTrainerSession({ email, password }: ScenarioTrainer): Promise<string> {
   if (getEmailCookies(email) === undefined) {
     const result = await loginWithCredentials(email, password);
@@ -246,6 +250,11 @@ export async function listScenarioTrainerClients(): Promise<readonly Client[]> {
 export async function blockOwnTrainerAccount(): Promise<void> {
   const current = await requestAsAdmin(authClient.getCurrentUser);
   await requestAsAdmin(adminTrainersClient.setStatus, current.trainer.id, { status: 'blocked' });
+}
+
+export async function resetOwnTrainerPassword(password: string): Promise<void> {
+  const current = await requestAsAdmin(authClient.getCurrentUser);
+  await requestAsAdmin(adminTrainersClient.resetPassword, current.trainer.id, { password });
 }
 
 export async function readCurrentAdmin(): Promise<Trainer> {

@@ -5,6 +5,7 @@ import {
   type TrainerRole,
   type TrainerStatus
 } from '../../services/trainers/trainers.models.ts';
+import type { ValidatorResult } from '../common/validatorSchema.ts';
 import type { TrainerRow } from '../db/schema.ts';
 
 const INVALID_INPUT_ERROR = 'Проверьте введённые данные';
@@ -65,8 +66,6 @@ export type ValidatedChangeOwnPasswordInput = {
   readonly newPassword: string;
 };
 
-type ValidationResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: string };
-
 function readRecordField(record: object, key: string): unknown {
   if (!Object.hasOwn(record, key)) {
     return undefined;
@@ -75,7 +74,7 @@ function readRecordField(record: object, key: string): unknown {
   return Reflect.get(record, key);
 }
 
-export function validatePassword(password: unknown): ValidationResult<string> {
+export function validatePassword(password: unknown): ValidatorResult<string> {
   if (typeof password !== 'string') {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }
@@ -87,7 +86,7 @@ export function validatePassword(password: unknown): ValidationResult<string> {
   return { ok: true, value: password };
 }
 
-function validateEmail(email: unknown): ValidationResult<string> {
+function validateEmail(email: unknown): ValidatorResult<string> {
   if (typeof email !== 'string') {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }
@@ -100,7 +99,7 @@ function validateEmail(email: unknown): ValidationResult<string> {
   return { ok: true, value: normalized };
 }
 
-export function validateCreateTrainerInput(body: unknown): ValidationResult<ValidatedCreateTrainerInput> {
+export function validateCreateTrainerInput(body: unknown): ValidatorResult<ValidatedCreateTrainerInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }
@@ -118,7 +117,7 @@ export function validateCreateTrainerInput(body: unknown): ValidationResult<Vali
   return { ok: true, value: { email: emailResult.value, password: passwordResult.value } };
 }
 
-export function validateUpdateTrainerStatusInput(body: unknown): ValidationResult<ValidatedUpdateTrainerStatusInput> {
+export function validateUpdateTrainerStatusInput(body: unknown): ValidatorResult<ValidatedUpdateTrainerStatusInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }
@@ -131,7 +130,7 @@ export function validateUpdateTrainerStatusInput(body: unknown): ValidationResul
   return { ok: true, value: { status } };
 }
 
-export function validateResetTrainerPasswordInput(body: unknown): ValidationResult<ValidatedResetTrainerPasswordInput> {
+export function validateResetTrainerPasswordInput(body: unknown): ValidatorResult<ValidatedResetTrainerPasswordInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }
@@ -148,7 +147,7 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
-export function validateChangeOwnPasswordInput(body: unknown): ValidationResult<ValidatedChangeOwnPasswordInput> {
+export function validateChangeOwnPasswordInput(body: unknown): ValidatorResult<ValidatedChangeOwnPasswordInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: INVALID_INPUT_ERROR };
   }

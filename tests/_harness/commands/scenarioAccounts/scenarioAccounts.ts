@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { createTrainerAccount } from '../../../../src/server/trainers/trainersAdminService';
 import type { TestUser, TestUsername } from '../auth/testUsers';
+import { harnessDatabase, harnessTrainersService } from '../trainersContext/trainersContext';
 import {
   deleteScenarioAccountsByEmail,
   deleteScenarioAccountsCreatedBefore,
@@ -41,9 +41,12 @@ export function createScenarioEmail(kind: string): string {
 async function createRoleAccount(name: TestUsername): Promise<TestUser> {
   const { kind, platformAdmin } = roleAccountOptions[name];
   const email = createScenarioEmail(kind);
-  const result = await createTrainerAccount({ email, password: SCENARIO_ROLE_PASSWORD }, { platformAdmin });
-  if (!result.ok) {
-    throw new Error(`Не удалось создать учётку роли «${name}»: ${result.error}`);
+  try {
+    const trainersService = await harnessTrainersService();
+    await trainersService.create({ email, password: SCENARIO_ROLE_PASSWORD }, { platformAdmin });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Не удалось создать учётку роли «${name}»: ${reason}`, { cause: error });
   }
 
   const account = { email, password: SCENARIO_ROLE_PASSWORD };
@@ -78,9 +81,9 @@ export function requireScenarioRoleAccount(name: TestUsername): TestUser {
   return account;
 }
 
-function deleteRegisteredAccounts(bodyFailed: boolean): void {
+async function deleteRegisteredAccounts(bodyFailed: boolean): Promise<void> {
   try {
-    deleteScenarioAccountsByEmail([...registeredEmails]);
+    deleteScenarioAccountsByEmail(await harnessDatabase(), [...registeredEmails]);
   } catch (error) {
     if (!bodyFailed) {
       throw error;
@@ -100,11 +103,11 @@ export async function withScenarioAccountsCleanup(body: () => Promise<void>): Pr
     await body();
     bodyFailed = false;
   } finally {
-    deleteRegisteredAccounts(bodyFailed);
+    await deleteRegisteredAccounts(bodyFailed);
   }
 }
 
 /** Удаляет остатки прерванных прогонов: учётки с маркером старше 30 минут. */
-export function deleteLeftoverScenarioAccounts(): void {
-  deleteScenarioAccountsCreatedBefore(new Date(Date.now() - LEFTOVER_AGE_MS));
+export async function deleteLeftoverScenarioAccounts(): Promise<void> {
+  deleteScenarioAccountsCreatedBefore(await harnessDatabase(), new Date(Date.now() - LEFTOVER_AGE_MS));
 }

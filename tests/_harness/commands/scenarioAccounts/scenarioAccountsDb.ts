@@ -1,6 +1,6 @@
 import { and, count, getTableName, inArray, like, lt, type SQL } from 'drizzle-orm';
 
-import { getDb } from '../../../../src/server/db/client';
+import type { DatabaseService } from '../../../../src/server/db/database.service';
 import {
   clients,
   clientSplitTags,
@@ -53,32 +53,32 @@ function markerCondition(): SQL {
   return like(trainers.email, `%${SCENARIO_EMAIL_DOMAIN}`);
 }
 
-function deleteTrainersWhere(condition: SQL): number {
-  return getDb().delete(trainers).where(and(condition, markerCondition())).run().changes;
+function deleteTrainersWhere(database: DatabaseService, condition: SQL): number {
+  return database.db.delete(trainers).where(and(condition, markerCondition())).run().changes;
 }
 
 /** Удаляет учётки из списка; учётка без маркера в email не удаляется, даже если попала в список. */
-export function deleteScenarioAccountsByEmail(emails: readonly string[]): number {
+export function deleteScenarioAccountsByEmail(database: DatabaseService, emails: readonly string[]): number {
   if (emails.length === 0) {
     return 0;
   }
 
-  return deleteTrainersWhere(inArray(trainers.email, [...emails]));
+  return deleteTrainersWhere(database, inArray(trainers.email, [...emails]));
 }
 
 /** Удаляет учётки с маркером, созданные раньше `boundary`. */
-export function deleteScenarioAccountsCreatedBefore(boundary: Date): number {
-  return deleteTrainersWhere(lt(trainers.createdAt, boundary.toISOString()));
+export function deleteScenarioAccountsCreatedBefore(database: DatabaseService, boundary: Date): number {
+  return deleteTrainersWhere(database, lt(trainers.createdAt, boundary.toISOString()));
 }
 
 /** Удаляет все учётки с маркером. */
-export function deleteAllScenarioAccounts(): number {
-  return getDb().delete(trainers).where(markerCondition()).run().changes;
+export function deleteAllScenarioAccounts(database: DatabaseService): number {
+  return database.db.delete(trainers).where(markerCondition()).run().changes;
 }
 
 /** Считает учётки с маркером и строки их данных, ничего не меняя. */
-export function countScenarioAccounts(): ScenarioAccountsCount {
-  const db = getDb();
+export function countScenarioAccounts(database: DatabaseService): ScenarioAccountsCount {
+  const db = database.db;
   const markedIds = db.select({ id: trainers.id }).from(trainers).where(markerCondition());
   const accounts = db.select({ value: count() }).from(trainers).where(markerCondition()).get()?.value ?? 0;
   const rows: Record<string, number> = {};

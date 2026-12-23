@@ -29,8 +29,8 @@ async function updateScenarioExerciseByName(
   return await updateScenarioTrainerExercise(exercise.id, payload);
 }
 
-Given('у созданного тренера нет упражнений', function () {
-  deleteScenarioTrainerExercises();
+Given('у созданного тренера нет упражнений', async function () {
+  await deleteScenarioTrainerExercises();
 });
 
 Given('у созданного тренера есть упражнение {string}', async function (name: string) {

@@ -1,7 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { ConflictError, NotFoundError } from '../common/domainErrors.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-trainers-admin-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
@@ -15,10 +18,11 @@ type TrainerSnapshot = {
   readonly updatedAt: string;
 };
 
-type ServiceModule = typeof import('./trainersAdminService.ts');
+type TrainersService = import('./trainers.service.ts').TrainersService;
 
 type DbApi = {
-  readonly service: ServiceModule;
+  readonly service: TrainersService;
+  readonly trainerEmailConflictError: string;
   readonly exerciseSeedNames: readonly string[];
   migrate(): void;
   verifyPassword(plain: string, hash: string): Promise<boolean>;
@@ -41,7 +45,13 @@ async function loadDbApi(): Promise<DbApi> {
   const { verifyPassword } = await import('../auth/password.ts');
   const { issueSession } = await import('../auth/sessionStore.ts');
   const { exerciseSeedNames } = await import('../../services/exercises/exerciseSeed.models.ts');
-  const service = await import('./trainersAdminService.ts');
+  const { DatabaseModule } = await import('../db/database.module.ts');
+  const { TrainersModule } = await import('./trainers.module.ts');
+  const { TrainersService, TRAINER_EMAIL_CONFLICT_ERROR } = await import('./trainers.service.ts');
+  const moduleRef = await Test.createTestingModule({
+    imports: [DatabaseModule, TrainersModule]
+  }).compile();
+  const service = moduleRef.get(TrainersService);
 
   const readTrainers = (): readonly TrainerSnapshot[] =>
     getDb()
@@ -52,6 +62,7 @@ async function loadDbApi(): Promise<DbApi> {
 
   return {
     service,
+    trainerEmailConflictError: TRAINER_EMAIL_CONFLICT_ERROR,
     exerciseSeedNames,
     migrate,
     verifyPassword,
@@ -115,44 +126,42 @@ afterAll(() => {
 
 describe('createTrainerAccount', () => {
   it('с platformAdmin: true создаёт активную учётку с ролью, паролем и стартовым справочником', async () => {
-    const result = await api.service.createTrainerAccount(
+    const result = await api.service.create(
       { email: 'owner@example.com', password: 'secret-123' },
       { platformAdmin: true }
     );
 
     const row = api.trainer('owner@example.com');
-    expect(result).toEqual({ ok: true, trainer: { id: row?.id, email: 'owner@example.com', status: 'active' } });
+    expect(result).toEqual({ trainer: { id: row?.id, email: 'owner@example.com', status: 'active' } });
     expect(row).toMatchObject({ status: 'active', admin: 1 });
     expect(await api.verifyPassword('secret-123', row?.password ?? '')).toBe(true);
     expectSeedExercises(api.exerciseNames(row?.id ?? ''));
   });
 
   it('с platformAdmin: false создаёт учётку без роли со стартовым справочником', async () => {
-    const result = await api.service.createTrainerAccount(
+    const result = await api.service.create(
       { email: 'trainer@example.com', password: 'secret-123' },
       { platformAdmin: false }
     );
 
     const row = api.trainer('trainer@example.com');
-    expect(result.ok).toBe(true);
+    expect(result.trainer).toEqual({ id: row?.id, email: 'trainer@example.com', status: 'active' });
     expect(row).toMatchObject({ status: 'active', admin: 0 });
     expectSeedExercises(api.exerciseNames(row?.id ?? ''));
   });
 
   it('на занятый email отвечает 409 и не меняет существующую учётку', async () => {
-    await api.service.createTrainerAccount(
-      { email: 'trainer@example.com', password: 'secret-123' },
-      { platformAdmin: false }
-    );
+    await api.service.create({ email: 'trainer@example.com', password: 'secret-123' }, { platformAdmin: false });
     const before = api.trainers();
     const exercisesBefore = api.exerciseCount();
 
-    const result = await api.service.createTrainerAccount(
+    const result = api.service.create(
       { email: 'trainer@example.com', password: 'other-secret' },
       { platformAdmin: true }
     );
 
-    expect(result).toEqual({ ok: false, status: 409, error: api.service.TRAINER_EMAIL_CONFLICT_ERROR });
+    await expect(result).rejects.toThrow(ConflictError);
+    await expect(result).rejects.toMatchObject({ error: api.trainerEmailConflictError });
     expect(api.trainers()).toEqual(before);
     expect(api.exerciseCount()).toBe(exercisesBefore);
   });
@@ -163,10 +172,7 @@ describe('createTrainerAccount', () => {
     );
     try {
       await expect(
-        api.service.createTrainerAccount(
-          { email: 'owner@example.com', password: 'secret-123' },
-          { platformAdmin: true }
-        )
+        api.service.create({ email: 'owner@example.com', password: 'secret-123' }, { platformAdmin: true })
       ).rejects.toThrow('seed failed');
     } finally {
       api.exec('DROP TRIGGER fail_exercise_seed;');
@@ -182,10 +188,7 @@ describe('setPlatformAdmin', () => {
   let sessionToken = '';
 
   beforeEach(async () => {
-    await api.service.createTrainerAccount(
-      { email: 'trainer@example.com', password: 'secret-123' },
-      { platformAdmin: false }
-    );
+    await api.service.create({ email: 'trainer@example.com', password: 'secret-123' }, { platformAdmin: false });
     const row = api.trainer('trainer@example.com');
     trainerId = row?.id ?? '';
     sessionToken = api.issueSession(trainerId, row?.password ?? '') ?? '';
@@ -193,10 +196,10 @@ describe('setPlatformAdmin', () => {
   });
 
   it('выдаёт и снимает роль', async () => {
-    expect(await api.service.setPlatformAdmin('trainer@example.com', true)).toEqual({ ok: true, changed: true });
+    expect(await api.service.setPlatformAdmin('trainer@example.com', true)).toBe(true);
     expect(api.trainer('trainer@example.com')?.admin).toBe(1);
 
-    expect(await api.service.setPlatformAdmin('trainer@example.com', false)).toEqual({ ok: true, changed: true });
+    expect(await api.service.setPlatformAdmin('trainer@example.com', false)).toBe(true);
     expect(api.trainer('trainer@example.com')?.admin).toBe(0);
   });
 
@@ -211,27 +214,24 @@ describe('setPlatformAdmin', () => {
 
   it('при неизменной роли отвечает changed: false и не меняет updatedAt', async () => {
     const before = api.trainer('trainer@example.com');
-    expect(await api.service.setPlatformAdmin('trainer@example.com', false)).toEqual({ ok: true, changed: false });
+    expect(await api.service.setPlatformAdmin('trainer@example.com', false)).toBe(false);
     expect(api.trainer('trainer@example.com')).toEqual(before);
 
     await api.service.setPlatformAdmin('trainer@example.com', true);
     const granted = api.trainer('trainer@example.com');
     await new Promise(resolve => setTimeout(resolve, 5));
 
-    expect(await api.service.setPlatformAdmin('trainer@example.com', true)).toEqual({ ok: true, changed: false });
+    expect(await api.service.setPlatformAdmin('trainer@example.com', true)).toBe(false);
     expect(api.trainer('trainer@example.com')).toEqual(granted);
   });
 
   it('отвечает not_found для отсутствующей учётки и не создаёт её', async () => {
-    expect(await api.service.setPlatformAdmin('ghost@example.com', true)).toEqual({
-      ok: false,
-      reason: 'not_found'
-    });
+    await expect(api.service.setPlatformAdmin('ghost@example.com', true)).rejects.toThrow(NotFoundError);
     expect(api.trainers().map(row => row.email)).toEqual(['trainer@example.com']);
   });
 
   it('находит учётку по email в другом регистре и с пробелами', async () => {
-    expect(await api.service.setPlatformAdmin('  Trainer@Example.COM ', true)).toEqual({ ok: true, changed: true });
+    expect(await api.service.setPlatformAdmin('  Trainer@Example.COM ', true)).toBe(true);
     expect(api.trainer('trainer@example.com')?.admin).toBe(1);
   });
 

@@ -2,7 +2,7 @@ import express, { type Router } from 'express';
 
 import type { AuthResult } from '../../services/auth/auth.models.ts';
 import { requireAuth } from '../middleware/requireAuth.ts';
-import { validateChangeOwnPasswordInput } from '../trainers/trainerMapper.ts';
+import { validateChangeOwnPasswordInput } from '../trainers/trainers.mapper.ts';
 import { writeAuthJournal } from './authJournal.ts';
 import {
   changeOwnPassword,

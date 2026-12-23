@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import type { INestApplicationContext } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import type { DatabaseService } from '../../../../src/server/db/database.service';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-scenario-accounts-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
@@ -25,6 +28,10 @@ type DbApi = {
   /** Email dev-учёток из `DEV_TRAINER_EMAILS`. */
   readonly devTrainerEmails: readonly string[];
   migrate(): void;
+  /** Контекст обвязки: создаётся после миграций. */
+  createContext(): Promise<INestApplicationContext>;
+  /** `DatabaseService` из контекста. */
+  databaseOf(context: INestApplicationContext): DatabaseService;
   clear(): void;
   seedAccount(email: string, createdAt: string): string;
   trainerIds(): readonly string[];
@@ -48,6 +55,8 @@ async function loadDbApi(): Promise<DbApi> {
   const schema = await import('../../../../src/server/db/schema');
   const module = await import('./scenarioAccountsDb');
   const { DEV_TRAINER_EMAILS } = await import('../../../../src/server/db/devTrainers');
+  const { DatabaseService } = await import('../../../../src/server/db/database.service');
+  const { createTrainersContext } = await import('../../../../src/server/trainers/trainers.context');
   const {
     clients,
     clientSplitTags,
@@ -133,6 +142,8 @@ async function loadDbApi(): Promise<DbApi> {
     dataTableNames: sorted(dataTables.map(table => getTableName(table))),
     devTrainerEmails: DEV_TRAINER_EMAILS,
     migrate,
+    createContext: createTrainersContext,
+    databaseOf: context => context.get(DatabaseService),
     module,
     clear() {
       getDb().delete(trainers).run();
@@ -254,6 +265,8 @@ async function loadDbApi(): Promise<DbApi> {
 }
 
 let api: DbApi;
+let context: INestApplicationContext | undefined;
+let database: DatabaseService;
 
 /** Учётки фикстуры: id по email. */
 type Accounts = Readonly<Record<string, string>>;
@@ -307,6 +320,8 @@ let unmarked: readonly string[] = [];
 beforeAll(async () => {
   api = await loadDbApi();
   api.migrate();
+  context = await api.createContext();
+  database = api.databaseOf(context);
   unmarked = [...api.devTrainerEmails, legacyTrainer, 'x@local'];
 });
 
@@ -314,7 +329,8 @@ beforeEach(() => {
   api.clear();
 });
 
-afterAll(() => {
+afterAll(async () => {
+  await context?.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 
@@ -327,7 +343,7 @@ describe('deleteScenarioAccountsByEmail', () => {
     ]);
     const before = snapshotRows(accounts, ['trainer-b@scenario.test', ...unmarked]);
 
-    const deleted = api.module.deleteScenarioAccountsByEmail(['admin-a@scenario.test', ...unmarked]);
+    const deleted = api.module.deleteScenarioAccountsByEmail(database, ['admin-a@scenario.test', ...unmarked]);
 
     expect(deleted).toBe(1);
     expectNoRows(id(accounts, 'admin-a@scenario.test'));
@@ -341,7 +357,7 @@ describe('deleteScenarioAccountsByEmail', () => {
     ]);
     const before = api.tableCounts();
 
-    expect(api.module.deleteScenarioAccountsByEmail([])).toBe(0);
+    expect(api.module.deleteScenarioAccountsByEmail(database, [])).toBe(0);
     expect(api.tableCounts()).toEqual(before);
   });
 });
@@ -357,7 +373,7 @@ describe('deleteScenarioAccountsCreatedBefore', () => {
     const kept = ['admin-fresh@scenario.test', ...unmarked];
     const before = snapshotRows(accounts, kept);
 
-    const deleted = api.module.deleteScenarioAccountsCreatedBefore(BOUNDARY);
+    const deleted = api.module.deleteScenarioAccountsCreatedBefore(database, BOUNDARY);
 
     expect(deleted).toBe(2);
     expectNoRows(id(accounts, 'admin-old@scenario.test'));
@@ -368,7 +384,7 @@ describe('deleteScenarioAccountsCreatedBefore', () => {
   it('учётка с маркером, созданная ровно на границе, остаётся', () => {
     const accounts = seed([['admin-edge@scenario.test', BOUNDARY.toISOString()]]);
 
-    expect(api.module.deleteScenarioAccountsCreatedBefore(BOUNDARY)).toBe(0);
+    expect(api.module.deleteScenarioAccountsCreatedBefore(database, BOUNDARY)).toBe(0);
     expect(api.trainerIds()).toEqual([id(accounts, 'admin-edge@scenario.test')]);
   });
 });
@@ -382,7 +398,7 @@ describe('deleteAllScenarioAccounts', () => {
     ]);
     const before = snapshotRows(accounts, unmarked);
 
-    const deleted = api.module.deleteAllScenarioAccounts();
+    const deleted = api.module.deleteAllScenarioAccounts(database);
 
     expect(deleted).toBe(2);
     expectNoRows(id(accounts, 'admin-old@scenario.test'));
@@ -401,7 +417,7 @@ describe('countScenarioAccounts', () => {
     ]);
     const before = api.tableCounts();
 
-    const result = api.module.countScenarioAccounts();
+    const result = api.module.countScenarioAccounts(database);
 
     expect(result.accounts).toBe(2);
     expect(sorted(Object.keys(result.rows))).toEqual(api.dataTableNames);
@@ -414,7 +430,7 @@ describe('countScenarioAccounts', () => {
   it('без учёток с маркером возвращает нули', () => {
     seed(unmarked.map(email => [email, OLD] as const));
 
-    const result = api.module.countScenarioAccounts();
+    const result = api.module.countScenarioAccounts(database);
 
     expect(result.accounts).toBe(0);
     expect(Object.values(result.rows).every(value => value === 0)).toBe(true);

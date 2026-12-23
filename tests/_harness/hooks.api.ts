@@ -1,4 +1,4 @@
-import { After, Before, BeforeAll, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
+import { After, AfterAll, Before, BeforeAll, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
 
 import { api } from '../../src/services/api/api.service';
 import { resetScenarioAdmin } from './commands/admin/scenarioAdmin';
@@ -12,6 +12,7 @@ import {
   resetScenarioAccounts,
   withScenarioAccountsCleanup
 } from './commands/scenarioAccounts/scenarioAccounts';
+import { closeTrainersContext } from './commands/trainersContext/trainersContext';
 import { getBaseUrl } from './config/env';
 import { ApiWorld } from './world.api';
 
@@ -35,8 +36,12 @@ function restoreLeakedApiMethods(): string[] {
   return leaked;
 }
 
-BeforeAll(function () {
-  deleteLeftoverScenarioAccounts();
+BeforeAll(async function () {
+  await deleteLeftoverScenarioAccounts();
+});
+
+AfterAll(async function () {
+  await closeTrainersContext();
 });
 
 Before(function () {

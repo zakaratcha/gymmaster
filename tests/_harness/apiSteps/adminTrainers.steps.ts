@@ -17,6 +17,8 @@ import {
   listTrainersAsTrainer,
   listTrainersWithoutAuth,
   readCurrentAdmin,
+  resetMissingTrainerPassword,
+  resetOwnTrainerPassword,
   resetScenarioTrainerPassword,
   setMissingTrainerStatus,
   setScenarioTrainerStatus
@@ -24,10 +26,23 @@ import {
 import { loginWithCredentials } from '../commands/auth/apiSession';
 import { requireTestUser } from '../commands/auth/testUsers';
 import { getClientByIdAsAdmin } from '../commands/clients/getClientById';
+import { createScenarioEmail } from '../commands/scenarioAccounts/scenarioAccounts';
 import type { ApiWorld } from '../world.api';
+
+/** Пароль учёток, созданных шагом подготовки списка. */
+const PREPARED_TRAINER_PASSWORD = 'secret-123';
 
 function capitalize(value: string): string {
   return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
+}
+
+/** Порядок по кодовым единицам, как сравнение строк `<`: без правил локали. */
+function compareCodeUnits(left: string, right: string): number {
+  if (left === right) {
+    return 0;
+  }
+
+  return left < right ? -1 : 1;
 }
 
 function setApiError(this: ApiWorld, error: unknown): void {
@@ -62,6 +77,19 @@ Given('созданный тренер авторизован в API с паро
     throw new Error(result.error);
   }
 });
+
+Given(
+  'созданы учётки сценария видов {string} и {string}',
+  async function (this: ApiWorld, firstKind: string, secondKind: string) {
+    const emails: string[] = [];
+    for (const kind of [firstKind, secondKind]) {
+      const trainer = await createTrainerAsAdmin(createScenarioEmail(kind), PREPARED_TRAINER_PASSWORD);
+      emails.push(trainer.email);
+    }
+
+    this.preparedTrainerEmails = emails;
+  }
+);
 
 Given('у второго тренера есть клиент сценария', async function () {
   await createForeignClient();
@@ -220,6 +248,30 @@ When('я меняю статус несуществующей учётки на 
   }
 });
 
+When('я сбрасываю пароль собственной учётки на {string} через API', async function (this: ApiWorld, password: string) {
+  try {
+    await resetOwnTrainerPassword(password);
+    this.lastError = undefined;
+  } catch (error) {
+    setApiError.call(this, error);
+  }
+});
+
+When('я сбрасываю пароль несуществующей учётки на {string}', async function (this: ApiWorld, password: string) {
+  try {
+    await resetMissingTrainerPassword(password);
+    this.lastError = undefined;
+  } catch (error) {
+    setApiError.call(this, error);
+  }
+});
+
+/** Сессию администратора не трогает; `lastError` не сбрасывает: отказ сброса проверяется после входа. */
+When('я вхожу через API как администратор с его паролем', async function (this: ApiWorld) {
+  const { email, password } = requireTestUser('Администратор');
+  this.authResult = await loginWithCredentials(email, password);
+});
+
 When('я запрашиваю клиента второго тренера по идентификатору через API', async function (this: ApiWorld) {
   const client = requireForeignClient();
 
@@ -280,4 +332,18 @@ Then('текущий пользователь по-прежнему автори
 Then('список клиентов администратора не содержит клиента второго тренера', function (this: ApiWorld) {
   const client = requireForeignClient();
   expect(this.clients?.some(item => item.name === client.name || item.id === client.id)).toBe(false);
+});
+
+Then('список учёток через API упорядочен по email', function (this: ApiWorld) {
+  expect(this.lastError).toBeUndefined();
+  const prepared = this.preparedTrainerEmails;
+  if (prepared === undefined) {
+    throw new Error('Учётки шага подготовки не создавались');
+  }
+
+  const emails = this.adminTrainers?.map(trainer => trainer.email) ?? [];
+  const sorted = [...emails];
+  sorted.sort(compareCodeUnits);
+  expect(emails).toEqual(sorted);
+  expect(emails).toEqual(expect.arrayContaining([...prepared]));
 });

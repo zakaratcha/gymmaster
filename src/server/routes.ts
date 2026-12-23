@@ -1,7 +1,6 @@
 import express, { type Router } from 'express';
 
 import { authRouter } from './auth/authRoutes.ts';
-import { trainersAdminRouter } from './trainers/trainersAdminRoutes.ts';
 import { activeWorkoutSessionsRouter } from './workoutSessions/activeWorkoutSessionsRoutes.ts';
 import { workoutSessionsRouter } from './workoutSessions/workoutSessionsRoutes.ts';
 
@@ -10,4 +9,3 @@ export const apiRouter: Router = express.Router();
 apiRouter.use(authRouter);
 apiRouter.use('/workout-sessions', activeWorkoutSessionsRouter);
 apiRouter.use('/clients/:clientId/workout-sessions', workoutSessionsRouter);
-apiRouter.use('/admin/trainers', trainersAdminRouter);

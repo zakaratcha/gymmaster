@@ -1,27 +1,14 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { ExecutionContext } from '@nestjs/common';
+import type { Request } from 'express';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import type { AuthContext } from '../auth/authContext.ts';
 import { PROD_RATE_LIMIT_CONFIG } from '../auth/rateLimit.models.ts';
 import { configureRateLimits } from '../auth/rateLimits.ts';
-import { limitAdminAction } from './adminActionLimit.ts';
+import { RateLimitedError } from '../common/domainErrors.ts';
+import { AdminActionLimitGuard } from './adminActionLimit.guard.ts';
 
 const ADMIN_LIMITED = 'Слишком много действий администратора. Повторите через несколько минут';
-
-type FakeResponse = {
-  readonly status: MockInstance<(code: number) => FakeResponse>;
-  readonly set: MockInstance<(name: string, value: string) => FakeResponse>;
-  readonly json: MockInstance<(body: unknown) => FakeResponse>;
-};
-
-function createResponse(): FakeResponse {
-  const res: FakeResponse = {
-    status: vi.fn(() => res),
-    set: vi.fn(() => res),
-    json: vi.fn(() => res)
-  };
-  return res;
-}
 
 function admin(trainerId: string): AuthContext {
   return { trainerId, email: `${trainerId}@local`, status: 'active', roles: ['trainer', 'platform_admin'] };
@@ -31,14 +18,29 @@ function createRequest(auth: AuthContext, body: unknown = {}): Request {
   return { auth, body, ip: '2001:db8:5::7' } as unknown as Request;
 }
 
-function runAction(auth: AuthContext, body?: unknown): { res: FakeResponse; next: MockInstance<() => void> } {
-  const res = createResponse();
-  const next = vi.fn<() => void>();
-  limitAdminAction(createRequest(auth, body), res as unknown as Response, next as NextFunction);
-  return { res, next };
+function createContext(req: Request): ExecutionContext {
+  return { switchToHttp: () => ({ getRequest: () => req }) } as unknown as ExecutionContext;
 }
 
-describe('limitAdminAction', () => {
+/** Исключение из `action`; `undefined` — действие прошло без исключения. */
+function catchError(action: () => unknown): unknown {
+  try {
+    action();
+  } catch (error) {
+    return error;
+  }
+
+  return undefined;
+}
+
+describe('AdminActionLimitGuard', () => {
+  // Один guard на все случаи и до `configureRateLimits` в `beforeEach`: лимитеры он берёт при каждом запросе.
+  const guard = new AdminActionLimitGuard();
+
+  function runAction(auth: AuthContext, body?: unknown): boolean {
+    return guard.canActivate(createContext(createRequest(auth, body)));
+  }
+
   let warn: MockInstance<(...args: unknown[]) => void>;
 
   beforeEach(() => {
@@ -59,13 +61,11 @@ describe('limitAdminAction', () => {
     const auth = admin('admin-a');
 
     for (let index = 0; index < 29; index += 1) {
-      const { res, next } = runAction(auth);
-      expect(next).toHaveBeenCalledTimes(1);
-      expect(res.status).not.toHaveBeenCalled();
+      expect(runAction(auth)).toBe(true);
     }
 
-    expect(runAction(auth).next).toHaveBeenCalledTimes(1);
-    expect(runAction(auth).next).not.toHaveBeenCalled();
+    expect(runAction(auth)).toBe(true);
+    expect(() => runAction(auth)).toThrow(RateLimitedError);
   });
 
   it('отклоняет 31-е действие ответом 429 с Retry-After без next()', () => {
@@ -74,12 +74,10 @@ describe('limitAdminAction', () => {
       runAction(auth);
     }
 
-    const { res, next } = runAction(auth);
+    const error = catchError(() => runAction(auth));
 
-    expect(next).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(429);
-    expect(res.set).toHaveBeenCalledWith('Retry-After', String(15 * 60));
-    expect(res.json).toHaveBeenCalledWith({ error: ADMIN_LIMITED });
+    expect(error).toBeInstanceOf(RateLimitedError);
+    expect(error).toMatchObject({ status: 429, error: ADMIN_LIMITED, retryAfterSeconds: 15 * 60 });
   });
 
   it('не касается другого администратора', () => {
@@ -88,7 +86,7 @@ describe('limitAdminAction', () => {
       runAction(auth);
     }
 
-    expect(runAction(admin('admin-d')).next).toHaveBeenCalledTimes(1);
+    expect(runAction(admin('admin-d'))).toBe(true);
   });
 
   it('пишет rate_limited admin_action с email и адресом без пароля из тела', () => {
@@ -98,7 +96,7 @@ describe('limitAdminAction', () => {
     }
     expect(warn).not.toHaveBeenCalled();
 
-    runAction(auth, { password: 'temp-pass-1' });
+    expect(() => runAction(auth, { password: 'temp-pass-1' })).toThrow(RateLimitedError);
 
     expect(warn).toHaveBeenCalledTimes(1);
     const line = String(warn.mock.calls[0]?.[0]);
@@ -110,5 +108,16 @@ describe('limitAdminAction', () => {
       email: 'admin-e@local',
       address: '2001:db8:5::7'
     });
+  });
+
+  it('берёт лимитеры при каждом запросе', () => {
+    const auth = admin('admin-f');
+    for (let index = 0; index < 30; index += 1) {
+      runAction(auth);
+    }
+
+    configureRateLimits(PROD_RATE_LIMIT_CONFIG);
+
+    expect(runAction(auth)).toBe(true);
   });
 });

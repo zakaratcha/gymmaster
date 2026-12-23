@@ -1,4 +1,4 @@
-import { After, Before, BeforeAll, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
+import { After, AfterAll, Before, BeforeAll, setDefaultTimeout, setWorldConstructor } from '@cucumber/cucumber';
 import { chromium } from 'playwright';
 
 import { api } from '../../src/services/api/api.service';
@@ -12,14 +12,19 @@ import {
   resetScenarioAccounts,
   withScenarioAccountsCleanup
 } from './commands/scenarioAccounts/scenarioAccounts';
+import { closeTrainersContext } from './commands/trainersContext/trainersContext';
 import { getBaseUrl, getHeadless } from './config/env';
 import { CustomWorld } from './world';
 
 setWorldConstructor(CustomWorld);
 setDefaultTimeout(30 * 1000);
 
-BeforeAll(function () {
-  deleteLeftoverScenarioAccounts();
+BeforeAll(async function () {
+  await deleteLeftoverScenarioAccounts();
+});
+
+AfterAll(async function () {
+  await closeTrainersContext();
 });
 
 Before(async function (this: CustomWorld) {

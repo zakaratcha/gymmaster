@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { authClient } from '../../../../src/services/auth/auth.client';
 import type { LoginRequest } from '../../../../src/services/auth/auth.models';
 import { clientsClient } from '../../../../src/services/clients/clients.client';
 import { exercisesClient } from '../../../../src/services/exercises/exercises.client';
@@ -86,9 +87,10 @@ const BODIES: Readonly<Record<string, (data: RouteData) => unknown>> = {
   'пароль учётки': () => ({ password: 'contract-secret-3' })
 };
 
-/** `"<метод> <путь>"` из таблицы маршрутов. */
+/** `"<метод> <путь>"` из таблицы маршрутов; путь — всё после первого пробела: в имени заполнителя бывает пробел. */
 export function parseRoute(route: string): { readonly method: string; readonly path: string } {
-  const [method = '', path = ''] = route.split(' ');
+  const [method = '', ...pathParts] = route.split(' ');
+  const path = pathParts.join(' ');
   if (method === '' || !path.startsWith('/')) {
     throw new Error(`Ожидался маршрут вида "<метод> <путь>": ${route}`);
   }
@@ -166,6 +168,10 @@ const PLACEHOLDER_FACTORIES: Readonly<Record<string, PlaceholderFactory>> = {
   учётка: async role => {
     const body = { email: createScenarioTrainerEmail(), password: ACCOUNT_PASSWORD };
     const { trainer } = await requestAs(role, adminTrainersClient.create, body);
+    return trainer.id;
+  },
+  'своя учётка': async role => {
+    const { trainer } = await requestAs(role, authClient.getCurrentUser);
     return trainer.id;
   }
 };

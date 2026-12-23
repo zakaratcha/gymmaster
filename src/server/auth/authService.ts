@@ -11,7 +11,7 @@ import {
   toPublicTrainer,
   trainerRoles,
   type ValidatedChangeOwnPasswordInput
-} from '../trainers/trainerMapper.ts';
+} from '../trainers/trainers.mapper.ts';
 import type { AuthContext } from './authContext.ts';
 import type { LoginFailureReason } from './authJournal.models.ts';
 import { writeAuthJournal } from './authJournal.ts';

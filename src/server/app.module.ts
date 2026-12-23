@@ -12,6 +12,7 @@ import { MeasuresModule } from './measures/measures.module.ts';
 import { PlansModule } from './plans/plans.module.ts';
 import { SetValuesModule } from './setValues/setValues.module.ts';
 import { SplitTagsModule } from './splitTags/splitTags.module.ts';
+import { TrainersModule } from './trainers/trainers.module.ts';
 
 @Module({
   imports: [
@@ -23,7 +24,8 @@ import { SplitTagsModule } from './splitTags/splitTags.module.ts';
     SetValuesModule,
     ExercisesModule,
     ExerciseHistoryModule,
-    PlansModule
+    PlansModule,
+    TrainersModule
   ],
   providers: [
     { provide: APP_FILTER, useClass: ApiExceptionFilter },

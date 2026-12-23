@@ -10,7 +10,7 @@
 ## Проверки
 
 - Тесты — на Node 24 (`export PATH=$HOME/.nvm/versions/node/v24.23.0/bin:$PATH`): первым в `PATH` стоит Node 22, с ним `better-sqlite3` не загружается и `npm test` падает.
-- `npm run lint`, `npm test`, `npm run test:api` (740 сценариев, около 9 минут), `npm run test:e2e` (788 сценариев, около 41 минуты) — на 2026-12-23. API и e2e не запускать одновременно: у них общая dev-БД.
+- `npm run lint`, `npm test`, `npm run test:api` (748 сценариев, около 9 минут), `npm run test:e2e` (788 сценариев, около 41 минуты) — на 2026-12-23. API и e2e не запускать одновременно: у них общая dev-БД.
 - `npm run test:e2e -- <путь>` и `npm run test:api -- <путь>` гоняют весь набор: Cucumber добавляет путь к путям из конфигурации. Один feature-файл — без конфигурации:
   - e2e: `NODE_OPTIONS='--import ./scripts/register-ts.mjs' npx cucumber-js --force-exit --import tests/_harness/world.ts --import tests/_harness/hooks.ts --import 'tests/_harness/commonSteps/**/*.steps.ts' --import 'tests/_harness/apiSteps/**/*.steps.ts' --import 'tests/_harness/pages/**/*.steps.ts' --import 'tests/_harness/blocks/**/*.steps.ts' <путь>`;
   - API: `NODE_OPTIONS='--import ./scripts/register-ts.mjs' npx cucumber-js --force-exit --import tests/_harness/world.api.ts --import tests/_harness/hooks.api.ts --import 'tests/_harness/apiSteps/**/*.steps.ts' <путь>`. Хуки и шаги — свои: прод-серверы API-сценариев останавливает только `After` в `hooks.api.ts`, под e2e-командой они остаются работать.

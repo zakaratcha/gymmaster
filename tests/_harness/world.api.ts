@@ -23,6 +23,8 @@ import type { SetColumnsDatabase } from './commands/productionServer/setColumnsD
 export class ApiWorld extends World {
   adminTrainer?: AdminTrainer;
   adminTrainers?: readonly AdminTrainer[];
+  /** Email учёток, созданных шагом подготовки, в порядке создания. */
+  preparedTrainerEmails?: readonly string[];
   authResult?: AuthResult;
   /** Статус ответа последней успешной отмены тренировки. */
   cancelStatus?: number;

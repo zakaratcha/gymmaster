@@ -11,6 +11,7 @@ import { ExerciseUsageService } from './exerciseUsage.service.ts';
 @Module({
   imports: [MeasuresModule, SetValuesModule],
   controllers: [ExercisesController],
-  providers: [ExercisesService, ExerciseTagsService, ExerciseUsageService, ExerciseSeedService]
+  providers: [ExercisesService, ExerciseTagsService, ExerciseUsageService, ExerciseSeedService],
+  exports: [ExerciseSeedService]
 })
 export class ExercisesModule {}

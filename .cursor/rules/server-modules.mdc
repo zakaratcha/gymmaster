@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`. Порядок маршрутов в контроллере, модуль без `exports` и приведение параметра запроса — по `src/server/exercises/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`.
+Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports`, чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`.
 
 - Область применения: домены на модуле Nest и перенос домена на Nest. Старые домены в `apiRouter` (`src/server/routes.ts`) пока устроены по-прежнему. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
@@ -28,13 +28,14 @@ alwaysApply: false
 
 - Модуль импортирует модуль, чей сервис внедряет: `SetValuesModule` — `imports: [MeasuresModule]`, `SetValuesService` получает `MeasuresService` в конструкторе. Зависимости идут в одну сторону, циклов и `forwardRef` нет: часть, которая нужна обоим модулям, уходит в модуль, от которого они зависят. Поиск записанных значений своей меры — в `MeasuresModule`, хотя читает таблицы значений подходов.
 - Внутренний провайдер — `<name>.service.ts` в папке домена (`measureUsage.service.ts`, `MeasureUsageService`): он в `providers`, но не в `exports`, его внедряют только сервисы своего модуля.
-- Провайдер попадает в `exports` вместе с первым потребителем в Nest, а не заранее. `ExerciseSeedService` нужен учёткам, но они ещё вне Nest и вызывают его через мост, поэтому у `ExercisesModule` нет `exports`.
+- Провайдер попадает в `exports` вместе с первым потребителем в Nest, а не заранее. `ExerciseSeedService` в `exports` у `ExercisesModule`: его внедряет `TrainersService`.
 
   ```ts
   @Module({
     imports: [MeasuresModule, SetValuesModule],
     controllers: [ExercisesController],
-    providers: [ExercisesService, ExerciseTagsService, ExerciseUsageService, ExerciseSeedService]
+    providers: [ExercisesService, ExerciseTagsService, ExerciseUsageService, ExerciseSeedService],
+    exports: [ExerciseSeedService]
   })
   export class ExercisesModule {}
   ```
@@ -58,6 +59,22 @@ alwaysApply: false
   @Get('custom-tags')
   findCustomTags(@CurrentTrainer() trainer: AuthContext): CustomTagsResponse {
     return this.exercisesService.findCustomTags(trainer);
+  }
+  ```
+
+- Проверка доступа к маршрутам домена — guard в папке домена (`<name>.guard.ts`): на всём контроллере — `@UseGuards` у класса (`PlatformAdminGuard`), на отдельных действиях — у метода (`AdminActionLimitGuard`). Порядок: глобальный `AuthGuard` → guard контроллера → guard метода → пайп тела. Отказ guard'а — `false` (403) или доменная ошибка (`RateLimitedError` → 429 с `Retry-After`).
+
+  ```ts
+  @Controller('admin/trainers')
+  @UseGuards(PlatformAdminGuard)
+  export class TrainersController {
+    @Post()
+    @UseGuards(AdminActionLimitGuard)
+    create(
+      @Body({ schema: validatorSchema(validateCreateTrainerInput) }) input: ValidatedCreateTrainerInput
+    ): Promise<AdminTrainerResponse> {
+      return this.trainersService.create(input, { platformAdmin: false });
+    }
   }
   ```
 
@@ -169,6 +186,20 @@ alwaysApply: false
     now: string
   ): void {
     createMeasuresService().replaceForExercise(trainerId, exerciseId, measures, now);
+  }
+  ```
+
+- Сервисы домена вне HTTP (служебная команда, тестовая обвязка) — контекст `NestFactory.createApplicationContext` от узкого модуля (`DatabaseModule` и модуль домена) через одну функцию (`createTrainersContext`), логи Nest — только ошибки; сервис — `context.get(…)`, `exports` для этого не нужен. Контекст создаётся после того, как задан путь к БД, у команды — после миграций; закрывает его вызывающий: команда и скрипт очистки — в `finally`, процесс Cucumber — в `AfterAll`.
+
+  ```ts
+  migrate();
+
+  const context = await createTrainersContext();
+  try {
+    const trainersService = context.get(TrainersService);
+    // …
+  } finally {
+    await context.close();
   }
   ```
 

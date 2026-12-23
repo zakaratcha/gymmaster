@@ -1,12 +1,10 @@
-import { eq } from 'drizzle-orm';
-
-import { getDb } from '../db/client.ts';
+import { ConflictError, NotFoundError } from '../common/domainErrors.ts';
 import { migrate } from '../db/migrate.ts';
-import { trainers } from '../db/schema.ts';
 import { INITIAL_PASSWORD_INPUT_STATE } from './adminCli.models.ts';
 import { applyPasswordInput, parseAdminCliArgs, readFirstLine } from './adminCli.utils.ts';
-import { isValidEmail, normalizeEmail, validatePassword } from './trainerMapper.ts';
-import { createTrainerAccount, setPlatformAdmin, TRAINER_EMAIL_CONFLICT_ERROR } from './trainersAdminService.ts';
+import { createTrainersContext } from './trainers.context.ts';
+import { isValidEmail, normalizeEmail, validatePassword } from './trainers.mapper.ts';
+import { TRAINER_EMAIL_CONFLICT_ERROR, TrainersService } from './trainers.service.ts';
 
 const USAGE = 'Использование: npm run [prod:]admin:create|admin:grant|admin:revoke -- <email>';
 const CANCEL_EXIT_CODE = 130;
@@ -102,13 +100,8 @@ async function readPassword(): Promise<string> {
   return readFirstLine(await readStdinToEnd());
 }
 
-async function trainerEmailExists(email: string): Promise<boolean> {
-  const rows = await getDb().select({ id: trainers.id }).from(trainers).where(eq(trainers.email, email)).limit(1);
-  return rows.length > 0;
-}
-
-async function createAdmin(email: string): Promise<string> {
-  if (await trainerEmailExists(email)) {
+async function createAdmin(trainersService: TrainersService, email: string): Promise<string> {
+  if (await trainersService.isEmailTaken(email)) {
     throw new AdminCliError(TRAINER_EMAIL_CONFLICT_ERROR);
   }
 
@@ -117,21 +110,36 @@ async function createAdmin(email: string): Promise<string> {
     throw new AdminCliError(passwordResult.error);
   }
 
-  const result = await createTrainerAccount({ email, password: passwordResult.value }, { platformAdmin: true });
-  if (!result.ok) {
-    throw new AdminCliError(result.error);
+  try {
+    await trainersService.create({ email, password: passwordResult.value }, { platformAdmin: true });
+  } catch (error) {
+    if (error instanceof ConflictError) {
+      throw new AdminCliError(error.error);
+    }
+
+    throw error;
   }
 
   return `Создан администратор ${email}`;
 }
 
-async function changePlatformAdmin(email: string, platformAdmin: boolean): Promise<string> {
-  const result = await setPlatformAdmin(email, platformAdmin);
-  if (!result.ok) {
-    throw new AdminCliError(`Учётка ${email} не найдена`);
+async function changePlatformAdmin(
+  trainersService: TrainersService,
+  email: string,
+  platformAdmin: boolean
+): Promise<string> {
+  let changed: boolean;
+  try {
+    changed = await trainersService.setPlatformAdmin(email, platformAdmin);
+  } catch (error) {
+    if (error instanceof NotFoundError) {
+      throw new AdminCliError(`Учётка ${email} не найдена`);
+    }
+
+    throw error;
   }
 
-  if (!result.changed) {
+  if (!changed) {
     return platformAdmin ? `Роль platform_admin уже выдана ${email}` : `У учётки ${email} нет роли platform_admin`;
   }
 
@@ -151,16 +159,22 @@ async function run(argv: readonly string[]): Promise<string> {
 
   migrate();
 
-  switch (args.command) {
-    case 'create': {
-      return await createAdmin(email);
+  const context = await createTrainersContext();
+  try {
+    const trainersService = context.get(TrainersService);
+    switch (args.command) {
+      case 'create': {
+        return await createAdmin(trainersService, email);
+      }
+      case 'grant': {
+        return await changePlatformAdmin(trainersService, email, true);
+      }
+      case 'revoke': {
+        return await changePlatformAdmin(trainersService, email, false);
+      }
     }
-    case 'grant': {
-      return changePlatformAdmin(email, true);
-    }
-    case 'revoke': {
-      return changePlatformAdmin(email, false);
-    }
+  } finally {
+    await context.close();
   }
 }
 
