@@ -5,9 +5,15 @@ import type { Exercise } from '../../services/exercises/exercises.models.ts';
 import { cleanExerciseName } from '../../services/exercises/exercises.utils.ts';
 import type { ExerciseTags } from '../../services/exercises/exerciseTags.models.ts';
 import { isEquipment, isMuscleGroup } from '../../services/exercises/exerciseTags.typeguards.ts';
-import { isEquipmentAllowed } from '../../services/exercises/exerciseTags.utils.ts';
+import {
+  isEquipmentAllowed,
+  sortCustomTags,
+  sortEquipment,
+  sortMuscleGroups
+} from '../../services/exercises/exerciseTags.utils.ts';
 import { isArray } from '../../services/util/typeGuards/isArray.ts';
-import type { ExerciseRow } from '../db/schema.ts';
+import type { ValidatorResult } from '../common/validatorSchema.ts';
+import type { ExerciseRow, ExerciseTagKind, ExerciseTagRow } from '../db/schema.ts';
 
 export function toPublicExercise(
   row: ExerciseRow,
@@ -28,27 +34,18 @@ export function toPublicExercise(
   };
 }
 
-/** Отказ в удалении своей меры: где она стоит, что сделать и что при этом пропадёт. Правки в архиве нет, поэтому про него сказано отдельно. */
-export function formatMeasureInUseError(
-  measureName: string,
-  exercises: readonly Pick<ExerciseRow, 'archivedAt' | 'name'>[],
-  recorded: boolean
-): string {
-  const names = exercises.map(({ name, archivedAt }) => `«${name}»${archivedAt === null ? '' : ' (в архиве)'}`);
-  const archivedHint = exercises.some(({ archivedAt }) => archivedAt !== null)
-    ? ', архивные для этого верните из архива'
-    : '';
-  const recordedHint = recorded ? '. Значения меры в планах и идущих тренировках при этом пропадут' : '';
-  return (
-    `Мера «${measureName}» стоит в упражнениях: ${names.join(', ')}. ` +
-    `Сначала уберите её из них и сохраните упражнения${archivedHint}${recordedHint}`
-  );
+export function toExerciseTags(rows: readonly ExerciseTagRow[]): ExerciseTags {
+  const readTags = (kind: ExerciseTagKind): string[] => rows.filter(row => row.kind === kind).map(row => row.tag);
+
+  return {
+    muscleGroups: sortMuscleGroups(readTags('muscle_group').filter(tag => isMuscleGroup(tag))),
+    equipment: sortEquipment(readTags('equipment').filter(tag => isEquipment(tag))),
+    customTags: sortCustomTags(readTags('custom'))
+  };
 }
 
-/** Отказ в удалении своей меры, записанной в завершённых тренировках: они не меняются. */
-export function formatMeasureRecordedError(measureName: string, exerciseNames: readonly string[]): string {
-  const names = exerciseNames.map(name => `«${name}»`).join(', ');
-  return `Меру «${measureName}» нельзя удалить: её значения записаны в завершённых тренировках с упражнениями: ${names}`;
+export function areMeasuresSame(first: readonly Measure[], second: readonly Measure[]): boolean {
+  return first.length === second.length && first.every(({ id }, index) => id === second[index]?.id);
 }
 
 export type ValidatedCreateExerciseInput = Partial<ExerciseTags> & {
@@ -64,10 +61,6 @@ export type ValidatedUpdateExerciseInput = Partial<ExerciseTags> & {
   readonly measures?: readonly MeasureInput[];
 };
 
-export type ValidationResult<T> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: string };
-
 function readRecordField(record: object, key: string): unknown {
   if (!Object.hasOwn(record, key)) {
     return undefined;
@@ -76,7 +69,7 @@ function readRecordField(record: object, key: string): unknown {
   return Reflect.get(record, key);
 }
 
-function parseName(value: unknown, fieldName: string): ValidationResult<string> {
+function parseName(value: unknown, fieldName: string): ValidatorResult<string> {
   if (typeof value !== 'string' || value.trim().length === 0) {
     return { ok: false, error: `Поле ${fieldName} обязательно` };
   }
@@ -84,7 +77,7 @@ function parseName(value: unknown, fieldName: string): ValidationResult<string> 
   return { ok: true, value: cleanExerciseName(value) };
 }
 
-function parseOptionalNotes(value: unknown, fieldName: string): ValidationResult<string | undefined> {
+function parseOptionalNotes(value: unknown, fieldName: string): ValidatorResult<string | undefined> {
   if (value === undefined) {
     return { ok: true, value: undefined };
   }
@@ -97,7 +90,7 @@ function parseOptionalNotes(value: unknown, fieldName: string): ValidationResult
 }
 
 /** `null` в обновлении очищает заметки. */
-function parseUpdateNotes(value: unknown): ValidationResult<string | null | undefined> {
+function parseUpdateNotes(value: unknown): ValidatorResult<string | null | undefined> {
   if (value === null) {
     return { ok: true, value: null };
   }
@@ -105,7 +98,7 @@ function parseUpdateNotes(value: unknown): ValidationResult<string | null | unde
   return parseOptionalNotes(value, 'notes');
 }
 
-function parseArchived(value: unknown): ValidationResult<boolean> {
+function parseArchived(value: unknown): ValidatorResult<boolean> {
   if (typeof value !== 'boolean') {
     return { ok: false, error: 'Поле archived должно быть логическим значением' };
   }
@@ -113,7 +106,7 @@ function parseArchived(value: unknown): ValidationResult<boolean> {
   return { ok: true, value };
 }
 
-function parseStringList(value: unknown, fieldName: string): ValidationResult<readonly string[]> {
+function parseStringList(value: unknown, fieldName: string): ValidatorResult<readonly string[]> {
   if (!isArray(value) || !value.every(item => typeof item === 'string')) {
     return { ok: false, error: `Поле ${fieldName} должно быть списком строк` };
   }
@@ -127,7 +120,7 @@ function parseCatalogList<T extends string>(
   fieldName: string,
   isKnown: (item: string) => item is T,
   unknownError: string
-): ValidationResult<readonly T[]> {
+): ValidatorResult<readonly T[]> {
   const listResult = parseStringList(value, fieldName);
   if (!listResult.ok) {
     return listResult;
@@ -145,7 +138,7 @@ function parseCatalogList<T extends string>(
 }
 
 /** Переданные списки тегов; не переданных в результате нет. */
-function parseTags(body: object): ValidationResult<Partial<ExerciseTags>> {
+function parseTags(body: object): ValidatorResult<Partial<ExerciseTags>> {
   const tags: { -readonly [Kind in keyof ExerciseTags]?: ExerciseTags[Kind] } = {};
 
   if (Object.hasOwn(body, 'muscleGroups')) {
@@ -188,7 +181,7 @@ function parseTags(body: object): ValidationResult<Partial<ExerciseTags>> {
   return { ok: true, value: tags };
 }
 
-function parseNewMeasure(measure: object): ValidationResult<MeasureInput> {
+function parseNewMeasure(measure: object): ValidatorResult<MeasureInput> {
   const name = readRecordField(measure, 'name');
   if (typeof name !== 'string' || name.trim().length === 0) {
     return { ok: false, error: 'Укажите название меры' };
@@ -213,7 +206,7 @@ function parseNewMeasure(measure: object): ValidationResult<MeasureInput> {
 const MEASURE_LIST_ERROR = 'Поле measures должно быть списком мер';
 
 /** У меры с `id` остальные поля не читаются. */
-function parseMeasure(value: unknown): ValidationResult<MeasureInput> {
+function parseMeasure(value: unknown): ValidatorResult<MeasureInput> {
   if (typeof value !== 'object' || value === null || isArray(value)) {
     return { ok: false, error: MEASURE_LIST_ERROR };
   }
@@ -226,8 +219,8 @@ function parseMeasure(value: unknown): ValidationResult<MeasureInput> {
   return typeof id === 'string' ? { ok: true, value: { id } } : { ok: false, error: MEASURE_LIST_ERROR };
 }
 
-/** Меры с `id` и новые меры по порядку. Есть ли такие `id` и свободны ли названия, проверяет `resolveMeasures`. */
-function parseMeasures(value: unknown): ValidationResult<readonly MeasureInput[]> {
+/** Меры с `id` и новые меры по порядку. Есть ли такие `id` и свободны ли названия, проверяет `MeasuresService.resolve`. */
+function parseMeasures(value: unknown): ValidatorResult<readonly MeasureInput[]> {
   if (!isArray(value)) {
     return { ok: false, error: MEASURE_LIST_ERROR };
   }
@@ -259,7 +252,7 @@ function parseMeasures(value: unknown): ValidationResult<readonly MeasureInput[]
 /** Переданные теги и меры; не переданных полей в результате нет. */
 function parseTagsAndMeasures(
   body: object
-): ValidationResult<Partial<ExerciseTags> & { readonly measures?: readonly MeasureInput[] }> {
+): ValidatorResult<Partial<ExerciseTags> & { readonly measures?: readonly MeasureInput[] }> {
   const tagsResult = parseTags(body);
   if (!tagsResult.ok || !Object.hasOwn(body, 'measures')) {
     return tagsResult;
@@ -273,7 +266,7 @@ function parseTagsAndMeasures(
   return { ok: true, value: { ...tagsResult.value, measures: measuresResult.value } };
 }
 
-export function validateCreateExerciseInput(body: unknown): ValidationResult<ValidatedCreateExerciseInput> {
+export function validateCreateExerciseInput(body: unknown): ValidatorResult<ValidatedCreateExerciseInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -303,7 +296,7 @@ export function validateCreateExerciseInput(body: unknown): ValidationResult<Val
   };
 }
 
-export function validateUpdateExerciseInput(body: unknown): ValidationResult<ValidatedUpdateExerciseInput> {
+export function validateUpdateExerciseInput(body: unknown): ValidatorResult<ValidatedUpdateExerciseInput> {
   if (typeof body !== 'object' || body === null) {
     return { ok: false, error: 'Некорректное тело запроса' };
   }
@@ -351,4 +344,9 @@ export function validateUpdateExerciseInput(body: unknown): ValidationResult<Val
   }
 
   return { ok: true, value: { ...value, ...settingsResult.value } };
+}
+
+/** `includeArchived` в запросе списка: архивные — только при `true`, любое другое значение — без них, не ошибка. */
+export function validateIncludeArchivedQuery(value: unknown): ValidatorResult<boolean> {
+  return { ok: true, value: value === 'true' };
 }

@@ -2,7 +2,9 @@ import { type DataTable, Given, Then, When } from '@cucumber/cucumber';
 import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
+import { buildCookieHeader } from '../../../src/services/api/api.utils';
 import type { CreateExerciseRequest, UpdateExerciseRequest } from '../../../src/services/exercises/exercises.models';
+import { ensureUserCookies } from '../commands/auth/apiSession';
 import { createExercise, createExerciseWithoutAuth } from '../commands/exercises/createExercise';
 import { deleteAllExercises } from '../commands/exercises/deleteAllExercises';
 import {
@@ -12,6 +14,8 @@ import {
 } from '../commands/exercises/getExerciseById';
 import { listExercisesAsAdmin, listExercisesWithoutAuth } from '../commands/exercises/listExercises';
 import { updateExercise, updateExerciseForTrainer } from '../commands/exercises/updateExercise';
+import { sendRawRequest } from '../commands/httpContract/rawRequest';
+import { getBaseUrl } from '../config/env';
 import type { ApiWorld } from '../world.api';
 
 const MISSING_EXERCISE_ID = '00000000-0000-0000-0000-000000000000';
@@ -147,6 +151,22 @@ When('я запрашиваю список упражнений с архивн�
   this.exercises = response.exercises;
   this.lastError = undefined;
 });
+
+When(
+  'я запрашиваю список упражнений через API с includeArchived {string}',
+  async function (this: ApiWorld, includeArchived: string) {
+    this.httpResponse = await sendRawRequest({
+      baseUrl: getBaseUrl(),
+      method: 'GET',
+      path: `/api/exercises?includeArchived=${encodeURIComponent(includeArchived)}`,
+      cookie: buildCookieHeader(await ensureUserCookies('Администратор'))
+    });
+    this.exercises =
+      this.httpResponse.status === 200
+        ? (JSON.parse(this.httpResponse.text) as Pick<ApiWorld, 'exercises'>).exercises
+        : undefined;
+  }
+);
 
 When('я запрашиваю созданное упражнение через API от имени другого тренера', async function (this: ApiWorld) {
   if (this.exercise === undefined) {

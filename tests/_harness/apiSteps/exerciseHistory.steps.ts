@@ -23,6 +23,7 @@ import { parseWeightRepsSets, toSetInput, toStoredSet, type WeightRepsSet } from
 import type { ApiWorld } from '../world.api';
 
 const MISSING_EXERCISE_ID = '00000000-0000-0000-0000-000000000000';
+const MISSING_CLIENT_ID = '00000000-0000-0000-0000-000000000000';
 
 function setApiError(this: ApiWorld, error: unknown): void {
   if (error instanceof ApiError) {
@@ -237,6 +238,14 @@ When(
 
     const exercise = requireExercise.call(this, exerciseName);
     await readHistory.call(this, this.trainerClient.id, exercise.id);
+  }
+);
+
+When(
+  'я запрашиваю историю упражнения {string} у несуществующего клиента через API',
+  async function (this: ApiWorld, exerciseName: string) {
+    const exercise = requireExercise.call(this, exerciseName);
+    await readHistory.call(this, MISSING_CLIENT_ID, exercise.id);
   }
 );
 

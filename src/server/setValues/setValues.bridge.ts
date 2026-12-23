@@ -1,4 +1,3 @@
-import type { Measure } from '../../services/exercises/exerciseMeasures.models.ts';
 import type { SetValue } from '../../services/setValues/setValues.models.ts';
 import { DatabaseService } from '../db/database.service.ts';
 import { MeasuresService } from '../measures/measures.service.ts';
@@ -7,8 +6,8 @@ import type { ExerciseMeasures, RawSetValue, SessionSetValues } from './setValue
 import { SetValuesService } from './setValues.service.ts';
 
 /**
- * Временный мост для доменов на старых маршрутах (упражнения, история, планы, тренировки): значения подходов сервисом
- * значений на том же соединении с БД, внутри транзакции вызывающего. Код на Nest его не импортирует.
+ * Временный мост для доменов на старых маршрутах (планы, тренировки): значения подходов сервисом значений на том же
+ * соединении с БД, внутри транзакции вызывающего. Код на Nest его не импортирует.
  * Сервис создаётся при вызове, а не при импорте: БД открывается после того, как задан путь к ней и выполнены миграции.
  */
 function createSetValuesService(): SetValuesService {
@@ -53,8 +52,4 @@ export function insertPlannedSetValues(trainerId: string, plannedSetId: string, 
 
 export function insertSessionSetValues(trainerId: string, sessionSetId: string, values: SessionSetValues): void {
   createSetValuesService().addToSessionSet(trainerId, sessionSetId, values);
-}
-
-export function alignStoredSets(trainerId: string, exerciseId: string, measures: readonly Measure[]): void {
-  createSetValuesService().alignForExercise(trainerId, exerciseId, measures);
 }

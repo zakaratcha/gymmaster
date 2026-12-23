@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`.
+Образец — `src/server/clients/`. Параметр запроса, транзакции и мост — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля, внутренний провайдер и мост сервиса с зависимостями — по `src/server/measures/` и `src/server/setValues/`. Порядок маршрутов в контроллере, модуль без `exports` и приведение параметра запроса — по `src/server/exercises/`.
 
 - Область применения: домены на модуле Nest и перенос домена на Nest. Старые домены в `apiRouter` (`src/server/routes.ts`) пока устроены по-прежнему. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
@@ -28,6 +28,16 @@ alwaysApply: false
 
 - Модуль импортирует модуль, чей сервис внедряет: `SetValuesModule` — `imports: [MeasuresModule]`, `SetValuesService` получает `MeasuresService` в конструкторе. Зависимости идут в одну сторону, циклов и `forwardRef` нет: часть, которая нужна обоим модулям, уходит в модуль, от которого они зависят. Поиск записанных значений своей меры — в `MeasuresModule`, хотя читает таблицы значений подходов.
 - Внутренний провайдер — `<name>.service.ts` в папке домена (`measureUsage.service.ts`, `MeasureUsageService`): он в `providers`, но не в `exports`, его внедряют только сервисы своего модуля.
+- Провайдер попадает в `exports` вместе с первым потребителем в Nest, а не заранее. `ExerciseSeedService` нужен учёткам, но они ещё вне Nest и вызывают его через мост, поэтому у `ExercisesModule` нет `exports`.
+
+  ```ts
+  @Module({
+    imports: [MeasuresModule, SetValuesModule],
+    controllers: [ExercisesController],
+    providers: [ExercisesService, ExerciseTagsService, ExerciseUsageService, ExerciseSeedService]
+  })
+  export class ExercisesModule {}
+  ```
 - Чистые функции и общие типы домена — в маппере, без БД и `@Injectable()`. Другие домены импортируют их из маппера напрямую, а не через сервис: `toStoredMeasure` и `toMeasureColumns` из `measures.mapper.ts`, `RawSetValue` и `SessionSetValues` из `setValues.mapper.ts`.
 
 - Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res`, `req.auth` и `if` на отказ.
@@ -37,6 +47,17 @@ alwaysApply: false
   @HttpCode(204)
   remove(@CurrentTrainer() trainer: AuthContext, @Param('id') id: string): Promise<void> {
     return this.clientsService.remove(trainer, id);
+  }
+  ```
+
+- Обработчики контроллера регистрируются в порядке объявления методов: статичный путь (`custom-tags`, `custom-measures`) объявляется раньше `:id` в том же контроллере, иначе он попадёт в обработчик по id. Причину порядка пишет комментарий.
+
+  ```ts
+  // До `:id`: обработчики регистрируются в порядке объявления, иначе `custom-tags` и `custom-measures` считались бы
+  // id упражнения.
+  @Get('custom-tags')
+  findCustomTags(@CurrentTrainer() trainer: AuthContext): CustomTagsResponse {
+    return this.exercisesService.findCustomTags(trainer);
   }
   ```
 
@@ -66,6 +87,14 @@ alwaysApply: false
   }
   ```
 
+- Схема у `@Query` может приводить значение без отказа: валидатор всегда возвращает `ok: true`. `validateIncludeArchivedQuery` сводит `includeArchived` к `boolean` (`true` только у строки `'true'`); штатный `ParseBoolPipe` не подходит, когда незнакомое значение — не ошибка.
+
+  ```ts
+  export function validateIncludeArchivedQuery(value: unknown): ValidatorResult<boolean> {
+    return { ok: true, value: value === 'true' };
+  }
+  ```
+
 - Транзакция — синхронная `this.database.sqlite.transaction(() => { … })()`: `better-sqlite3` не принимает асинхронную функцию. Внутри — только синхронные запросы через `this.database.db` (`.run()`, `.get()`, `.all()`) и синхронные методы сервиса, без `await`. Доменная ошибка, брошенная внутри, откатывает транзакцию.
 
   ```ts
@@ -82,7 +111,8 @@ alwaysApply: false
 
   ```ts
   return this.database.sqlite
-    .transaction((): DeleteCustomMeasureResult => {
+    .transaction((): ExerciseResponse => {
+      this.measuresService.resolve(trainer.trainerId, measures);
       // …
     })
     .immediate();

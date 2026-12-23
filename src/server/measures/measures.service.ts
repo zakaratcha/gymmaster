@@ -5,11 +5,12 @@ import { and, asc, eq } from 'drizzle-orm';
 import { type Measure, type MeasureInput, readyMeasures } from '../../services/exercises/exerciseMeasures.models.ts';
 import { findMeasureByName, toMeasureNameKey } from '../../services/exercises/exerciseMeasures.utils.ts';
 import { sortByName } from '../../services/util/collation.utils.ts';
-import type { ValidatorResult } from '../common/validatorSchema.ts';
+import { ConflictError, NotFoundError, ValidationError } from '../common/domainErrors.ts';
 import { DatabaseService } from '../db/database.service.ts';
 import { customMeasures, exerciseMeasures, exercises } from '../db/schema.ts';
 import {
-  type DeleteCustomMeasureResult,
+  formatMeasureInUseError,
+  formatMeasureRecordedError,
   toCustomMeasure,
   toMeasureColumns,
   toStoredMeasure
@@ -61,23 +62,24 @@ export class MeasuresService {
     return measuresByExercise;
   }
 
-  /** Проверки, которым нужна база: неизвестная или чужая мера и занятое название новой. Ничего не пишет. */
-  resolve(trainerId: string, inputs: readonly MeasureInput[]): ValidatorResult<readonly MeasureInput[]> {
+  /**
+   * Проверки, которым нужна база: неизвестная или чужая мера и занятое название новой — `ValidationError`.
+   * Ничего не пишет.
+   */
+  resolve(trainerId: string, inputs: readonly MeasureInput[]): void {
     const knownMeasures = [...readyMeasures, ...this.findCustom(trainerId)];
     for (const input of inputs) {
       if ('id' in input) {
         if (!knownMeasures.some(({ id }) => id === input.id)) {
-          return { ok: false, error: `Неизвестная мера: ${input.id}` };
+          throw new ValidationError(`Неизвестная мера: ${input.id}`);
         }
       } else {
         const namesake = findMeasureByName(knownMeasures, input.name);
         if (namesake !== undefined) {
-          return { ok: false, error: `Мера «${namesake.name}» уже есть` };
+          throw new ValidationError(`Мера «${namesake.name}» уже есть`);
         }
       }
     }
-
-    return { ok: true, value: inputs };
   }
 
   /**
@@ -125,27 +127,29 @@ export class MeasuresService {
 
   /**
    * Удаляет свою меру, если она не стоит ни в одном упражнении и не записана в завершённых тренировках. Проверка и
-   * удаление — в одной синхронной транзакции.
+   * удаление — в одной синхронной транзакции. Нет меры — `NotFoundError`, мера записана или стоит в упражнениях —
+   * `ConflictError` с текстом отказа.
    */
-  removeCustom(trainerId: string, id: string): DeleteCustomMeasureResult {
+  removeCustom(trainerId: string, id: string): void {
     const db = this.database.db;
     const ownMeasure = and(eq(customMeasures.id, id), eq(customMeasures.trainerId, trainerId));
 
     // Блокировка записи — сразу: транзакция начинается с чтения.
-    return this.database.sqlite
-      .transaction((): DeleteCustomMeasureResult => {
+    this.database.sqlite
+      .transaction((): void => {
         const measure = db.select({ name: customMeasures.name }).from(customMeasures).where(ownMeasure).get();
         if (measure === undefined) {
-          return { result: 'not_found' };
+          throw new NotFoundError();
         }
 
         const recordedExercises = this.measureUsage.findRecordedExercises(trainerId, id);
         if (recordedExercises.length > 0) {
-          return {
-            result: 'recorded',
-            name: measure.name,
-            exerciseNames: sortByName(recordedExercises).map(({ name }) => name)
-          };
+          throw new ConflictError(
+            formatMeasureRecordedError(
+              measure.name,
+              sortByName(recordedExercises).map(({ name }) => name)
+            )
+          );
         }
 
         const usages = db
@@ -155,17 +159,17 @@ export class MeasuresService {
           .where(and(eq(exerciseMeasures.trainerId, trainerId), eq(exerciseMeasures.customMeasureId, id)))
           .all();
         if (usages.length > 0) {
-          return {
-            result: 'used',
-            name: measure.name,
-            exercises: sortByName(usages),
-            recorded: this.measureUsage.hasRecordedValues(trainerId, id)
-          };
+          throw new ConflictError(
+            formatMeasureInUseError(
+              measure.name,
+              sortByName(usages),
+              this.measureUsage.hasRecordedValues(trainerId, id)
+            )
+          );
         }
 
         this.measureUsage.removeEmptyValues(trainerId, id);
         db.delete(customMeasures).where(ownMeasure).run();
-        return { result: 'deleted' };
       })
       .immediate();
   }

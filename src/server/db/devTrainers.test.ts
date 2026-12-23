@@ -39,7 +39,7 @@ async function loadDbApi(): Promise<DbApi> {
   const { getDb } = await import('./client.ts');
   const { exercises, sessions, trainers } = await import('./schema.ts');
   const { hashPassword, verifyPassword } = await import('../auth/password.ts');
-  const { exerciseSeedNames } = await import('../exercises/exerciseSeed.ts');
+  const { exerciseSeedNames } = await import('../../services/exercises/exerciseSeed.models.ts');
   const { DEV_TRAINER_EMAILS, DEV_TRAINER_PASSWORD, findExposedDevTrainerEmails, seedDevTrainers } =
     await import('./devTrainers.ts');
 

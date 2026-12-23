@@ -2,7 +2,7 @@ import { normalizeExerciseName } from '../../services/exercises/exercises.utils.
 import { exerciseSeed } from '../../services/exercises/exerciseSeed.models.ts';
 import { getDb } from '../db/client.ts';
 import { exercises } from '../db/schema.ts';
-import { replaceExerciseTags } from './exerciseTagsStore.ts';
+import { replaceExerciseTags } from './exercises.bridge.ts';
 
 /**
  * Размечает существующие упражнения всех тренеров с названиями стартового набора, в том числе архивные.

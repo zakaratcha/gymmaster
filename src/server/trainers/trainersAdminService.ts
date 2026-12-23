@@ -6,7 +6,7 @@ import type { AuthContext } from '../auth/authContext.ts';
 import { hashPassword } from '../auth/password.ts';
 import { getDb, getSqlite } from '../db/client.ts';
 import { sessions, type TrainerRow, trainers } from '../db/schema.ts';
-import { insertExerciseSeed } from '../exercises/exerciseSeed.ts';
+import { insertExerciseSeed } from '../exercises/exercises.bridge.ts';
 import {
   normalizeEmail,
   toAdminTrainer,

@@ -40,7 +40,7 @@ async function loadDbApi(): Promise<DbApi> {
   const { exercises, sessions, trainers } = await import('../db/schema.ts');
   const { verifyPassword } = await import('../auth/password.ts');
   const { issueSession } = await import('../auth/sessionStore.ts');
-  const { exerciseSeedNames } = await import('../exercises/exerciseSeed.ts');
+  const { exerciseSeedNames } = await import('../../services/exercises/exerciseSeed.models.ts');
   const service = await import('./trainersAdminService.ts');
 
   const readTrainers = (): readonly TrainerSnapshot[] =>

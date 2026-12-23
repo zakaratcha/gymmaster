@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { hashPassword, verifyPassword } from '../auth/password.ts';
-import { insertExerciseSeed } from '../exercises/exerciseSeed.ts';
+import { insertExerciseSeed } from '../exercises/exercises.bridge.ts';
 import { getDb, getSqlite } from './client.ts';
 import { trainers } from './schema.ts';
 
