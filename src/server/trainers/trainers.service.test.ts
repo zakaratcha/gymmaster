@@ -44,15 +44,18 @@ async function loadDbApi(): Promise<DbApi> {
   const { getDb, getSqlite } = await import('../db/client.ts');
   const { exercises, sessions, trainers } = await import('../db/schema.ts');
   const { verifyPassword } = await import('../auth/password.ts');
-  const { issueSession } = await import('../auth/sessionStore.ts');
+  const { DEFAULT_AUTH_SETTINGS } = await import('../auth/authSettings.models.ts');
+  const { AuthSettingsModule } = await import('../auth/authSettings.module.ts');
+  const { SessionsService } = await import('../auth/sessions.service.ts');
   const { exerciseSeedNames } = await import('../../services/exercises/exerciseSeed.models.ts');
   const { DatabaseModule } = await import('../db/database.module.ts');
   const { TrainersModule } = await import('./trainers.module.ts');
   const { TrainersService, TRAINER_EMAIL_CONFLICT_ERROR } = await import('./trainers.service.ts');
   const moduleRef = await Test.createTestingModule({
-    imports: [DatabaseModule, TrainersModule]
+    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule, TrainersModule]
   }).compile();
   const service = moduleRef.get(TrainersService);
+  const sessionsService = moduleRef.get(SessionsService, { strict: false });
 
   const readTrainers = (): readonly TrainerSnapshot[] =>
     getDb()
@@ -67,7 +70,7 @@ async function loadDbApi(): Promise<DbApi> {
     exerciseSeedNames,
     migrate: () => migrate(new DatabaseService()),
     verifyPassword,
-    issueSession,
+    issueSession: (trainerId, expectedPasswordHash) => sessionsService.issue(trainerId, expectedPasswordHash),
     clearTrainers() {
       getDb().delete(exercises).run();
       getDb().delete(sessions).run();

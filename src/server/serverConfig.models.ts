@@ -5,6 +5,8 @@ export type ServerConfig = {
   readonly cookieSecure: boolean;
   /** Адреса, подсети и имена доверенных прокси для `trust proxy`; пусто — не доверять никому. */
   readonly trustProxy: readonly string[];
+  /** Срок жизни сессии в днях из `SESSION_TTL_DAYS`. */
+  readonly sessionTtlDays: number;
 };
 
 export type ServerEnv = Readonly<Record<string, string | undefined>>;

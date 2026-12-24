@@ -5,8 +5,8 @@ import cookieParser from 'cookie-parser';
 import type { Express, RequestHandler } from 'express';
 
 import { AppModule } from './app.module.ts';
+import type { AuthSettings } from './auth/authSettings.models.ts';
 import { invalidJsonBody } from './common/invalidJsonBody.middleware.ts';
-import { apiRouter } from './routes.ts';
 
 const API_PREFIX = 'api';
 
@@ -21,6 +21,8 @@ export type CreateAppOptions = {
   readonly frontend: readonly RequestHandler[];
   /** Значение `trust proxy` Express; не задано — не ставится. */
   readonly trustProxy?: string | readonly string[];
+  /** Настройки входа: `Secure` cookie, срок сессии, лимиты, файл журнала. */
+  readonly authSettings: AuthSettings;
 };
 
 /** Значение `trust proxy`, которое отверг Express. */
@@ -63,7 +65,6 @@ export async function configureApp(app: NestExpressApplication, options: CreateA
   app.useBodyParser('json', { type: ['application/json', 'application/merge-patch+json'] });
   app.use(invalidJsonBody);
   app.use(cookieParser());
-  app.use(`/${API_PREFIX}`, apiRouter);
   for (const handler of options.frontend) {
     app.use(skipApi(handler));
   }
@@ -73,7 +74,10 @@ export async function configureApp(app: NestExpressApplication, options: CreateA
 
 /** Настроенное, но не слушающее приложение. */
 export async function createApp(options: CreateAppOptions): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, NEST_APP_OPTIONS);
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule.forRoot(options.authSettings),
+    NEST_APP_OPTIONS
+  );
   await configureApp(app, options);
   return app;
 }

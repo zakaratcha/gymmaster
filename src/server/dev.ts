@@ -4,26 +4,40 @@ import { fileURLToPath } from 'node:url';
 import type { RequestHandler } from 'express';
 import { createServer as createViteServer } from 'vite';
 
-import { configureAuthJournal } from './auth/authJournal.ts';
+import type { AuthSettings } from './auth/authSettings.models.ts';
 import { DEV_RATE_LIMIT_CONFIG } from './auth/rateLimit.models.ts';
-import { configureRateLimits } from './auth/rateLimits.ts';
-import { configureSessionCookie } from './auth/sessionStore.ts';
 import { createApp } from './createApp.ts';
 import { DatabaseService } from './db/database.service.ts';
 import { seedDevTrainers } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
+import { parseSessionTtlDays } from './serverConfig.utils.ts';
+
+/** Срок сессии проверяется первым, до открытия БД: с некорректным значением сервер не стартует. */
+function readSessionTtlDays(): number {
+  try {
+    return parseSessionTtlDays(process.env.SESSION_TTL_DAYS);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
+}
+
+const sessionTtlDays = readSessionTtlDays();
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+const authSettings: AuthSettings = {
+  cookieSecure: false,
+  sessionTtlDays,
+  rateLimits: DEV_RATE_LIMIT_CONFIG,
+  journalFilePath: path.join(root, 'data', 'dev-auth-journal.log')
+};
 
 const database = new DatabaseService();
 migrate(database);
 await seedDevTrainers(database);
 
 async function main(): Promise<void> {
-  configureRateLimits(DEV_RATE_LIMIT_CONFIG);
-  configureSessionCookie({ secure: false });
-  configureAuthJournal({ filePath: path.join(root, 'data', 'dev-auth-journal.log') });
-
   const vite = await createViteServer({
     configFile: path.join(root, 'vite.config.ts'),
     // Конфиг импортирует сам Node: при сборке во временный файл, который Vite удаляет, `node --watch` перезапускает сервер по кругу.
@@ -48,7 +62,11 @@ async function main(): Promise<void> {
     }
   };
 
-  const app = await createApp({ trustProxy: 'loopback', frontend: [vite.middlewares, transformIndexHtml] });
+  const app = await createApp({
+    trustProxy: 'loopback',
+    frontend: [vite.middlewares, transformIndexHtml],
+    authSettings
+  });
 
   const port = Number.parseInt(process.env.PORT ?? '5173', 10);
   if (!Number.isInteger(port) || port < 1) {

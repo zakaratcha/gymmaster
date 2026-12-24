@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 
+import { DEFAULT_SESSION_TTL_DAYS, MAX_SESSION_TTL_DAYS } from './auth/authSettings.models.ts';
 import {
   DEFAULT_SERVER_HOST,
   DEFAULT_SERVER_PORT,
@@ -78,12 +79,27 @@ function parseTrustProxy(value: string | undefined): readonly string[] {
   return items;
 }
 
+/** Срок сессии в днях из `SESSION_TTL_DAYS`: целое от 1 до `MAX_SESSION_TTL_DAYS` только цифрами, нет — 30. */
+export function parseSessionTtlDays(value: string | undefined): number {
+  if (value === undefined) {
+    return DEFAULT_SESSION_TTL_DAYS;
+  }
+
+  const days = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (!Number.isInteger(days) || days < 1 || days > MAX_SESSION_TTL_DAYS) {
+    throw invalidVariable('SESSION_TTL_DAYS', value);
+  }
+
+  return days;
+}
+
 /** Конфигурация прод-сервера из окружения; на некорректное значение бросает ошибку с именем переменной. */
 export function parseServerConfig(env: ServerEnv): ServerConfig {
   return {
     port: parsePort(env.PORT),
     host: parseHost(env.GYMMASTER_HOST),
     cookieSecure: parseCookieSecure(env.GYMMASTER_COOKIE_SECURE),
-    trustProxy: parseTrustProxy(env.GYMMASTER_TRUST_PROXY)
+    trustProxy: parseTrustProxy(env.GYMMASTER_TRUST_PROXY),
+    sessionTtlDays: parseSessionTtlDays(env.SESSION_TTL_DAYS)
   };
 }

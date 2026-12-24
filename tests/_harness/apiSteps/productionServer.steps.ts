@@ -15,10 +15,13 @@ import {
   occupyProductionPort,
   prepareProductionServer,
   probeProductionServer,
+  productionDatabaseExists,
   type ProductionServer,
   productionServerUrl,
   productionStartupOutput,
   restartProductionServer,
+  runProductionScenarioTrainerCreate,
+  startDevServer,
   startProductionServer
 } from '../commands/productionServer/productionServer';
 import { isClearingSetCookie, rawLogin, rawLogout } from '../commands/productionServer/rawAuth';
@@ -87,6 +90,7 @@ async function loginRaw(
 ): Promise<void> {
   const { email } = requireScenarioTrainer();
   const response = await rawLogin(baseUrl, { email, password }, headers);
+  this.rawLoginResponse = response;
   this.sessionSetCookie = response.sessionSetCookie;
   this.loginSetCookie = response.sessionSetCookie;
 }
@@ -103,6 +107,34 @@ async function logoutRaw(this: ApiWorld, baseUrl: string, headers?: Record<strin
   const response = await rawLogout(baseUrl, requireLoginSetCookie.call(this), headers);
   expect(response.status).toBe(204);
   this.sessionSetCookie = response.sessionSetCookie;
+}
+
+/** Сообщение точки входа о некорректной переменной окружения со значением. */
+function invalidVariableMessage(variable: string, value: string): string {
+  return `Некорректная переменная окружения ${variable}: ${JSON.stringify(value)}`;
+}
+
+function expectExitCode(this: ApiWorld, code: number): void {
+  const { start, output } = requireProductionServer.call(this);
+  expect(start, output.join('\n')).toEqual({ status: 'exited', code });
+}
+
+function expectOutputContains(this: ApiWorld, text: string): void {
+  const { output } = requireProductionServer.call(this);
+  expect(output.join('\n')).toContain(text);
+}
+
+function expectNoStack(this: ApiWorld): void {
+  const { output } = requireProductionServer.call(this);
+  const stackLines = output
+    .map(line => stripVTControlCharacters(line))
+    .filter(line => line.startsWith(STACK_LINE_PREFIX) || line.includes(NEST_LOGGER_MARK));
+  expect(stackLines, output.join('\n')).toEqual([]);
+}
+
+function expectNoDatabaseFile(this: ApiWorld): void {
+  const server = requireProductionServer.call(this);
+  expect(productionDatabaseExists(server), server.output.join('\n')).toBe(false);
 }
 
 function expectExitedWithError(this: ApiWorld, text: string): void {
@@ -170,6 +202,18 @@ When('запускается прод-сервер без настройки о�
 When('запускается прод-сервер с переменной окружения {string}', async function (this: ApiWorld, assignment: string) {
   await launch.call(this, parseVariable(assignment));
 });
+
+When('запускается dev-сервер с переменной окружения {string}', async function (this: ApiWorld, assignment: string) {
+  await startDevServer(await ensureProductionServer.call(this), parseVariable(assignment));
+});
+
+When(
+  'пользователь создаёт учётку сценария с паролем {string} командой admin:create в БД прод-сервера с переменной окружения {string}',
+  async function (this: ApiWorld, password: string, assignment: string) {
+    const server = await ensureProductionServer.call(this);
+    this.adminCommand = await runProductionScenarioTrainerCreate(server, password, parseVariable(assignment));
+  }
+);
 
 When('созданная учётка входит в прод-сервер с паролем {string}', async function (this: ApiWorld, password: string) {
   await loginRaw.call(this, productionServerUrl(requireProductionServer.call(this)), password);
@@ -245,11 +289,66 @@ Then('прод-сервер завершается с ненулевым код�
 });
 
 Then('в выводе прод-сервера нет стека ошибки', function (this: ApiWorld) {
-  const { output } = requireProductionServer.call(this);
-  const stackLines = output
-    .map(line => stripVTControlCharacters(line))
-    .filter(line => line.startsWith(STACK_LINE_PREFIX) || line.includes(NEST_LOGGER_MARK));
-  expect(stackLines, output.join('\n')).toEqual([]);
+  expectNoStack.call(this);
+});
+
+Then('в выводе dev-сервера нет стека ошибки', function (this: ApiWorld) {
+  expectNoStack.call(this);
+});
+
+Then(
+  'прод-сервер завершается с кодом 1 и сообщением о некорректной {word} со значением {string}',
+  function (this: ApiWorld, variable: string, value: string) {
+    expectExitCode.call(this, 1);
+    expectOutputContains.call(this, invalidVariableMessage(variable, value));
+  }
+);
+
+Then(
+  'в выводе dev-сервера есть сообщение о некорректной {word} со значением {string}',
+  function (this: ApiWorld, variable: string, value: string) {
+    expectOutputContains.call(this, invalidVariableMessage(variable, value));
+  }
+);
+
+Then('процесс dev-сервера завершился с кодом {int}', function (this: ApiWorld, code: number) {
+  expectExitCode.call(this, code);
+});
+
+Then('порт dev-сервера не слушается', async function (this: ApiWorld) {
+  expect(await probeProductionServer(requireProductionServer.call(this), LOOPBACK)).toEqual({ kind: 'refused' });
+});
+
+Then('файл БД прод-сервера не создан', function (this: ApiWorld) {
+  expectNoDatabaseFile.call(this);
+});
+
+Then('файл БД dev-сервера не создан', function (this: ApiWorld) {
+  expectNoDatabaseFile.call(this);
+});
+
+Then('заголовок Set-Cookie cookie сессии содержит Max-Age={int}', function (this: ApiWorld, seconds: number) {
+  expect(parseSetCookieAttributes(requireSessionSetCookie.call(this)).get('max-age')).toBe(String(seconds));
+});
+
+Then('вход созданной учётки в прод-сервер успешен', function (this: ApiWorld) {
+  const response = this.rawLoginResponse;
+  if (response === undefined) {
+    throw new Error('Учётка сценария не входила сырым запросом');
+  }
+
+  expect(response.status, response.text).toBe(200);
+  expect(JSON.parse(response.text), response.text).toMatchObject({ ok: true });
+  requireSessionSetCookie.call(this);
+});
+
+Then('команда создания учётки завершилась с кодом {int}', function (this: ApiWorld, code: number) {
+  const command = this.adminCommand;
+  if (command === undefined) {
+    throw new Error('Команда создания учётки в сценарии не запускалась');
+  }
+
+  expect(command.code, command.output.join('\n')).toBe(code);
 });
 
 Then('в логе прод-сервера нет строки о прослушивании адреса', function (this: ApiWorld) {

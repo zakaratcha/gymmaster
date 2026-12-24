@@ -2,6 +2,8 @@ const SESSION_COOKIE = 'gm_session';
 
 export type RawAuthResponse = {
   readonly status: number;
+  /** Тело ответа строкой; у 204 — `''`. */
+  readonly text: string;
   /** Заголовок `Set-Cookie` cookie сессии; нет — `undefined`. */
   readonly sessionSetCookie?: string;
 };
@@ -23,9 +25,9 @@ async function rawPost(url: string, { headers, body }: RawRequest): Promise<RawA
     headers: { 'Content-Type': 'application/json', ...headers },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  await response.arrayBuffer();
+  const text = await response.text();
 
-  return { status: response.status, sessionSetCookie: findSessionSetCookie(response) };
+  return { status: response.status, text, sessionSetCookie: findSessionSetCookie(response) };
 }
 
 export async function rawLogin(

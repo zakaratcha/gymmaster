@@ -135,6 +135,14 @@ When(
   }
 );
 
+When(
+  'выполняется вход в созданную учётку с паролем {string} сырым запросом',
+  async function (this: ApiWorld, password: string) {
+    const { email } = requireScenarioTrainer();
+    this.httpResponse = await loginRawFromAddress(DEFAULT_ADDRESS_ALIAS, JSON.stringify({ email, password }));
+  }
+);
+
 When('выполняется вход с этим email и паролем {string}', async function (this: ApiWorld, password: string) {
   await recordLogin.call(this, () => loginFromAddress(DEFAULT_ADDRESS_ALIAS, requireGhostEmail(), password));
 });

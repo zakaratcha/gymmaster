@@ -29,6 +29,17 @@ export class ValidationError extends DomainError {
   }
 }
 
+/** 403 `{"error":"forbidden"}`. */
+export class ForbiddenError extends DomainError {
+  readonly status = 403;
+  readonly error = 'forbidden';
+
+  constructor() {
+    super('forbidden');
+    this.name = 'ForbiddenError';
+  }
+}
+
 /** 409 `{"error": code}`. */
 export class ConflictError extends DomainError {
   readonly status = 409;

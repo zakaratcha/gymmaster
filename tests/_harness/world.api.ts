@@ -17,7 +17,8 @@ import type {
 import type { RawHttpResponse } from './commands/httpContract/rawRequest';
 import type { PreparedRequest } from './commands/httpContract/routeRequests';
 import type { LegacySetsDatabase, LegacySetsResponses } from './commands/productionServer/legacySetsDatabase';
-import type { AddressProbe, ProductionServer } from './commands/productionServer/productionServer';
+import type { AddressProbe, CommandResult, ProductionServer } from './commands/productionServer/productionServer';
+import type { RawAuthResponse } from './commands/productionServer/rawAuth';
 import type { SetColumnsDatabase } from './commands/productionServer/setColumnsDatabase';
 
 export class ApiWorld extends World {
@@ -61,11 +62,17 @@ export class ApiWorld extends World {
   productionServer?: ProductionServer;
   /** `Set-Cookie` cookie сессии из последнего входа сырым запросом — для выхода. */
   loginSetCookie?: string;
+  /** Ответ на последний вход сырым запросом. */
+  rawLoginResponse?: RawAuthResponse;
+  /** Итог служебной команды, запущенной сценарием. */
+  adminCommand?: CommandResult;
   /** `Set-Cookie` cookie сессии из последнего входа или выхода сырым запросом. */
   sessionSetCookie?: string;
   /** Обращения к порту прод-сервера по адресу сетевого интерфейса и по loopback. */
   addressProbes?: { external?: AddressProbe; loopback?: AddressProbe };
   passwordChangeError?: ApiError;
+  /** Запрос текущего пользователя в сессии нового входа — отдельно от `trainer` и `lastError` запомненной сессии. */
+  latestSessionCurrentUser?: { readonly trainer?: Trainer; readonly error?: ApiError };
   activeWorkoutSessions?: readonly ActiveWorkoutSession[];
   activeWorkoutSession?: WorkoutSession | null;
   archivedExercise?: Exercise;

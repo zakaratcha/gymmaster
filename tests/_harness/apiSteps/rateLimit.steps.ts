@@ -27,3 +27,14 @@ Then('заголовок Retry-After отказа содержит положи�
 Then('заголовок Retry-After отказа смены пароля содержит положительное число секунд', function (this: ApiWorld) {
   expectPositiveRetryAfter(this.passwordChangeError);
 });
+
+Then('заголовок Retry-After ответа содержит положительное число секунд', function (this: ApiWorld) {
+  const response = this.httpResponse;
+  if (response === undefined) {
+    throw new Error('В сценарии не было сырого запроса');
+  }
+
+  const retryAfter = response.headers.get('Retry-After') ?? '';
+  expect(retryAfter, response.text).toMatch(/^\d+$/);
+  expect(Number(retryAfter)).toBeGreaterThan(0);
+});

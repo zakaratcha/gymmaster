@@ -5,10 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import bcrypt from 'bcrypt';
 import { eq } from 'drizzle-orm';
-import type { Response } from 'express';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
+import type { DatabaseService } from '../db/database.service.ts';
+import type { AuthService, LoginOutcome } from './auth.service.ts';
 import type { AuthContext } from './authContext.ts';
+import type { AuthSettings } from './authSettings.models.ts';
+import type { RateLimitsService } from './rateLimits.service.ts';
+import type { SessionsService } from './sessions.service.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-auth-journal-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
@@ -22,13 +26,23 @@ const SECRETS = [PASSWORD, WRONG_PASSWORD, NEW_PASSWORD];
 const LOGIN_FAILED = 'Неверный логин или пароль';
 const LOGIN_LIMITED = 'Слишком много попыток входа. Повторите через несколько минут';
 const PASSWORD_LIMITED = 'Слишком много попыток смены пароля. Повторите через несколько минут';
+const WRONG_CURRENT_PASSWORD = 'Неверный текущий пароль';
 
-type AuthService = typeof import('./authService.ts');
+/** Провайдеры нового модуля входа: у каждого модуля свои, пустые счётчики. */
+type AuthProviders = {
+  readonly service: AuthService;
+  readonly sessions: SessionsService;
+  readonly rateLimits: RateLimitsService;
+  readonly database: DatabaseService;
+};
 
 type Modules = {
-  readonly service: AuthService;
-  readonly configureRateLimits: (typeof import('./rateLimits.ts'))['configureRateLimits'];
-  readonly config: (typeof import('./rateLimit.models.ts'))['PROD_RATE_LIMIT_CONFIG'];
+  readonly defaultSettings: AuthSettings;
+  readonly RateLimitedError: typeof import('../common/domainErrors.ts').RateLimitedError;
+  readonly ValidationError: typeof import('../common/domainErrors.ts').ValidationError;
+  readonly toAccountLimitKey: (typeof import('./auth.mapper.ts'))['toAccountLimitKey'];
+  readonly toClientAddressKey: (typeof import('./clientAddress.utils.ts'))['toClientAddressKey'];
+  createAuthProviders(settings?: AuthSettings): Promise<AuthProviders>;
   insertTrainer(email: string, password: string, status?: 'active' | 'blocked'): Promise<string>;
   readPasswordHash(id: string): string | undefined;
   issueSession(trainerId: string): string;
@@ -36,29 +50,52 @@ type Modules = {
 };
 
 async function loadModules(): Promise<Modules> {
+  const { Test } = await import('@nestjs/testing');
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseModule } = await import('../db/database.module.ts');
   const { DatabaseService } = await import('../db/database.service.ts');
-  const { getDb } = await import('../db/client.ts');
   const { sessions, trainers } = await import('../db/schema.ts');
-  const service = await import('./authService.ts');
-  const { configureRateLimits } = await import('./rateLimits.ts');
-  const { PROD_RATE_LIMIT_CONFIG } = await import('./rateLimit.models.ts');
-  const sessionStore = await import('./sessionStore.ts');
+  const { RateLimitedError, ValidationError } = await import('../common/domainErrors.ts');
+  const { AuthModule } = await import('./auth.module.ts');
+  const { AuthService } = await import('./auth.service.ts');
+  const { toAccountLimitKey } = await import('./auth.mapper.ts');
+  const { DEFAULT_AUTH_SETTINGS } = await import('./authSettings.models.ts');
+  const { AuthSettingsModule } = await import('./authSettings.module.ts');
+  const { toClientAddressKey } = await import('./clientAddress.utils.ts');
+  const { RateLimitsService } = await import('./rateLimits.service.ts');
+  const { SessionsService } = await import('./sessions.service.ts');
 
-  migrate(new DatabaseService());
+  async function createAuthProviders(settings: AuthSettings = DEFAULT_AUTH_SETTINGS): Promise<AuthProviders> {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AuthSettingsModule.forRoot(settings), DatabaseModule, AuthModule]
+    }).compile();
+    return {
+      service: moduleRef.get(AuthService),
+      sessions: moduleRef.get(SessionsService),
+      rateLimits: moduleRef.get(RateLimitsService),
+      database: moduleRef.get(DatabaseService)
+    };
+  }
+
+  // Строки в БД пишет и читает первый модуль: у всех модулей одно соединение.
+  const { database, sessions: sessionsService } = await createAuthProviders();
+  migrate(database);
 
   const readPasswordHash = (id: string): string | undefined =>
-    getDb().select().from(trainers).where(eq(trainers.id, id)).get()?.password;
+    database.db.select().from(trainers).where(eq(trainers.id, id)).get()?.password;
 
   return {
-    service,
-    configureRateLimits,
-    config: PROD_RATE_LIMIT_CONFIG,
+    defaultSettings: DEFAULT_AUTH_SETTINGS,
+    RateLimitedError,
+    ValidationError,
+    toAccountLimitKey,
+    toClientAddressKey,
+    createAuthProviders,
     async insertTrainer(email, password, status = 'active') {
       const id = randomUUID();
       const now = new Date().toISOString();
       const hash = await bcrypt.hash(password, 4);
-      getDb()
+      database.db
         .insert(trainers)
         .values({ id, email, password: hash, status, admin: 0, createdAt: now, updatedAt: now })
         .run();
@@ -66,14 +103,14 @@ async function loadModules(): Promise<Modules> {
     },
     readPasswordHash,
     issueSession(trainerId) {
-      const token = sessionStore.issueSession(trainerId, readPasswordHash(trainerId) ?? '');
+      const token = sessionsService.issue(trainerId, readPasswordHash(trainerId) ?? '');
       if (token === undefined) {
         throw new Error('Сессия не выдана');
       }
       return token;
     },
     sessionIds(trainerId) {
-      return getDb()
+      return database.db
         .select()
         .from(sessions)
         .where(eq(sessions.trainerId, trainerId))
@@ -83,17 +120,54 @@ async function loadModules(): Promise<Modules> {
   };
 }
 
-function fakeResponse(): Response {
-  return { cookie: vi.fn() } as unknown as Response;
+/** Доменный отказ как значение: параллельные вызовы сравниваются списком. */
+type Rejection = { readonly status: number; readonly error: string; readonly retryAfterSeconds?: number };
+
+function limited(message: string, retryAfterSeconds: number): Rejection {
+  return { status: 429, error: message, retryAfterSeconds };
 }
 
-/** Ответ, на котором выдача сессии бросает исключение. */
-function throwingResponse(): Response {
-  return {
-    cookie: vi.fn(() => {
-      throw new Error('cookie failed');
-    })
-  } as unknown as Response;
+async function settle<T>(pending: Promise<T>): Promise<T | Rejection> {
+  try {
+    return await pending;
+  } catch (error) {
+    if (error instanceof modules.RateLimitedError) {
+      return limited(error.error, error.retryAfterSeconds);
+    }
+    if (error instanceof modules.ValidationError) {
+      return { status: 400, error: error.error };
+    }
+    throw error;
+  }
+}
+
+/** Исключение, с которым завершился вызов; без исключения тест падает. */
+async function rejectionOf(pending: Promise<unknown>): Promise<unknown> {
+  try {
+    await pending;
+  } catch (error) {
+    return error;
+  }
+  throw new Error('Ожидался отказ');
+}
+
+/** Ожидает отказ по лимиту с текстом и, если задано, с `retryAfterSeconds`. */
+async function expectRateLimited(
+  pending: Promise<unknown>,
+  message: string,
+  retryAfterSeconds?: number
+): Promise<void> {
+  const error = await rejectionOf(pending);
+  expect(error).toBeInstanceOf(modules.RateLimitedError);
+  expect(error).toMatchObject(
+    retryAfterSeconds === undefined ? { error: message } : { error: message, retryAfterSeconds }
+  );
+}
+
+async function expectWrongCurrentPassword(pending: Promise<unknown>): Promise<void> {
+  const error = await rejectionOf(pending);
+  expect(error).toBeInstanceOf(modules.ValidationError);
+  expect(error).toMatchObject({ error: WRONG_CURRENT_PASSWORD });
 }
 
 function journalEvents(): string[] {
@@ -109,6 +183,7 @@ function uniqueEmail(prefix: string): string {
 
 let addressCounter = 0;
 let modules: Modules;
+let providers: AuthProviders;
 let warn: MockInstance<(...args: unknown[]) => void>;
 let compare: MockInstance;
 
@@ -136,9 +211,27 @@ function advance(ms: number): void {
   vi.setSystemTime(Date.now() + ms);
 }
 
+/** Настройки по умолчанию, где у названных лимитов порог — одно событие. */
+function settingsWithSingleEventLimits(...names: readonly (keyof AuthSettings['rateLimits'])[]): AuthSettings {
+  const rule = { maxEvents: 1, windowMs: 15 * MINUTE_MS, lockoutMs: 15 * MINUTE_MS };
+  const rateLimits = { ...modules.defaultSettings.rateLimits };
+  for (const name of names) {
+    rateLimits[name] = rule;
+  }
+  return { ...modules.defaultSettings, rateLimits };
+}
+
+function login(email: string, password: string, address: string): Promise<LoginOutcome> {
+  return providers.service.login({ email, password }, address);
+}
+
+function tokenOf(outcome: LoginOutcome | Rejection): string | undefined {
+  return 'token' in outcome ? outcome.token : undefined;
+}
+
 async function loginTimes(email: string, password: string, times: number, address = uniqueAddress()): Promise<void> {
   for (let index = 0; index < times; index += 1) {
-    const result = await modules.service.login(email, password, address, fakeResponse());
+    const result = await login(email, password, address);
     expect(result).toEqual({ ok: false, error: LOGIN_FAILED });
   }
 }
@@ -149,25 +242,24 @@ async function createAuth(): Promise<AuthContext> {
   return { trainerId, email, status: 'active', roles: ['trainer'] };
 }
 
+function changePassword(auth: AuthContext, currentPassword: string, newPassword = NEW_PASSWORD): Promise<string> {
+  return providers.service.changePassword(auth, { currentPassword, newPassword }, '203.0.113.9');
+}
+
 async function changeTimes(auth: AuthContext, currentPassword: string, times: number): Promise<void> {
   for (let index = 0; index < times; index += 1) {
-    const result = await modules.service.changeOwnPassword(
-      auth,
-      { currentPassword, newPassword: NEW_PASSWORD },
-      '203.0.113.9',
-      fakeResponse()
-    );
-    expect(result).toEqual({ ok: false, status: 400, error: 'Неверный текущий пароль' });
+    await expectWrongCurrentPassword(changePassword(auth, currentPassword));
   }
 }
 
-function changeWithCorrectPassword(auth: AuthContext, res = fakeResponse()) {
-  return modules.service.changeOwnPassword(
-    auth,
-    { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
-    '203.0.113.9',
-    res
-  );
+function changeWithCorrectPassword(auth: AuthContext): Promise<string> {
+  return changePassword(auth, PASSWORD);
+}
+
+/** Смена прошла: возвращён токен новой сессии, и это единственная сессия учётки. */
+async function expectChanged(pending: Promise<string>, auth: AuthContext): Promise<void> {
+  const token = await pending;
+  expect(modules.sessionIds(auth.trainerId)).toEqual([token]);
 }
 
 describe('журнал и лимиты входа и смены пароля', () => {
@@ -175,10 +267,10 @@ describe('журнал и лимиты входа и смены пароля', (
     modules = await loadModules();
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(START);
-    modules.configureRateLimits(modules.config);
+    providers = await modules.createAuthProviders();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {
       // журнал не выводится в консоль тестов
     });
@@ -202,18 +294,17 @@ describe('журнал и лимиты входа и смены пароля', (
   describe('login', () => {
     it('входит с верным паролем без записей журнала', async () => {
       const email = uniqueEmail('coach');
-      await modules.insertTrainer(email, PASSWORD);
-      const res = fakeResponse();
+      const trainerId = await modules.insertTrainer(email, PASSWORD);
 
-      const result = await modules.service.login(email, PASSWORD, uniqueAddress(), res);
+      const result = await login(email, PASSWORD, uniqueAddress());
 
       expect(result).toMatchObject({ ok: true, trainer: { email } });
-      expect(res.cookie).toHaveBeenCalledTimes(1);
+      expect(modules.sessionIds(trainerId)).toEqual([tokenOf(result)]);
       expect(journal()).toEqual([]);
     });
 
     it('пишет некорректный email без email и без пароля', async () => {
-      const result = await modules.service.login(PASSWORD, PASSWORD, '203.0.113.5', fakeResponse());
+      const result = await login(PASSWORD, PASSWORD, '203.0.113.5');
 
       expect(result).toEqual({ ok: false, error: 'Проверьте введённые данные' });
       expect(journal()).toEqual([
@@ -224,7 +315,7 @@ describe('журнал и лимиты входа и смены пароля', (
     it('пишет пустой пароль при корректном email с нормализованным email', async () => {
       const email = uniqueEmail('coach');
 
-      const result = await modules.service.login(` ${email.toUpperCase()} `, '', '203.0.113.5', fakeResponse());
+      const result = await login(` ${email.toUpperCase()} `, '', '203.0.113.5');
 
       expect(result).toEqual({ ok: false, error: 'Проверьте введённые данные' });
       expect(lastJournalEntry()).toMatchObject({
@@ -238,12 +329,12 @@ describe('журнал и лимиты входа и смены пароля', (
     it('не учитывает некорректный ввод в лимитах', async () => {
       const address = uniqueAddress();
       for (let index = 0; index < 40; index += 1) {
-        await modules.service.login('not-an-email', PASSWORD, address, fakeResponse());
+        await login('not-an-email', PASSWORD, address);
       }
       const email = uniqueEmail('coach');
       await modules.insertTrainer(email, PASSWORD);
 
-      const result = await modules.service.login(email, PASSWORD, address, fakeResponse());
+      const result = await login(email, PASSWORD, address);
 
       expect(result).toMatchObject({ ok: true });
     });
@@ -257,9 +348,9 @@ describe('журнал и лимиты входа и смены пароля', (
       const address = '::ffff:198.51.100.7';
 
       const results = [
-        await modules.service.login(ghost, PASSWORD, address, fakeResponse()),
-        await modules.service.login(blocked, PASSWORD, address, fakeResponse()),
-        await modules.service.login(`  ${active.toUpperCase()}  `, WRONG_PASSWORD, address, fakeResponse())
+        await login(ghost, PASSWORD, address),
+        await login(blocked, PASSWORD, address),
+        await login(`  ${active.toUpperCase()}  `, WRONG_PASSWORD, address)
       ];
 
       expect(results).toEqual([
@@ -283,9 +374,8 @@ describe('журнал и лимиты входа и смены пароля', (
       compare.mockClear();
       const address = uniqueAddress();
 
-      const result = await modules.service.login(email, PASSWORD, address, fakeResponse());
+      await expectRateLimited(login(email, PASSWORD, address), LOGIN_LIMITED, 15 * 60);
 
-      expect(result).toEqual({ ok: false, error: LOGIN_LIMITED, retryAfterSeconds: 15 * 60 });
       expect(compare).not.toHaveBeenCalled();
       expect(lastJournalEntry()).toEqual({
         time: START.toISOString(),
@@ -301,7 +391,7 @@ describe('журнал и лимиты входа и смены пароля', (
       await modules.insertTrainer(email, PASSWORD);
       await loginTimes(email, WRONG_PASSWORD, 9);
 
-      const result = await modules.service.login(email, PASSWORD, uniqueAddress(), fakeResponse());
+      const result = await login(email, PASSWORD, uniqueAddress());
 
       expect(result).toMatchObject({ ok: true });
     });
@@ -310,9 +400,7 @@ describe('журнал и лимиты входа и смены пароля', (
       const ghost = uniqueEmail('ghost');
       await loginTimes(ghost, WRONG_PASSWORD, 10);
 
-      const result = await modules.service.login(ghost, WRONG_PASSWORD, uniqueAddress(), fakeResponse());
-
-      expect(result).toEqual({ ok: false, error: LOGIN_LIMITED, retryAfterSeconds: 15 * 60 });
+      await expectRateLimited(login(ghost, WRONG_PASSWORD, uniqueAddress()), LOGIN_LIMITED, 15 * 60);
     });
 
     it('ограничивает адрес после 30 неудач в разные учётки и сводит адреса одной /64', async () => {
@@ -323,10 +411,10 @@ describe('журнал и лимиты входа и смены пароля', (
       }
       compare.mockClear();
 
-      const limited = await modules.service.login(email, PASSWORD, '2001:db8:aaaa:1::ffff', fakeResponse());
-      const other = await modules.service.login(email, PASSWORD, '2001:db8:aaaa:2::1', fakeResponse());
+      const limitedLogin = await settle(login(email, PASSWORD, '2001:db8:aaaa:1::ffff'));
+      const other = await login(email, PASSWORD, '2001:db8:aaaa:2::1');
 
-      expect(limited).toEqual({ ok: false, error: LOGIN_LIMITED, retryAfterSeconds: 15 * 60 });
+      expect(limitedLogin).toEqual(limited(LOGIN_LIMITED, 15 * 60));
       expect(compare).toHaveBeenCalledTimes(1);
       expect(other).toMatchObject({ ok: true });
       expect(journal()).toContainEqual({
@@ -344,9 +432,7 @@ describe('журнал и лимиты входа и смены пароля', (
         await loginTimes(uniqueEmail('ghost'), WRONG_PASSWORD, 1, '::ffff:192.0.2.10');
       }
 
-      const result = await modules.service.login(uniqueEmail('ghost'), WRONG_PASSWORD, '192.0.2.10', fakeResponse());
-
-      expect(result).toMatchObject({ ok: false, error: LOGIN_LIMITED });
+      await expectRateLimited(login(uniqueEmail('ghost'), WRONG_PASSWORD, '192.0.2.10'), LOGIN_LIMITED);
     });
 
     it('отказ по лимиту не продлевает ограничение, по сроку оно снимается', async () => {
@@ -355,11 +441,11 @@ describe('журнал и лимиты входа и смены пароля', (
       await loginTimes(email, WRONG_PASSWORD, 10);
 
       advance(14 * MINUTE_MS);
-      const limited = await modules.service.login(email, PASSWORD, uniqueAddress(), fakeResponse());
+      const limitedLogin = await settle(login(email, PASSWORD, uniqueAddress()));
       advance(MINUTE_MS);
-      const released = await modules.service.login(email, PASSWORD, uniqueAddress(), fakeResponse());
+      const released = await login(email, PASSWORD, uniqueAddress());
 
-      expect(limited).toEqual({ ok: false, error: LOGIN_LIMITED, retryAfterSeconds: 60 });
+      expect(limitedLogin).toEqual(limited(LOGIN_LIMITED, 60));
       expect(released).toMatchObject({ ok: true });
     });
 
@@ -370,7 +456,7 @@ describe('журнал и лимиты входа и смены пароля', (
       advance(15 * MINUTE_MS);
       await loginTimes(email, WRONG_PASSWORD, 9);
 
-      const result = await modules.service.login(email, PASSWORD, uniqueAddress(), fakeResponse());
+      const result = await login(email, PASSWORD, uniqueAddress());
 
       expect(result).toMatchObject({ ok: true });
     });
@@ -379,10 +465,10 @@ describe('журнал и лимиты входа и смены пароля', (
       const email = uniqueEmail('coach');
       await modules.insertTrainer(email, PASSWORD);
       await loginTimes(email, WRONG_PASSWORD, 9);
-      await modules.service.login(email, PASSWORD, uniqueAddress(), fakeResponse());
+      await login(email, PASSWORD, uniqueAddress());
       await loginTimes(email, WRONG_PASSWORD, 9);
 
-      const result = await modules.service.login(email, PASSWORD, uniqueAddress(), fakeResponse());
+      const result = await login(email, PASSWORD, uniqueAddress());
 
       expect(result).toMatchObject({ ok: true });
     });
@@ -394,13 +480,13 @@ describe('журнал и лимиты входа и смены пароля', (
       for (let index = 0; index < 29; index += 1) {
         await loginTimes(uniqueEmail('ghost'), WRONG_PASSWORD, 1, address);
       }
-      const success = await modules.service.login(email, PASSWORD, address, fakeResponse());
+      const success = await login(email, PASSWORD, address);
       await loginTimes(uniqueEmail('ghost'), WRONG_PASSWORD, 1, address);
 
-      const result = await modules.service.login(email, PASSWORD, address, fakeResponse());
+      const result = await settle(login(email, PASSWORD, address));
 
       expect(success).toMatchObject({ ok: true });
-      expect(result).toMatchObject({ ok: false, error: LOGIN_LIMITED });
+      expect(result).toMatchObject({ status: 429, error: LOGIN_LIMITED });
     });
 
     it('параллельные попытки не превышают порог email: верная сверх порога получает 429 до bcrypt', async () => {
@@ -409,12 +495,10 @@ describe('журнал и лимиты входа и смены пароля', (
       const address = uniqueAddress();
       const passwords = [...Array.from({ length: 10 }, () => WRONG_PASSWORD), PASSWORD];
 
-      const results = await Promise.all(
-        passwords.map(password => modules.service.login(email, password, address, fakeResponse()))
-      );
+      const results = await Promise.all(passwords.map(password => settle(login(email, password, address))));
 
       expect(results.slice(0, 10)).toEqual(Array.from({ length: 10 }, () => ({ ok: false, error: LOGIN_FAILED })));
-      expect(results[10]).toEqual({ ok: false, error: LOGIN_LIMITED, retryAfterSeconds: 1 });
+      expect(results[10]).toEqual(limited(LOGIN_LIMITED, 1));
       expect(compare).toHaveBeenCalledTimes(10);
       const events = journalEvents();
       expect(events.filter(event => event === 'login_failed:wrong_password')).toHaveLength(10);
@@ -425,12 +509,10 @@ describe('журнал и лимиты входа и смены пароля', (
       const address = uniqueAddress();
 
       const results = await Promise.all(
-        Array.from({ length: 31 }, () =>
-          modules.service.login(uniqueEmail('ghost'), WRONG_PASSWORD, address, fakeResponse())
-        )
+        Array.from({ length: 31 }, () => settle(login(uniqueEmail('ghost'), WRONG_PASSWORD, address)))
       );
 
-      expect(results.at(-1)).toEqual({ ok: false, error: LOGIN_LIMITED, retryAfterSeconds: 1 });
+      expect(results.at(-1)).toEqual(limited(LOGIN_LIMITED, 1));
       const events = journalEvents();
       expect(events.filter(event => event === 'login_failed:unknown_account')).toHaveLength(30);
       expect(events.filter(event => event.startsWith('rate_limited'))).toEqual(['rate_limited:login_address']);
@@ -441,12 +523,29 @@ describe('журнал и лимиты входа и смены пароля', (
       await modules.insertTrainer(email, PASSWORD);
       const address = uniqueAddress();
       await loginTimes(email, WRONG_PASSWORD, 9, address);
+      vi.spyOn(providers.sessions, 'issue').mockImplementationOnce(() => {
+        throw new Error('session failed');
+      });
 
-      await expect(modules.service.login(email, PASSWORD, address, throwingResponse())).rejects.toThrow(
-        'cookie failed'
-      );
-      const result = await modules.service.login(email, PASSWORD, address, fakeResponse());
+      await expect(login(email, PASSWORD, address)).rejects.toThrow('session failed');
+      const result = await login(email, PASSWORD, address);
 
+      expect(result).toMatchObject({ ok: true });
+    });
+
+    it('резерв берётся синхронно при вызове', async () => {
+      providers = await modules.createAuthProviders(settingsWithSingleEventLimits('loginAddress', 'loginAccount'));
+      const email = uniqueEmail('coach');
+      await modules.insertTrainer(email, PASSWORD);
+      const address = uniqueAddress();
+
+      const pending = settle(login(email, PASSWORD, address));
+      const addressProbe = providers.rateLimits.loginAddress.reserve(modules.toClientAddressKey(address));
+      const accountProbe = providers.rateLimits.loginAccount.reserve(modules.toAccountLimitKey(email));
+      const result = await pending;
+
+      expect(addressProbe.limited).toBe(true);
+      expect(accountProbe.limited).toBe(true);
       expect(result).toMatchObject({ ok: true });
     });
   });
@@ -459,20 +558,13 @@ describe('журнал и лимиты входа и смены пароля', (
       const passwords = [...Array.from({ length: 5 }, () => WRONG_PASSWORD), PASSWORD];
 
       const results = await Promise.all(
-        passwords.map(currentPassword =>
-          modules.service.changeOwnPassword(
-            auth,
-            { currentPassword, newPassword: NEW_PASSWORD },
-            '203.0.113.9',
-            fakeResponse()
-          )
-        )
+        passwords.map(currentPassword => settle(changePassword(auth, currentPassword)))
       );
 
       expect(results.slice(0, 5)).toEqual(
-        Array.from({ length: 5 }, () => ({ ok: false, status: 400, error: 'Неверный текущий пароль' }))
+        Array.from({ length: 5 }, () => ({ status: 400, error: WRONG_CURRENT_PASSWORD }))
       );
-      expect(results[5]).toEqual({ ok: false, status: 429, error: PASSWORD_LIMITED, retryAfterSeconds: 1 });
+      expect(results[5]).toEqual(limited(PASSWORD_LIMITED, 1));
       expect(modules.readPasswordHash(auth.trainerId)).toBe(hash);
       expect(modules.sessionIds(auth.trainerId)).toEqual([session]);
     });
@@ -480,28 +572,23 @@ describe('журнал и лимиты входа и смены пароля', (
     it('снимает резерв при исключении', async () => {
       const auth = await createAuth();
       await changeTimes(auth, WRONG_PASSWORD, 4);
+      vi.spyOn(providers.sessions, 'replacePasswordAndIssue').mockImplementationOnce(() => {
+        throw new Error('session failed');
+      });
 
-      await expect(changeWithCorrectPassword(auth, throwingResponse())).rejects.toThrow('cookie failed');
-      const result = await modules.service.changeOwnPassword(
-        auth,
-        { currentPassword: NEW_PASSWORD, newPassword: PASSWORD },
-        '203.0.113.9',
-        fakeResponse()
-      );
+      await expect(changeWithCorrectPassword(auth)).rejects.toThrow('session failed');
 
-      expect(result).toEqual({ ok: true });
+      await expectChanged(changeWithCorrectPassword(auth), auth);
     });
 
     it('меняет пароль с верным текущим паролем', async () => {
       const auth = await createAuth();
       const before = modules.readPasswordHash(auth.trainerId);
-      const res = fakeResponse();
 
-      const result = await changeWithCorrectPassword(auth, res);
+      const token = await changeWithCorrectPassword(auth);
 
-      expect(result).toEqual({ ok: true });
       expect(modules.readPasswordHash(auth.trainerId)).not.toBe(before);
-      expect(res.cookie).toHaveBeenCalledTimes(1);
+      expect(modules.sessionIds(auth.trainerId)).toEqual([token]);
       expect(journal()).toEqual([]);
     });
 
@@ -509,7 +596,7 @@ describe('журнал и лимиты входа и смены пароля', (
       const auth = await createAuth();
       await changeTimes(auth, WRONG_PASSWORD, 4);
 
-      expect(await changeWithCorrectPassword(auth)).toEqual({ ok: true });
+      await expectChanged(changeWithCorrectPassword(auth), auth);
     });
 
     it('после 5 неверных отклоняет и верный пароль без bcrypt, пароль и сессии прежние', async () => {
@@ -518,13 +605,10 @@ describe('журнал и лимиты входа и смены пароля', (
       const hash = modules.readPasswordHash(auth.trainerId);
       await changeTimes(auth, WRONG_PASSWORD, 5);
       compare.mockClear();
-      const res = fakeResponse();
 
-      const result = await changeWithCorrectPassword(auth, res);
+      await expectRateLimited(changeWithCorrectPassword(auth), PASSWORD_LIMITED, 15 * 60);
 
-      expect(result).toEqual({ ok: false, status: 429, error: PASSWORD_LIMITED, retryAfterSeconds: 15 * 60 });
       expect(compare).not.toHaveBeenCalled();
-      expect(res.cookie).not.toHaveBeenCalled();
       expect(modules.readPasswordHash(auth.trainerId)).toBe(hash);
       expect(modules.sessionIds(auth.trainerId)).toEqual([session]);
       expect(lastJournalEntry()).toEqual({
@@ -541,7 +625,7 @@ describe('журнал и лимиты входа и смены пароля', (
       const other = await createAuth();
       await changeTimes(auth, WRONG_PASSWORD, 5);
 
-      expect(await changeWithCorrectPassword(other)).toEqual({ ok: true });
+      await expectChanged(changeWithCorrectPassword(other), other);
     });
 
     it('начинает новую серию после окна', async () => {
@@ -550,34 +634,39 @@ describe('журнал и лимиты входа и смены пароля', (
       advance(15 * MINUTE_MS);
       await changeTimes(auth, WRONG_PASSWORD, 4);
 
-      expect(await changeWithCorrectPassword(auth)).toEqual({ ok: true });
+      await expectChanged(changeWithCorrectPassword(auth), auth);
     });
 
     it('снимает ограничение по сроку, отказ по лимиту его не продлевает', async () => {
       const auth = await createAuth();
       await changeTimes(auth, WRONG_PASSWORD, 5);
       advance(15 * MINUTE_MS - 1000);
-      const limited = await changeWithCorrectPassword(auth);
+      const limitedChange = await settle(changeWithCorrectPassword(auth));
       advance(1000);
 
-      expect(limited).toMatchObject({ status: 429, retryAfterSeconds: 1 });
-      expect(await changeWithCorrectPassword(auth)).toEqual({ ok: true });
+      expect(limitedChange).toEqual(limited(PASSWORD_LIMITED, 1));
+      await expectChanged(changeWithCorrectPassword(auth), auth);
     });
 
     it('успешная смена не обнуляет счёт', async () => {
       const auth = await createAuth();
       await changeTimes(auth, WRONG_PASSWORD, 4);
-      expect(await changeWithCorrectPassword(auth)).toEqual({ ok: true });
+      await expectChanged(changeWithCorrectPassword(auth), auth);
       await changeTimes(auth, PASSWORD, 1);
 
-      const result = await modules.service.changeOwnPassword(
-        auth,
-        { currentPassword: NEW_PASSWORD, newPassword: PASSWORD },
-        '203.0.113.9',
-        fakeResponse()
-      );
+      await expectRateLimited(changePassword(auth, NEW_PASSWORD, PASSWORD), PASSWORD_LIMITED);
+    });
 
-      expect(result).toMatchObject({ ok: false, status: 429 });
+    it('резерв берётся синхронно при вызове', async () => {
+      providers = await modules.createAuthProviders(settingsWithSingleEventLimits('passwordCheck'));
+      const auth = await createAuth();
+
+      const pending = settle(changeWithCorrectPassword(auth));
+      const probe = providers.rateLimits.passwordCheck.reserve(auth.trainerId);
+      const result = await pending;
+
+      expect(probe.limited).toBe(true);
+      expect(modules.sessionIds(auth.trainerId)).toEqual([result]);
     });
   });
 });

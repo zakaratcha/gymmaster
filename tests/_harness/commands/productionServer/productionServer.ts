@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -19,12 +20,15 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 /** Префикс временных каталогов блока: по нему видно, что каталоги удалены. */
 export const PRODUCTION_SERVER_DIR_PREFIX = 'gymmaster-prod-server-';
 export const PRODUCTION_SERVER_ENTRY = 'src/server/index.ts';
+/** Dev-сервер по исходникам без наблюдателя `node --watch`: процесс завершается сам, и виден его код выхода. */
+const DEV_SERVER_ENTRY = 'src/server/dev.ts';
 const ADMIN_CLI_ENTRY = 'src/server/trainers/adminCli.ts';
 export const LISTENING_LINE_PREFIX = 'GymMaster http://';
+const DEV_LISTENING_LINE_PREFIX = 'dev http://';
 const START_TIMEOUT_MS = 20_000;
 const STOP_TIMEOUT_MS = 5000;
 /** Переменные окружения, которые задаёт только сценарий; `NODE_OPTIONS` — загрузчик TypeScript потомку подключает `sourceProcessArgs`. */
-const STRIPPED_ENV = new Set(['NODE_ENV', 'PORT', 'NODE_OPTIONS']);
+const STRIPPED_ENV = new Set(['NODE_ENV', 'PORT', 'NODE_OPTIONS', 'SESSION_TTL_DAYS']);
 const STRIPPED_ENV_PREFIX = 'GYMMASTER_';
 
 export type ProductionServerStart =
@@ -70,7 +74,10 @@ export async function prepareProductionServer(): Promise<ProductionServer> {
   return { dir, dbPath: path.join(dir, 'gymmaster.db'), port: await findFreePort(), output: [] };
 }
 
-/** Окружение потомка: без `NODE_ENV`, `PORT` и `GYMMASTER_*` родителя, со своими БД и портом и переменными сценария. */
+/**
+ * Окружение потомка: без `NODE_ENV`, `PORT`, `SESSION_TTL_DAYS` и `GYMMASTER_*` родителя, со своими БД и портом
+ * и переменными сценария.
+ */
 function childEnv(
   server: ProductionServer,
   vars: Readonly<Record<string, string>>
@@ -107,22 +114,38 @@ function waitForClose(child: ChildProcess): Promise<number> {
   });
 }
 
-/** Учётка с ролью platform_admin в БД сервера — через CLI по исходникам, до старта сервера. */
-export async function createProductionAccount(
+/** Итог команды: код выхода и строки stdout и stderr. */
+export type CommandResult = {
+  readonly code: number;
+  readonly output: readonly string[];
+};
+
+/** Команда создания учётки с ролью platform_admin в БД сервера — CLI по исходникам с переменными сценария. */
+async function runAdminCreate(
   server: ProductionServer,
   email: string,
-  password: string
-): Promise<void> {
+  password: string,
+  vars: Readonly<Record<string, string>>
+): Promise<CommandResult> {
   const child = spawn(process.execPath, sourceProcessArgs(ADMIN_CLI_ENTRY, ['create', email]), {
     cwd: ROOT,
-    env: childEnv(server, {}),
+    env: childEnv(server, vars),
     stdio: ['pipe', 'pipe', 'pipe']
   });
   const output: string[] = [];
   collectLines(child, output);
   child.stdin.end(`${password}\n`);
 
-  const code = await waitForClose(child);
+  return { code: await waitForClose(child), output };
+}
+
+/** Учётка с ролью platform_admin в БД сервера — через CLI по исходникам, до старта сервера. */
+export async function createProductionAccount(
+  server: ProductionServer,
+  email: string,
+  password: string
+): Promise<void> {
+  const { code, output } = await runAdminCreate(server, email, password, {});
   if (code !== 0) {
     throw new Error(`Учётка ${email} не создана (код ${String(code)}):\n${output.join('\n')}`);
   }
@@ -133,6 +156,22 @@ export async function createProductionScenarioTrainer(server: ProductionServer, 
   const email = createScenarioTrainerEmail();
   await createProductionAccount(server, email, password);
   rememberScenarioTrainer({ email, password });
+}
+
+/** Создание учётки сценария командой с переменными сценария; код выхода не проверяется, а возвращается. */
+export async function runProductionScenarioTrainerCreate(
+  server: ProductionServer,
+  password: string,
+  vars: Readonly<Record<string, string>>
+): Promise<CommandResult> {
+  const email = createScenarioTrainerEmail();
+  rememberScenarioTrainer({ email, password });
+  return await runAdminCreate(server, email, password, vars);
+}
+
+/** Файл БД сервера существует. */
+export function productionDatabaseExists(server: ProductionServer): boolean {
+  return existsSync(server.dbPath);
 }
 
 /** Занимает порт сервера на `127.0.0.1` своим `net.Server`. */
@@ -147,14 +186,18 @@ export async function occupyProductionPort(server: ProductionServer): Promise<vo
   server.portBlocker = blocker;
 }
 
-function waitForStart(server: ProductionServer, child: ChildProcess): Promise<ProductionServerStart> {
+function waitForStart(
+  server: ProductionServer,
+  child: ChildProcess,
+  listeningLinePrefix: string
+): Promise<ProductionServerStart> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       clearInterval(poll);
-      reject(new Error(`Прод-сервер не стартовал за ${String(START_TIMEOUT_MS)} мс:\n${server.output.join('\n')}`));
+      reject(new Error(`Сервер не стартовал за ${String(START_TIMEOUT_MS)} мс:\n${server.output.join('\n')}`));
     }, START_TIMEOUT_MS);
     const poll = setInterval(() => {
-      if (server.output.some(line => line.startsWith(LISTENING_LINE_PREFIX))) {
+      if (server.output.some(line => line.startsWith(listeningLinePrefix))) {
         clearInterval(poll);
         clearTimeout(timer);
         resolve({ status: 'listening' });
@@ -169,16 +212,21 @@ function waitForStart(server: ProductionServer, child: ChildProcess): Promise<Pr
   });
 }
 
-/** Запускает `src/server/index.ts` по исходникам и ждёт строки о прослушивании или выхода процесса. */
-export async function startProductionServer(
+/**
+ * Запускает точку входа сервера по исходникам и ждёт строки о прослушивании или выхода процесса. Процесс, который
+ * не завершился сам, останавливает `stopProductionServer` в `After`.
+ */
+async function startSourceServer(
   server: ProductionServer,
-  vars: Readonly<Record<string, string>> = {}
+  entry: string,
+  listeningLinePrefix: string,
+  vars: Readonly<Record<string, string>>
 ): Promise<ProductionServerStart> {
   if (server.process !== undefined) {
-    throw new Error('Прод-сервер сценария уже запущен');
+    throw new Error('Сервер сценария уже запущен');
   }
 
-  const child = spawn(process.execPath, sourceProcessArgs(PRODUCTION_SERVER_ENTRY), {
+  const child = spawn(process.execPath, sourceProcessArgs(entry), {
     cwd: ROOT,
     env: childEnv(server, vars),
     stdio: ['ignore', 'pipe', 'pipe']
@@ -186,9 +234,25 @@ export async function startProductionServer(
   server.process = child;
   collectLines(child, server.output);
 
-  const start = await waitForStart(server, child);
+  const start = await waitForStart(server, child, listeningLinePrefix);
   server.start = start;
   return start;
+}
+
+/** Запускает `src/server/index.ts` по исходникам и ждёт строки о прослушивании или выхода процесса. */
+export async function startProductionServer(
+  server: ProductionServer,
+  vars: Readonly<Record<string, string>> = {}
+): Promise<ProductionServerStart> {
+  return await startSourceServer(server, PRODUCTION_SERVER_ENTRY, LISTENING_LINE_PREFIX, vars);
+}
+
+/** Запускает `src/server/dev.ts` по исходникам на БД и порту сценария и ждёт строки о прослушивании или выхода. */
+export async function startDevServer(
+  server: ProductionServer,
+  vars: Readonly<Record<string, string>>
+): Promise<ProductionServerStart> {
+  return await startSourceServer(server, DEV_SERVER_ENTRY, DEV_LISTENING_LINE_PREFIX, vars);
 }
 
 /** Требует, чтобы сервер начал слушать порт; иначе ошибка с выводом процесса. */

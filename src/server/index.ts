@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import express from 'express';
 
-import { configureSessionCookie } from './auth/sessionStore.ts';
+import { DEFAULT_AUTH_SETTINGS } from './auth/authSettings.models.ts';
 import { createApp, InvalidTrustProxyError } from './createApp.ts';
 import { DatabaseService } from './db/database.service.ts';
 import { findExposedDevTrainerEmails } from './db/devTrainers.ts';
@@ -25,7 +25,6 @@ function readServerConfig(): ServerConfig {
 }
 
 const config = readServerConfig();
-configureSessionCookie({ secure: config.cookieSecure });
 if (!config.cookieSecure) {
   console.warn(
     'GYMMASTER_COOKIE_SECURE=false: cookie сессии без флага Secure. Только для локальной проверки по HTTP, не для публичной сети'
@@ -47,6 +46,11 @@ async function createServerApp(): Promise<NestExpressApplication> {
   try {
     return await createApp({
       trustProxy: config.trustProxy.length > 0 ? config.trustProxy : undefined,
+      authSettings: {
+        ...DEFAULT_AUTH_SETTINGS,
+        cookieSecure: config.cookieSecure,
+        sessionTtlDays: config.sessionTtlDays
+      },
       frontend: [
         express.static(clientDir, { index: false }),
         (_req, res) => {

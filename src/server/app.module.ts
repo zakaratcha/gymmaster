@@ -1,7 +1,9 @@
-import { Module, StandardSchemaValidationPipe } from '@nestjs/common';
+import { type DynamicModule, Module, StandardSchemaValidationPipe } from '@nestjs/common';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 
 import { AuthModule } from './auth/auth.module.ts';
+import type { AuthSettings } from './auth/authSettings.models.ts';
+import { AuthSettingsModule } from './auth/authSettings.module.ts';
 import { ClientsModule } from './clients/clients.module.ts';
 import { ApiExceptionFilter } from './common/apiException.filter.ts';
 import { ValidationError } from './common/domainErrors.ts';
@@ -39,4 +41,9 @@ import { WorkoutSessionsModule } from './workoutSessions/workoutSessions.module.
     }
   ]
 })
-export class AppModule {}
+export class AppModule {
+  /** Корень приложения с настройками входа от точки входа. */
+  static forRoot(authSettings: AuthSettings): DynamicModule {
+    return { module: AppModule, imports: [AuthSettingsModule.forRoot(authSettings)] };
+  }
+}

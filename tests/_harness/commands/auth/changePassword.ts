@@ -82,11 +82,12 @@ export async function readScenarioTrainerWithRememberedSession(): Promise<Traine
   return response.trainer;
 }
 
+/** Текущий пользователь в сессии, выданной после запомненной: ответом на смену пароля или новым входом. */
 export async function readScenarioTrainerWithResponseSession(): Promise<Trainer> {
   const { email } = requireScenarioTrainer();
   const cookies = getEmailCookies(email);
   if (cookies === undefined || cookies === requireRememberedCookies(email)) {
-    throw new Error(`Нет сессии из ответа на смену пароля для ${email}`);
+    throw new Error(`Нет сессии новее запомненной для ${email}`);
   }
 
   const response = await withApiCookies(cookies, () => authClient.getCurrentUser());

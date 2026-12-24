@@ -19,8 +19,4 @@ export type AuthJournalEntry =
     }
   | ({ readonly event: 'rate_limit_overflow'; readonly limit: RateLimitKind } & RateLimitEvictionSummary);
 
-export type AuthJournalConfig = {
-  readonly filePath?: string;
-};
-
 export const AUTH_JOURNAL_PREFIX = 'auth-journal ';

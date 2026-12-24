@@ -1,7 +1,8 @@
 /* eslint-disable sonarjs/no-hardcoded-ip -- адреса прокси — входные данные тестов */
 import { describe, expect, it } from 'vitest';
 
-import { parseServerConfig } from './serverConfig.utils.ts';
+import type { ServerEnv } from './serverConfig.models.ts';
+import { parseServerConfig, parseSessionTtlDays } from './serverConfig.utils.ts';
 
 function trustProxy(value: string | undefined): readonly string[] {
   return parseServerConfig({ GYMMASTER_TRUST_PROXY: value }).trustProxy;
@@ -9,7 +10,13 @@ function trustProxy(value: string | undefined): readonly string[] {
 
 describe('parseServerConfig', () => {
   it('без переменных возвращает безопасные умолчания', () => {
-    expect(parseServerConfig({})).toEqual({ port: 3000, host: '127.0.0.1', cookieSecure: true, trustProxy: [] });
+    expect(parseServerConfig({})).toEqual({
+      port: 3000,
+      host: '127.0.0.1',
+      cookieSecure: true,
+      trustProxy: [],
+      sessionTtlDays: 30
+    });
   });
 
   it('не читает NODE_ENV', () => {
@@ -111,5 +118,42 @@ describe('parseServerConfig', () => {
     it('называет некорректный элемент в ошибке', () => {
       expect(() => trustProxy('loopback, 1')).toThrow('"1"');
     });
+  });
+
+  describe('SESSION_TTL_DAYS', () => {
+    it('берёт срок сессии из переменной', () => {
+      expect(parseServerConfig({ SESSION_TTL_DAYS: '7' }).sessionTtlDays).toBe(7);
+    });
+
+    it('отклоняет некорректный срок с именем переменной', () => {
+      expect(() => parseServerConfig({ SESSION_TTL_DAYS: 'abc' })).toThrow(
+        'Некорректная переменная окружения SESSION_TTL_DAYS: "abc"'
+      );
+    });
+
+    it('проверяется после остальных переменных', () => {
+      expect(() => parseServerConfig({ PORT: 'abc', SESSION_TTL_DAYS: 'abc' })).toThrow(/PORT/);
+    });
+  });
+});
+
+describe('parseSessionTtlDays', () => {
+  it('без переменной — 30', () => {
+    const env: ServerEnv = {};
+    expect(parseSessionTtlDays(env.SESSION_TTL_DAYS)).toBe(30);
+  });
+
+  it.each([
+    ['1', 1],
+    ['030', 30],
+    ['36500', 36_500]
+  ])('принимает %j', (value, days) => {
+    expect(parseSessionTtlDays(value)).toBe(days);
+  });
+
+  it.each(['', '0', '36501', 'abc', '30abc', ' 30', '+30', '1e3', '-1'])('отклоняет %j', value => {
+    expect(() => parseSessionTtlDays(value)).toThrow(
+      `Некорректная переменная окружения SESSION_TTL_DAYS: ${JSON.stringify(value)}`
+    );
   });
 });

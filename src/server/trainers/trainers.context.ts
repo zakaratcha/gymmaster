@@ -1,10 +1,13 @@
 import { type INestApplicationContext, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 
+import { DEFAULT_AUTH_SETTINGS } from '../auth/authSettings.models.ts';
+import { AuthSettingsModule } from '../auth/authSettings.module.ts';
 import { DatabaseModule } from '../db/database.module.ts';
 import { TrainersModule } from './trainers.module.ts';
 
-@Module({ imports: [DatabaseModule, TrainersModule] })
+// Настройки по умолчанию: окружение не читается, файла журнала нет.
+@Module({ imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule, TrainersModule] })
 class TrainersContextModule {}
 
 /**

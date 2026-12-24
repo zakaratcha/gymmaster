@@ -27,21 +27,32 @@ type DbApi = {
 };
 
 async function loadDbApi(): Promise<DbApi> {
+  const { Test } = await import('@nestjs/testing');
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseModule } = await import('../db/database.module.ts');
   const { DatabaseService } = await import('../db/database.service.ts');
-  const { getDb } = await import('../db/client.ts');
   const { sessions, trainers } = await import('../db/schema.ts');
+  const { DEFAULT_AUTH_SETTINGS } = await import('./authSettings.models.ts');
+  const { AuthSettingsModule } = await import('./authSettings.module.ts');
   const { hashPassword } = await import('./password.ts');
-  const { issueSession, replacePasswordAndIssueSession } = await import('./sessionStore.ts');
+  const { SessionsService } = await import('./sessions.service.ts');
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule],
+    providers: [SessionsService]
+  }).compile();
+  const database = moduleRef.get(DatabaseService);
+  const sessionsService = moduleRef.get(SessionsService);
 
   return {
-    migrate: () => migrate(new DatabaseService()),
+    migrate: () => migrate(database),
     hashPassword,
-    issueSession,
-    replacePasswordAndIssueSession,
+    issueSession: (trainerId, expectedPasswordHash) => sessionsService.issue(trainerId, expectedPasswordHash),
+    replacePasswordAndIssueSession: (trainerId, expectedHash, newHash) =>
+      sessionsService.replacePasswordAndIssue(trainerId, expectedHash, newHash),
     insertTrainer(id, email, passwordHash) {
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(trainers)
         .values({
           id,
@@ -55,20 +66,24 @@ async function loadDbApi(): Promise<DbApi> {
         .run();
     },
     replacePassword(id, passwordHash) {
-      getDb()
+      database.db
         .update(trainers)
         .set({ password: passwordHash, updatedAt: new Date().toISOString() })
         .where(eq(trainers.id, id))
         .run();
     },
     setStatus(id, status) {
-      getDb().update(trainers).set({ status, updatedAt: new Date().toISOString() }).where(eq(trainers.id, id)).run();
+      database.db
+        .update(trainers)
+        .set({ status, updatedAt: new Date().toISOString() })
+        .where(eq(trainers.id, id))
+        .run();
     },
     readPasswordHash(id) {
-      return getDb().select().from(trainers).where(eq(trainers.id, id)).get()?.password;
+      return database.db.select().from(trainers).where(eq(trainers.id, id)).get()?.password;
     },
     sessionIds(trainerId) {
-      return getDb()
+      return database.db
         .select()
         .from(sessions)
         .where(eq(sessions.trainerId, trainerId))
@@ -78,7 +93,7 @@ async function loadDbApi(): Promise<DbApi> {
   };
 }
 
-describe('replacePasswordAndIssueSession', () => {
+describe('SessionsService.replacePasswordAndIssue', () => {
   let api: DbApi;
   let trainerId = '';
   let currentHash = '';

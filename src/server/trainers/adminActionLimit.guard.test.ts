@@ -1,12 +1,24 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { ExecutionContext } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
-import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
+import { AuthModule } from '../auth/auth.module.ts';
 import type { AuthContext } from '../auth/authContext.ts';
-import { PROD_RATE_LIMIT_CONFIG } from '../auth/rateLimit.models.ts';
-import { configureRateLimits } from '../auth/rateLimits.ts';
+import { DEFAULT_AUTH_SETTINGS } from '../auth/authSettings.models.ts';
+import { AuthSettingsModule } from '../auth/authSettings.module.ts';
+import { RateLimitsService } from '../auth/rateLimits.service.ts';
 import { RateLimitedError } from '../common/domainErrors.ts';
+import { DatabaseModule } from '../db/database.module.ts';
 import { AdminActionLimitGuard } from './adminActionLimit.guard.ts';
+import { TrainersModule } from './trainers.module.ts';
+
+// Модуль учёток открывает БД при создании: временная БД вместо dev-БД.
+const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-admin-action-limit-'));
+process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
 
 const ADMIN_LIMITED = 'Слишком много действий администратора. Повторите через несколько минут';
 
@@ -33,20 +45,36 @@ function catchError(action: () => unknown): unknown {
   return undefined;
 }
 
-describe('AdminActionLimitGuard', () => {
-  // Один guard на все случаи и до `configureRateLimits` в `beforeEach`: лимитеры он берёт при каждом запросе.
-  const guard = new AdminActionLimitGuard();
+/** Приложение из модулей входа и учёток: guard — из модуля учёток, лимиты входа — из модуля входа. */
+type AppProviders = {
+  readonly guard: AdminActionLimitGuard;
+  readonly loginRateLimits: RateLimitsService;
+};
 
-  function runAction(auth: AuthContext, body?: unknown): boolean {
+async function createAppProviders(): Promise<AppProviders> {
+  const moduleRef = await Test.createTestingModule({
+    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule, AuthModule, TrainersModule]
+  }).compile();
+  return {
+    guard: moduleRef.get(AdminActionLimitGuard, { strict: false }),
+    // `strict`: без него `get` ищет по всему приложению, а нужен экземпляр модуля входа.
+    loginRateLimits: moduleRef.select(AuthModule).get(RateLimitsService, { strict: true })
+  };
+}
+
+describe('AdminActionLimitGuard', () => {
+  let providers: AppProviders;
+
+  function runAction(auth: AuthContext, body?: unknown, guard = providers.guard): boolean {
     return guard.canActivate(createContext(createRequest(auth, body)));
   }
 
   let warn: MockInstance<(...args: unknown[]) => void>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
-    configureRateLimits(PROD_RATE_LIMIT_CONFIG);
+    providers = await createAppProviders();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {
       // журнал не выводится в консоль тестов
     });
@@ -55,6 +83,10 @@ describe('AdminActionLimitGuard', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  afterAll(() => {
+    rmSync(dbDir, { recursive: true, force: true });
   });
 
   it('пропускает действия ниже порога и учитывает их', () => {
@@ -110,14 +142,24 @@ describe('AdminActionLimitGuard', () => {
     });
   });
 
-  it('берёт лимитеры при каждом запросе', () => {
+  it('у нового экземпляра лимитов счётчики пустые', async () => {
     const auth = admin('admin-f');
     for (let index = 0; index < 30; index += 1) {
       runAction(auth);
     }
 
-    configureRateLimits(PROD_RATE_LIMIT_CONFIG);
+    const next = await createAppProviders();
 
-    expect(runAction(auth)).toBe(true);
+    expect(() => runAction(auth)).toThrow(RateLimitedError);
+    expect(runAction(auth, undefined, next.guard)).toBe(true);
+  });
+
+  it('guard и вход одного приложения пользуются одним экземпляром', () => {
+    const auth = admin('admin-g');
+    for (let index = 0; index < 30; index += 1) {
+      providers.loginRateLimits.adminAction.record(auth.trainerId);
+    }
+
+    expect(() => runAction(auth)).toThrow(RateLimitedError);
   });
 });

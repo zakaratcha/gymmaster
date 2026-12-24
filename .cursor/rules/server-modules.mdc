@@ -6,9 +6,9 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса и транзакции — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля и внутренний провайдер — по `src/server/measures/` и `src/server/setValues/`. Код вне контейнера (миграции, dev-учётки) — по `src/server/db/migrate.ts` и `src/server/db/devTrainers.ts`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports` — по `src/server/exerciseHistory/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`. Модуль с двумя контроллерами и перевод нарушения уникального индекса в конфликт — по `src/server/workoutSessions/`.
+Образец — `src/server/clients/`. Параметр запроса и транзакции — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля и внутренний провайдер — по `src/server/measures/` и `src/server/setValues/`. Код вне контейнера (миграции, dev-учётки) — по `src/server/db/migrate.ts` и `src/server/db/devTrainers.ts`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports` — по `src/server/exerciseHistory/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`. Модуль с двумя контроллерами и перевод нарушения уникального индекса в конфликт — по `src/server/workoutSessions/`. Настройки времени запуска через глобальный модуль, cookie в контроллере, неудача как результат и открытые маршруты — по `src/server/auth/`.
 
-- Область применения: домены на модуле Nest и перенос домена на Nest. В `apiRouter` (`src/server/routes.ts`) остался только вход, он устроен по-прежнему до своего переноса. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
+- Область применения: все домены сервера, они на модулях Nest. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
 
   ```ts
@@ -43,7 +43,7 @@ alwaysApply: false
   ```
 - Чистые функции и общие типы домена — в маппере, без БД и `@Injectable()`. Другие домены импортируют их из маппера напрямую, а не через сервис: `toStoredMeasure` и `toMeasureColumns` из `measures.mapper.ts`, `RawSetValue` и `SessionSetValues` из `setValues.mapper.ts`.
 
-- Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res`, `req.auth` и `if` на отказ.
+- Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res`, `req.auth` и `if` на отказ. Исключение из «без `@Res`» — cookie сессии входа: её ставит и снимает `AuthController` через `@Res({ passthrough: true })` и помощники `sessionCookie.ts` (`setSessionCookie`, `clearSessionCookie`); тело и статус из `@HttpCode` отправляет Nest, атрибуты cookie задаются только в `sessionCookie.ts`.
 
   ```ts
   @Delete(':id')
@@ -52,6 +52,28 @@ alwaysApply: false
     return this.clientsService.remove(trainer, id);
   }
   ```
+
+  ```ts
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  async login(
+    @Body() body: unknown,
+    @ClientAddress() address: string,
+    @Res({ passthrough: true }) res: Response
+  ): Promise<AuthResult> {
+    const outcome = await this.authService.login(body, address);
+    if (outcome.ok) {
+      setSessionCookie(res, outcome.token, this.settings);
+      return { ok: true, trainer: outcome.trainer };
+    }
+
+    return outcome;
+  }
+  ```
+
+- Маршрут без входа — `@Public()` у метода (вход, выход): глобальный `AuthGuard` его пропускает, остальные маршруты без сессии получают 403.
+- Неудача, которая по контракту — ответ 200, а не отказ, — результат метода сервиса, а не доменная ошибка: `AuthService.login` возвращает `{ ok: false, error }`. Ветвление в контроллере на успехе — не обработка отказа. Отказы (429 по лимиту) — доменные ошибки.
 
 - Обработчики контроллера регистрируются в порядке объявления методов: статичный путь (`custom-tags`, `custom-measures`) объявляется раньше `:id` в том же контроллере, иначе он попадёт в обработчик по id. Причину порядка пишет комментарий.
 
@@ -77,6 +99,18 @@ alwaysApply: false
     ): Promise<AdminTrainerResponse> {
       return this.trainersService.create(input, { platformAdmin: false });
     }
+  }
+  ```
+
+- Значение времени запуска (настройки от точки входа) — глобальный модуль с `forRoot` и токеном, без состояния уровня модуля и без чтения окружения при импорте. `AuthSettingsModule.forRoot(settings)` отдаёт значение по токену `AUTH_SETTINGS`; корень подключает его один раз (`AppModule.forRoot(settings)`, контекст без HTTP), провайдеры внедряют `@Inject(AUTH_SETTINGS)`. Статический модуль, который импортируют несколько модулей (`AuthModule` — `AppModule` и `TrainersModule`), остаётся одним экземпляром: лимиты входа у guard'а учёток и у входа общие.
+
+  ```ts
+  @Injectable()
+  export class SessionsService {
+    constructor(
+      private readonly database: DatabaseService,
+      @Inject(AUTH_SETTINGS) private readonly settings: AuthSettings
+    ) {}
   }
   ```
 
@@ -177,7 +211,7 @@ alwaysApply: false
   }
   ```
 
-- Сервисы домена вне HTTP (служебная команда, тестовая обвязка) — контекст `NestFactory.createApplicationContext` от узкого модуля (`DatabaseModule` и модуль домена) через одну функцию (`createTrainersContext`), логи Nest — только ошибки; сервис — `context.get(…)`, `exports` для этого не нужен. Контекст создаётся после того, как задан путь к БД, у команды — после миграций; закрывает его вызывающий: команда и скрипт очистки — в `finally`, процесс Cucumber — в `AfterAll`.
+- Сервисы домена вне HTTP (служебная команда, тестовая обвязка) — контекст `NestFactory.createApplicationContext` от узкого модуля (`DatabaseModule` и модуль домена, настройки по умолчанию `AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS)` — окружение не читается) через одну функцию (`createTrainersContext`), логи Nest — только ошибки; сервис — `context.get(…)`, `exports` для этого не нужен. Контекст создаётся после того, как задан путь к БД, у команды — после миграций; закрывает его вызывающий: команда и скрипт очистки — в `finally`, процесс Cucumber — в `AfterAll`.
 
   ```ts
   migrate(new DatabaseService());

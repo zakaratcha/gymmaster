@@ -2,16 +2,20 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
-import { authContextFromTrainerRow, readSessionToken } from './authService.ts';
+import { toAuthContext } from './auth.mapper.ts';
 import { IS_PUBLIC_KEY } from './public.decorator.ts';
-import { findTrainerBySessionToken } from './sessionStore.ts';
+import { readSessionToken } from './sessionCookie.ts';
+import { SessionsService } from './sessions.service.ts';
 
 import './authContext.ts';
 
 /** Глобальная проверка входа: без сессии тренера — 403 `{"error":"forbidden"}`, кроме маршрутов с `@Public()`. */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly sessions: SessionsService
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const publicRoute = this.reflector.getAllAndOverride<boolean | undefined>(IS_PUBLIC_KEY, [
@@ -28,12 +32,12 @@ export class AuthGuard implements CanActivate {
       return false;
     }
 
-    const trainer = await findTrainerBySessionToken(token);
+    const trainer = await this.sessions.findTrainer(token);
     if (trainer === undefined) {
       return false;
     }
 
-    req.auth = authContextFromTrainerRow(trainer);
+    req.auth = toAuthContext(trainer);
     return true;
   }
 }

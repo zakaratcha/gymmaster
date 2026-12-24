@@ -3,7 +3,10 @@ import { expect } from '@playwright/test';
 
 import { ApiError } from '../../../src/services/api/api.models';
 import { authClient } from '../../../src/services/auth/auth.client';
+import { requireScenarioTrainer } from '../commands/admin/scenarioTrainer';
 import { ensureUserCookies, resetApiSession } from '../commands/auth/apiSession';
+import { readScenarioTrainerWithResponseSession } from '../commands/auth/changePassword';
+import { expireScenarioTrainerSessions } from '../commands/auth/expireSession';
 import { loginWithJson } from '../commands/auth/loginWithJson';
 import { logoutViaApi, logoutWithoutSession } from '../commands/auth/logout';
 import { getTestUser, requireTestUser } from '../commands/auth/testUsers';
@@ -20,6 +23,10 @@ Given('я авторизован в API как тренер', async function () 
 
 Given('я не авторизован в API', function () {
   resetApiSession();
+});
+
+Given('сессия созданного тренера истекла', async function () {
+  await expireScenarioTrainerSessions();
 });
 
 When(
@@ -67,6 +74,21 @@ When('я запрашиваю текущего пользователя чере
   }
 });
 
+When(
+  'созданный тренер запрашивает текущего пользователя через API с сессией нового входа',
+  async function (this: ApiWorld) {
+    try {
+      this.latestSessionCurrentUser = { trainer: await readScenarioTrainerWithResponseSession() };
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        throw error;
+      }
+
+      this.latestSessionCurrentUser = { error };
+    }
+  }
+);
+
 When('я выхожу через API', async function () {
   await logoutViaApi();
 });
@@ -94,4 +116,10 @@ Then('вход через API неуспешен с ошибкой {string}', fu
 Then('email текущего пользователя через API — email администратора', function (this: ApiWorld) {
   const { email } = requireTestUser('Администратор');
   expect(this.trainer?.email).toBe(email);
+});
+
+Then('запрос текущего пользователя через API с сессией нового входа успешен', function (this: ApiWorld) {
+  const { email } = requireScenarioTrainer();
+  expect(this.latestSessionCurrentUser?.error).toBeUndefined();
+  expect(this.latestSessionCurrentUser?.trainer?.email).toBe(email);
 });

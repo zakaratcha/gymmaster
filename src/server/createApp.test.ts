@@ -113,19 +113,21 @@ async function loadApi(): Promise<Api & { readonly app: NestExpressApplication }
   const { trainers } = await import('./db/schema.ts');
   const { DatabaseService } = await import('./db/database.service.ts');
   const { hashPassword } = await import('./auth/password.ts');
-  const { issueSession } = await import('./auth/sessionStore.ts');
-  const { SESSION_COOKIE } = await import('./auth/constants.ts');
+  const { DEFAULT_AUTH_SETTINGS } = await import('./auth/authSettings.models.ts');
+  const { SESSION_COOKIE } = await import('./auth/sessionCookie.ts');
+  const { SessionsService } = await import('./auth/sessions.service.ts');
   const { AppModule } = await import('./app.module.ts');
   const { configureApp, NEST_APP_OPTIONS } = await import('./createApp.ts');
 
   migrate(new DatabaseService());
 
   const moduleRef = await Test.createTestingModule({
-    imports: [AppModule],
+    imports: [AppModule.forRoot(DEFAULT_AUTH_SETTINGS)],
     controllers: [TestErrorsController, TestAuthController]
   }).compile();
+  const sessions = moduleRef.get(SessionsService, { strict: false });
   const app = moduleRef.createNestApplication<NestExpressApplication>(NEST_APP_OPTIONS);
-  await configureApp(app, { frontend: [frontendHandler] });
+  await configureApp(app, { frontend: [frontendHandler], authSettings: DEFAULT_AUTH_SETTINGS });
   await app.listen(0, '127.0.0.1');
 
   return {
@@ -150,7 +152,7 @@ async function loadApi(): Promise<Api & { readonly app: NestExpressApplication }
           updatedAt: now
         })
         .run();
-      const token = issueSession(trainerId, passwordHash);
+      const token = sessions.issue(trainerId, passwordHash);
       if (token === undefined) {
         throw new Error('Сессия не выдана');
       }
