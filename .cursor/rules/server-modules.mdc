@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Серверные модули NestJS
 
-Образец — `src/server/clients/`. Параметр запроса и транзакции — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля и внутренний провайдер — по `src/server/measures/` и `src/server/setValues/`. Мост, в том числе мост сервиса с зависимостями, — по `src/server/exercises/exercises.bridge.ts` и `src/server/measures/measures.bridge.ts`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports` — по `src/server/exerciseHistory/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`. Модуль с двумя контроллерами и перевод нарушения уникального индекса в конфликт — по `src/server/workoutSessions/`.
+Образец — `src/server/clients/`. Параметр запроса и транзакции — по `src/server/splitTags/`. Модуль без маршрутов, зависимость модуля от модуля и внутренний провайдер — по `src/server/measures/` и `src/server/setValues/`. Код вне контейнера (миграции, dev-учётки) — по `src/server/db/migrate.ts` и `src/server/db/devTrainers.ts`. Порядок маршрутов в контроллере и приведение параметра запроса — по `src/server/exercises/`. Модуль без `exports` — по `src/server/exerciseHistory/`. Чтение, для которого отсутствие записи — не отказ, и значение по умолчанию у параметра запроса — по `src/server/plans/`. Guard на контроллере и на методе и контекст без HTTP — по `src/server/trainers/`. Модуль с двумя контроллерами и перевод нарушения уникального индекса в конфликт — по `src/server/workoutSessions/`.
 
 - Область применения: домены на модуле Nest и перенос домена на Nest. В `apiRouter` (`src/server/routes.ts`) остался только вход, он устроен по-прежнему до своего переноса. `*.service.ts` в `src/server/` — провайдер Nest, а не слой из `service-layers.mdc`: то правило описывает клиентские сервисы `src/services/`.
 - Папка домена: `<domain>.module.ts`, `<domain>.controller.ts`, `<domain>.service.ts`, `<domain>.mapper.ts`, `bruno/`. Методы контроллера и сервиса — `findAll`, `findOne`, `create`, `update`, `remove`; действие вне этого набора называется по действию: `add`, `rename`, `findUsage`, `ensure`. Модуль подключается в `imports` у `AppModule`.
@@ -165,41 +165,22 @@ alwaysApply: false
     .immediate();
   ```
 
-- Метод сервиса нужен коду вне контейнера Nest — миграциям и созданию dev-учёток до старта приложения, — мост `<domain>.bridge.ts`: функция создаёт сервис при вызове и вызывает метод, логики в мосте нет. Сервис создаётся внутри функции, не при импорте: БД открывается после того, как задан путь к ней и выполнены миграции. Код на Nest мост не импортирует; мост удаляется, когда у него не остаётся потребителей.
+- Код, который работает до старта Nest, — миграции и создание dev-учёток — получает `DatabaseService` обязательным параметром от точки входа, без значения по умолчанию. Нужные сервисы он создаёт сам через `new` на этом `DatabaseService`, один раз до цикла, и пишет внутри транзакции вызывающего на том же соединении. Точка входа (старт сервера, dev-сервер, служебная команда, прямой запуск миграций) создаёт один `DatabaseService` там, где открывается БД: после разбора окружения и проверки аргументов. Где класс только в сигнатуре — `import type`.
 
   ```ts
-  export function replaceExerciseTags(
-    trainerId: string,
-    exerciseId: string,
-    tags: Partial<ExerciseTags>,
-    now: string
-  ): void {
-    new ExerciseTagsService(new DatabaseService()).replaceForExercise(trainerId, exerciseId, tags, now);
-  }
-  ```
-
-- У сервиса с зависимостями мост собирает их локальной функцией через `new` на одном `DatabaseService`. Мост не импортирует другой мост: мост упражнений создаёт `MeasuresService` сам, а не берёт его из `measures.bridge.ts`. Мост вызывают и миграции, внутри своих транзакций (`setExistingExerciseMeasures` → `replaceExerciseMeasures`): запись идёт на том же соединении.
-
-  ```ts
-  function createMeasuresService(): MeasuresService {
-    const database = new DatabaseService();
-    return new MeasuresService(database, new MeasureUsageService(database));
-  }
-
-  export function replaceExerciseMeasures(
-    trainerId: string,
-    exerciseId: string,
-    measures: readonly MeasureInput[],
-    now: string
-  ): void {
-    createMeasuresService().replaceForExercise(trainerId, exerciseId, measures, now);
+  export function setExistingExerciseMeasures(database: DatabaseService): void {
+    const measuresService = new MeasuresService(database, new MeasureUsageService(database));
+    // …
+    for (const row of rows) {
+      measuresService.replaceForExercise(row.trainerId, row.id, measures, now);
+    }
   }
   ```
 
 - Сервисы домена вне HTTP (служебная команда, тестовая обвязка) — контекст `NestFactory.createApplicationContext` от узкого модуля (`DatabaseModule` и модуль домена) через одну функцию (`createTrainersContext`), логи Nest — только ошибки; сервис — `context.get(…)`, `exports` для этого не нужен. Контекст создаётся после того, как задан путь к БД, у команды — после миграций; закрывает его вызывающий: команда и скрипт очистки — в `finally`, процесс Cucumber — в `AfterAll`.
 
   ```ts
-  migrate();
+  migrate(new DatabaseService());
 
   const context = await createTrainersContext();
   try {

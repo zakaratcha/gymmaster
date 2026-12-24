@@ -1,4 +1,5 @@
 import { ConflictError, NotFoundError } from '../common/domainErrors.ts';
+import { DatabaseService } from '../db/database.service.ts';
 import { migrate } from '../db/migrate.ts';
 import { INITIAL_PASSWORD_INPUT_STATE } from './adminCli.models.ts';
 import { applyPasswordInput, parseAdminCliArgs, readFirstLine } from './adminCli.utils.ts';
@@ -157,7 +158,7 @@ async function run(argv: readonly string[]): Promise<string> {
     throw new AdminCliError(`Некорректный email: ${args.email}`);
   }
 
-  migrate();
+  migrate(new DatabaseService());
 
   const context = await createTrainersContext();
   try {

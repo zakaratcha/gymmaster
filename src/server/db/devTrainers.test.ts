@@ -36,6 +36,7 @@ type DbApi = {
 async function loadDbApi(): Promise<DbApi> {
   const { eq } = await import('drizzle-orm');
   const { migrate } = await import('./migrate.ts');
+  const { DatabaseService } = await import('./database.service.ts');
   const { getDb } = await import('./client.ts');
   const { exercises, sessions, trainers } = await import('./schema.ts');
   const { hashPassword, verifyPassword } = await import('../auth/password.ts');
@@ -53,9 +54,9 @@ async function loadDbApi(): Promise<DbApi> {
   return {
     devTrainerEmails: DEV_TRAINER_EMAILS,
     devTrainerPassword: DEV_TRAINER_PASSWORD,
-    migrate,
-    seedDevTrainers,
-    findExposedDevTrainerEmails,
+    migrate: () => migrate(new DatabaseService()),
+    seedDevTrainers: () => seedDevTrainers(new DatabaseService()),
+    findExposedDevTrainerEmails: () => findExposedDevTrainerEmails(new DatabaseService()),
     hashPassword,
     verifyPassword,
     exerciseSeedNames,

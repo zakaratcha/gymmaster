@@ -9,13 +9,15 @@ import { DEV_RATE_LIMIT_CONFIG } from './auth/rateLimit.models.ts';
 import { configureRateLimits } from './auth/rateLimits.ts';
 import { configureSessionCookie } from './auth/sessionStore.ts';
 import { createApp } from './createApp.ts';
+import { DatabaseService } from './db/database.service.ts';
 import { seedDevTrainers } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-migrate();
-await seedDevTrainers();
+const database = new DatabaseService();
+migrate(database);
+await seedDevTrainers(database);
 
 async function main(): Promise<void> {
   configureRateLimits(DEV_RATE_LIMIT_CONFIG);

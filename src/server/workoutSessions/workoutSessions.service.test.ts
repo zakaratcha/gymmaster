@@ -48,6 +48,7 @@ type DbApi = {
 
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseService } = await import('../db/database.service.ts');
   const { getDb } = await import('../db/client.ts');
   const {
     clients,
@@ -68,7 +69,7 @@ async function loadDbApi(): Promise<DbApi> {
   const workoutSessionsService = moduleRef.get(WorkoutSessionsService);
 
   return {
-    migrate,
+    migrate: () => migrate(new DatabaseService()),
     cancel: (trainer, clientId, sessionId) => workoutSessionsService.cancel(trainer, clientId, sessionId),
     create: (trainer, clientId, input) => workoutSessionsService.create(trainer, clientId, input),
     insertTrainer() {

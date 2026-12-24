@@ -118,7 +118,7 @@ async function loadApi(): Promise<Api & { readonly app: NestExpressApplication }
   const { AppModule } = await import('./app.module.ts');
   const { configureApp, NEST_APP_OPTIONS } = await import('./createApp.ts');
 
-  migrate();
+  migrate(new DatabaseService());
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],

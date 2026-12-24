@@ -28,13 +28,14 @@ type DbApi = {
 
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseService } = await import('../db/database.service.ts');
   const { getDb } = await import('../db/client.ts');
   const { sessions, trainers } = await import('../db/schema.ts');
   const { hashPassword } = await import('./password.ts');
   const { issueSession, replacePasswordAndIssueSession } = await import('./sessionStore.ts');
 
   return {
-    migrate,
+    migrate: () => migrate(new DatabaseService()),
     hashPassword,
     issueSession,
     replacePasswordAndIssueSession,

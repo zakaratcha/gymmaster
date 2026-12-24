@@ -141,7 +141,7 @@ async function loadDbApi(): Promise<DbApi> {
   return {
     dataTableNames: sorted(dataTables.map(table => getTableName(table))),
     devTrainerEmails: DEV_TRAINER_EMAILS,
-    migrate,
+    migrate: () => migrate(new DatabaseService()),
     createContext: createTrainersContext,
     databaseOf: context => context.get(DatabaseService),
     module,

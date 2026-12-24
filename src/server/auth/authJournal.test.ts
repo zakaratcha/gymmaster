@@ -37,6 +37,7 @@ type Modules = {
 
 async function loadModules(): Promise<Modules> {
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseService } = await import('../db/database.service.ts');
   const { getDb } = await import('../db/client.ts');
   const { sessions, trainers } = await import('../db/schema.ts');
   const service = await import('./authService.ts');
@@ -44,7 +45,7 @@ async function loadModules(): Promise<Modules> {
   const { PROD_RATE_LIMIT_CONFIG } = await import('./rateLimit.models.ts');
   const sessionStore = await import('./sessionStore.ts');
 
-  migrate();
+  migrate(new DatabaseService());
 
   const readPasswordHash = (id: string): string | undefined =>
     getDb().select().from(trainers).where(eq(trainers.id, id)).get()?.password;

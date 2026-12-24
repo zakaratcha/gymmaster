@@ -40,6 +40,7 @@ type DbApi = {
 async function loadDbApi(): Promise<DbApi> {
   const { eq } = await import('drizzle-orm');
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseService } = await import('../db/database.service.ts');
   const { getDb, getSqlite } = await import('../db/client.ts');
   const { exercises, sessions, trainers } = await import('../db/schema.ts');
   const { verifyPassword } = await import('../auth/password.ts');
@@ -64,7 +65,7 @@ async function loadDbApi(): Promise<DbApi> {
     service,
     trainerEmailConflictError: TRAINER_EMAIL_CONFLICT_ERROR,
     exerciseSeedNames,
-    migrate,
+    migrate: () => migrate(new DatabaseService()),
     verifyPassword,
     issueSession,
     clearTrainers() {

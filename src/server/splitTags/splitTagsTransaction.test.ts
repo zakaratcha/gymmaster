@@ -36,6 +36,7 @@ type DbApi = {
 
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
+  const { DatabaseService } = await import('../db/database.service.ts');
   const { getDb, getSqlite } = await import('../db/client.ts');
   const { clients, clientSplitTags, plannedWorkouts, trainers, workoutSessions } = await import('../db/schema.ts');
   const { DatabaseModule } = await import('../db/database.module.ts');
@@ -52,7 +53,7 @@ async function loadDbApi(): Promise<DbApi> {
   const splitTagsService = moduleRef.get(SplitTagsService);
 
   return {
-    migrate,
+    migrate: () => migrate(new DatabaseService()),
     createPlan: (trainer, clientId, input) => plansService.create(trainer, clientId, input),
     updatePlan: (trainer, clientId, planId, input) => plansService.update(trainer, clientId, planId, input),
     createWorkoutSession: (trainer, clientId, input) => workoutSessionsService.create(trainer, clientId, input),

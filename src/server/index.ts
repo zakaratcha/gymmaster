@@ -6,6 +6,7 @@ import express from 'express';
 
 import { configureSessionCookie } from './auth/sessionStore.ts';
 import { createApp, InvalidTrustProxyError } from './createApp.ts';
+import { DatabaseService } from './db/database.service.ts';
 import { findExposedDevTrainerEmails } from './db/devTrainers.ts';
 import { migrate } from './db/migrate.ts';
 import type { ServerConfig } from './serverConfig.models.ts';
@@ -31,9 +32,10 @@ if (!config.cookieSecure) {
   );
 }
 
-migrate();
+const database = new DatabaseService();
+migrate(database);
 
-const exposedDevTrainerEmails = await findExposedDevTrainerEmails();
+const exposedDevTrainerEmails = await findExposedDevTrainerEmails(database);
 if (exposedDevTrainerEmails.length > 0) {
   console.warn(
     `В БД есть активные dev-учётки с паролем changeme: ${exposedDevTrainerEmails.join(', ')}. ` +
