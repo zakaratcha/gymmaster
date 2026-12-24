@@ -60,6 +60,8 @@
 
 Сервер — на NestJS: все пути под `/api` обслуживают контроллеры Nest, Express остаётся платформой Nest и отдаёт фронтенд.
 
+Схема модулей, размеры доменов, сравнение с Express и неудобные места на момент переноса — [server-baseline.md](./server-baseline.md).
+
 ### Сборка приложения — `createApp.ts` и `app.module.ts`
 
 - [createApp.ts](../../src/server/createApp.ts): `createApp({ database, frontend, trustProxy, authSettings })` — общая сборка прод- ([index.ts](../../src/server/index.ts)) и dev-сервера ([dev.ts](../../src/server/dev.ts)), они различаются `trustProxy`, отдачей фронтенда и настройками входа; `database` и `authSettings` обязательны, приложение собирается от `AppModule.forRoot({ database, authSettings })`. `configureApp` (только `frontend` и `trustProxy`) ставит слои по порядку: без `X-Powered-By` и `trust proxy` на экземпляре Express → JSON-парсер (`application/json`, `application/merge-patch+json`; `urlencoded` не разбирается) → слой битого JSON → `cookieParser` → обработчики `frontend` (запросы к `/api` их обходят) → глобальный префикс `api` → `init()`. `NEST_APP_OPTIONS`: без встроенного парсера, `abortOnError: false`, логгер только `warn`, `error`, `fatal`.
