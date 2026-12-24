@@ -1,11 +1,11 @@
 # Сервер на NestJS: точка отсчёта
 
-Каким сервер вышел из переноса с Express на NestJS 12 — для сравнения после рефакторинга. Точки сравнения — git-теги `server-express-baseline` (последний коммит сервера на Express) и `server-nest-baseline` (коммит с этим документом; код сервера тот же, что в `4366901`). Повторить цифры — командами из раздела 5.
+Каким сервер вышел из переноса с Express на NestJS 12 — для сравнения после рефакторинга. Точки сравнения — коммиты `b4fdebe` (последний с сервером на Express) и `a4b73ed` (сервер после переноса на NestJS; код сервера тот же, что в `4366901`). Повторить цифры — командами из раздела 5.
 
 Между точками не менялись:
 
-- клиентский код (всё в `src` вне `src/server`): `git diff --stat server-express-baseline server-nest-baseline -- src ':!src/server'` пуст;
-- схема БД и миграции: `git diff --stat server-express-baseline server-nest-baseline -- src/server/db/schema.ts src/server/db/migrations` пуст.
+- клиентский код (всё в `src` вне `src/server`): `git diff --stat b4fdebe a4b73ed -- src ':!src/server'` пуст;
+- схема БД и миграции: `git diff --stat b4fdebe a4b73ed -- src/server/db/schema.ts src/server/db/migrations` пуст.
 
 ## 1. Схема модулей и зависимостей
 
@@ -32,7 +32,7 @@ flowchart TD
 
 ## 2. Размеры доменов
 
-`server-nest-baseline`, серверный код без тестов. Домен — папка верхнего уровня в `src/server`.
+Коммит `a4b73ed`, серверный код без тестов. Домен — папка верхнего уровня в `src/server`.
 
 | Папка                    | Файлы | Строки | Маршруты |
 | ------------------------ | ----: | -----: | -------: |
@@ -55,24 +55,24 @@ Unit-тесты сервера: 18 файлов, 3999 строк — `auth` 6 / 
 
 ## 3. Сравнение с Express
 
-По доменам точки не сравниваются: в `server-express-baseline` нет `measures` (меры в `exercises`), есть `middleware`.
+По доменам точки не сравниваются: в `b4fdebe` нет `measures` (меры в `exercises`), есть `middleware`.
 
-| Величина                                               | `server-express-baseline` | `server-nest-baseline` |
-| ------------------------------------------------------ | ------------------------: | ---------------------: |
-| Серверный код: файлы / строки                          |                 63 / 7391 |              88 / 7683 |
-| Unit-тесты сервера: файлы / строки                     |                 13 / 2747 |              18 / 3999 |
-| Сценарии API `tests/api/**/*.feature`: строки          |                      3844 |                   4656 |
-| Обвязка `tests/_harness/**/*.ts` (общая с e2e): строки |                     21326 |                  22621 |
-| Серверные зависимости                                  |                         5 |                     10 |
-| Прод-пакеты (вместе с клиентскими библиотеками)        |                       128 |                    157 |
-| Старт прод-сервера до первого ответа, медиана          |                    608 мс |                 849 мс |
-| `npm test`: время, медиана                             |                    6,29 с |                19,11 с |
-| `npm test`: тестов (из них в `src/server`)             |                1085 (211) |             1146 (271) |
-| `npm test`: на тест                                    |                    5,8 мс |                16,7 мс |
-| `npm run test:api`: время / сценариев                  |             421,3 с / 580 |          606,6 с / 775 |
-| `npm run test:api`: на сценарий                        |                    0,73 с |                 0,78 с |
+| Величина                                               | Express (`b4fdebe`) | NestJS (`a4b73ed`) |
+| ------------------------------------------------------ | ------------------: | -----------------: |
+| Серверный код: файлы / строки                          |           63 / 7391 |          88 / 7683 |
+| Unit-тесты сервера: файлы / строки                     |           13 / 2747 |          18 / 3999 |
+| Сценарии API `tests/api/**/*.feature`: строки          |                3844 |               4656 |
+| Обвязка `tests/_harness/**/*.ts` (общая с e2e): строки |               21326 |              22621 |
+| Серверные зависимости                                  |                   5 |                 10 |
+| Прод-пакеты (вместе с клиентскими библиотеками)        |                 128 |                157 |
+| Старт прод-сервера до первого ответа, медиана          |              608 мс |             849 мс |
+| `npm test`: время, медиана                             |              6,29 с |            19,11 с |
+| `npm test`: тестов (из них в `src/server`)             |          1085 (211) |         1146 (271) |
+| `npm test`: на тест                                    |              5,8 мс |            16,7 мс |
+| `npm run test:api`: время / сценариев                  |       421,3 с / 580 |      606,6 с / 775 |
+| `npm run test:api`: на сценарий                        |              0,73 с |             0,78 с |
 
-- Серверные зависимости: `bcrypt`, `better-sqlite3`, `cookie-parser`, `drizzle-orm`, `express`; в `server-nest-baseline` к ним добавлены `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express` и их обязательные peer-зависимости `reflect-metadata`, `rxjs`. `dependencies`: добавлено 5 пакетов, `express` 5.2.1 → 5.3.0, удалённых нет.
+- Серверные зависимости: `bcrypt`, `better-sqlite3`, `cookie-parser`, `drizzle-orm`, `express`; в `a4b73ed` к ним добавлены `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express` и их обязательные peer-зависимости `reflect-metadata`, `rxjs`. `dependencies`: добавлено 5 пакетов, `express` 5.2.1 → 5.3.0, удалённых нет.
 - Тестов и сценариев стало больше, поэтому общее время напрямую не сравнивается: сравнимая величина — время на тест и на сценарий.
 - `npm test`: `src/server/trainers/adminCli.test.ts` появился при переносе и запускает команду отдельным процессом — его 10 тестов идут по 1,6–2,9 с (отдельный запуск с `--reporter=verbose`, вне замера).
 
@@ -139,10 +139,10 @@ Unit-тесты сервера: 18 файлов, 3999 строк — `auth` 6 / 
 - серверные зависимости — пакеты из `dependencies`, которые импортирует серверный код, и их обязательные peer-зависимости из `package-lock.json`; `vite` импортирует `dev.ts`, но он в `devDependencies`;
 - прод-пакеты — ключи `packages` в `package-lock.json` с `node_modules/` без `"dev": true`: то, что остаётся после `npm prune --omit=dev`. В проекте одна `package.json`, клиентские библиотеки входят в число.
 
-Подсчёты (`R` — тег точки):
+Подсчёты (`R` — коммит точки):
 
 ```sh
-R=server-nest-baseline
+R=a4b73ed
 lines() { while read -r f; do echo "$f $(git show "$R:$f" | wc -l)"; done; }
 # файлы и строки серверного кода по папкам; unit-тесты — grep '\.test\.ts$' вместо grep -v
 git ls-tree -r --name-only $R -- src/server | grep '\.ts$' | grep -v '\.test\.ts$' | lines |
@@ -164,7 +164,7 @@ git show $R:package-lock.json | node -e '
   console.log("прод-пакеты:", Object.keys(l).filter(k => k.startsWith("node_modules/") && !l[k].dev).length)' $pkgs
 # разница dependencies
 deps() { git show $1:package.json | node -e 'const d = JSON.parse(require("fs").readFileSync(0)).dependencies; for (const k in d) console.log(k, d[k])'; }
-diff <(deps server-express-baseline) <(deps server-nest-baseline)
+diff <(deps b4fdebe) <(deps a4b73ed)
 ```
 
 Замеры — для каждой точки по очереди, в своём `git worktree` во временном каталоге `$HOME` (ext4, как репозиторий):
@@ -189,4 +189,4 @@ GYMMASTER_DB_PATH="$TMP/db/gymmaster.db" E2E_BASE_URL="http://127.0.0.1:$P" npm 
 
 - Рядом простаивал dev-сервер основного дерева (порты 5173 и HMR 24678); dev-сервер точки работал без HMR — порт 24678 занят.
 - Прод-серверы, которые поднимают сами сценарии API, кладут БД в `os.tmpdir()` (tmpfs) — в обеих точках одинаково.
-- Скрипты запуска точек различаются: в `server-express-baseline` `dev` и `test:api` идут через `tsx`, а `build` не удаляет прежнюю сборку; в `server-nest-baseline` — через `scripts/register-ts.mjs`.
+- Скрипты запуска точек различаются: в `b4fdebe` `dev` и `test:api` идут через `tsx`, а `build` не удаляет прежнюю сборку; в `a4b73ed` — через `scripts/register-ts.mjs`.
