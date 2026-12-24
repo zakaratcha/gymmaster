@@ -58,6 +58,8 @@ docs/
 
 ## Запуск
 
+Нужен Node.js 26 (версия — в `.nvmrc`, с nvm: `nvm use`). После смены версии Node переустановите зависимости (`npm ci`): `better-sqlite3` собран под конкретную версию.
+
 ```bash
 npm install
 npm run dev   # http://127.0.0.1:5173
@@ -96,7 +98,7 @@ Dev-сервер, служебные команды без префикса `pro
 
 ### Требования
 
-- Node.js 22 и npm (пути ниже — `/usr/bin/node` и `/usr/bin/npm`, как у пакетов NodeSource; иначе поправьте unit-файлы).
+- Node.js 26 и npm (пути ниже — `/usr/bin/node` и `/usr/bin/npm`, как у пакетов NodeSource; иначе поправьте unit-файлы).
 - `git`.
 - `python3`, `make`, `g++` — если для `better-sqlite3` и `bcrypt` нет готовых бинарников под вашу платформу.
 - [Caddy](https://caddyserver.com/docs/install) и DNS-имя, которое указывает на сервер; открытые порты 80 и 443.

@@ -9,7 +9,7 @@
 
 ## Проверки
 
-- Тесты — на Node 24 (`export PATH=$HOME/.nvm/versions/node/v24.23.0/bin:$PATH`): первым в `PATH` стоит Node 22, с ним `better-sqlite3` не загружается и `npm test` падает.
+- Всё — на Node 26 (`export PATH=$HOME/.nvm/versions/node/v26.15.0/bin:$PATH`): первым в `PATH` может стоять другая версия, с ней `better-sqlite3` не загружается и `npm test` падает.
 - `npm run lint`, `npm test`, `npm run test:api` (775 сценариев, около 9 минут), `npm run test:e2e` (788 сценариев, около 41 минуты) — на 2026-12-23. API и e2e не запускать одновременно: у них общая dev-БД.
 - `npm run test:e2e -- <путь>` и `npm run test:api -- <путь>` гоняют весь набор: Cucumber добавляет путь к путям из конфигурации. Один feature-файл — без конфигурации:
   - e2e: `NODE_OPTIONS='--import ./scripts/register-ts.mjs' npx cucumber-js --force-exit --import tests/_harness/world.ts --import tests/_harness/hooks.ts --import 'tests/_harness/commonSteps/**/*.steps.ts' --import 'tests/_harness/apiSteps/**/*.steps.ts' --import 'tests/_harness/pages/**/*.steps.ts' --import 'tests/_harness/blocks/**/*.steps.ts' <путь>`;
@@ -28,6 +28,6 @@
 ## Ловушки
 
 - `npm run dev` запускает пользователь, это не процесс прораба. Задача с миграцией БД просит роль остановить его на время правок (`node --watch` мигрирует dev-БД на каждую правку), и роль может не поднять его обратно. Увидел такой пункт в `tasks.md` — после «готово» проверь 5173 и попроси пользователя перезапустить сервер.
-- OpenSpec стоит глобально под Node 22, `npx openspec` из-под Node 24 его не видит, и роль сообщает «OpenSpec не установлен». Пиши в бриф команду: `PATH=$HOME/.nvm/versions/node/v22.20.0/bin:$PATH openspec …`.
+- OpenSpec стоит глобально под Node 22, `npx openspec` из-под Node 26 его не видит, и роль сообщает «OpenSpec не установлен». Пиши в бриф команду: `PATH=$HOME/.nvm/versions/node/v22.20.0/bin:$PATH openspec …`.
 - Правка `tsconfig.loader.json` не перезапускает `npm run dev`: загрузчик читает его сам, `node --watch` за ним не следит. Перезапусти сервер вручную.
 - Второй `npm run dev` (на другом `PORT`) спорит с первым за порт HMR 24678: при одновременном перезапуске HMR у первого перестаёт подключаться. После проверок на своём экземпляре убедись, что 24678 держит тот же процесс, что и 5173 (`ss -ltnp`), иначе перезапусти сервер.

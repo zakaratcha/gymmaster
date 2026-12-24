@@ -11,4 +11,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.env.SWC_NODE_PROJECT = path.join(root, 'tsconfig.loader.json');
 // Стек ошибок — по строкам исходных `.ts`-файлов.
 process.setSourceMapsEnabled(true);
+// Node 26 считает `register` устаревшим (DEP0205), а синхронных хуков для `registerHooks` у @swc-node/register 1.12.1 нет.
+// Предупреждение скрыто только на время вызова, иначе оно попадает в stderr каждой команды.
+const { noDeprecation } = process;
+process.noDeprecation = true;
 register('@swc-node/register/esm', import.meta.url);
+process.noDeprecation = noDeprecation;
