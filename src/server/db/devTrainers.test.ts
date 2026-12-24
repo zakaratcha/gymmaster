@@ -19,6 +19,7 @@ type DbApi = {
   readonly devTrainerEmails: readonly string[];
   readonly devTrainerPassword: string;
   migrate(): void;
+  close(): void;
   seedDevTrainers(): Promise<void>;
   findExposedDevTrainerEmails(): Promise<readonly string[]>;
   hashPassword(plain: string): Promise<string>;
@@ -37,15 +38,16 @@ async function loadDbApi(): Promise<DbApi> {
   const { eq } = await import('drizzle-orm');
   const { migrate } = await import('./migrate.ts');
   const { DatabaseService } = await import('./database.service.ts');
-  const { getDb } = await import('./client.ts');
   const { exercises, sessions, trainers } = await import('./schema.ts');
   const { hashPassword, verifyPassword } = await import('../auth/password.ts');
   const { exerciseSeedNames } = await import('../../services/exercises/exerciseSeed.models.ts');
   const { DEV_TRAINER_EMAILS, DEV_TRAINER_PASSWORD, findExposedDevTrainerEmails, seedDevTrainers } =
     await import('./devTrainers.ts');
+  const database = DatabaseService.open();
+  const { db } = database;
 
   const readTrainers = (): readonly TrainerSnapshot[] =>
-    getDb()
+    db
       .select()
       .from(trainers)
       .all()
@@ -54,21 +56,21 @@ async function loadDbApi(): Promise<DbApi> {
   return {
     devTrainerEmails: DEV_TRAINER_EMAILS,
     devTrainerPassword: DEV_TRAINER_PASSWORD,
-    migrate: () => migrate(new DatabaseService()),
-    seedDevTrainers: () => seedDevTrainers(new DatabaseService()),
-    findExposedDevTrainerEmails: () => findExposedDevTrainerEmails(new DatabaseService()),
+    migrate: () => migrate(database),
+    close: () => database.close(),
+    seedDevTrainers: () => seedDevTrainers(database),
+    findExposedDevTrainerEmails: () => findExposedDevTrainerEmails(database),
     hashPassword,
     verifyPassword,
     exerciseSeedNames,
     clearTrainers() {
-      getDb().delete(exercises).run();
-      getDb().delete(sessions).run();
-      getDb().delete(trainers).run();
+      db.delete(exercises).run();
+      db.delete(sessions).run();
+      db.delete(trainers).run();
     },
     insertTrainer(email, passwordHash) {
       const now = new Date().toISOString();
-      getDb()
-        .insert(trainers)
+      db.insert(trainers)
         .values({
           id: randomUUID(),
           email,
@@ -85,7 +87,7 @@ async function loadDbApi(): Promise<DbApi> {
       return readTrainers().find(row => row.email === email);
     },
     exerciseNames(trainerId) {
-      return getDb()
+      return db
         .select()
         .from(exercises)
         .where(eq(exercises.trainerId, trainerId))
@@ -93,10 +95,10 @@ async function loadDbApi(): Promise<DbApi> {
         .map(row => row.name);
     },
     setStatus(email, status) {
-      getDb().update(trainers).set({ status }).where(eq(trainers.email, email)).run();
+      db.update(trainers).set({ status }).where(eq(trainers.email, email)).run();
     },
     setPassword(email, passwordHash) {
-      getDb().update(trainers).set({ password: passwordHash }).where(eq(trainers.email, email)).run();
+      db.update(trainers).set({ password: passwordHash }).where(eq(trainers.email, email)).run();
     }
   };
 }
@@ -118,6 +120,7 @@ beforeEach(() => {
 });
 
 afterAll(() => {
+  api.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 

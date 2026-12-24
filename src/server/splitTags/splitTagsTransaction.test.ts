@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { WorkoutSessionStatus } from '../../services/workoutSessions/workoutSessions.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { NotFoundError } from '../common/domainErrors.ts';
+import type { DatabaseService } from '../db/database.service.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-split-tags-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
@@ -19,6 +20,7 @@ type SplitTagsService = import('./splitTags.service.ts').SplitTagsService;
 
 type DbApi = {
   migrate(): void;
+  close(): Promise<void>;
   createPlan: PlansService['create'];
   updatePlan: PlansService['update'];
   createWorkoutSession: WorkoutSessionsService['create'];
@@ -34,10 +36,8 @@ type DbApi = {
   exec(statement: string): void;
 };
 
-async function loadDbApi(): Promise<DbApi> {
+async function loadDbApi(database: DatabaseService): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
-  const { DatabaseService } = await import('../db/database.service.ts');
-  const { getDb, getSqlite } = await import('../db/client.ts');
   const { clients, clientSplitTags, plannedWorkouts, trainers, workoutSessions } = await import('../db/schema.ts');
   const { DatabaseModule } = await import('../db/database.module.ts');
   const { PlansModule } = await import('../plans/plans.module.ts');
@@ -46,14 +46,15 @@ async function loadDbApi(): Promise<DbApi> {
   const { WorkoutSessionsService } = await import('../workoutSessions/workoutSessions.service.ts');
   const { SplitTagsService } = await import('./splitTags.service.ts');
   const moduleRef = await Test.createTestingModule({
-    imports: [DatabaseModule, PlansModule, WorkoutSessionsModule]
+    imports: [DatabaseModule.forRoot(database), PlansModule, WorkoutSessionsModule]
   }).compile();
   const plansService = moduleRef.get(PlansService);
   const workoutSessionsService = moduleRef.get(WorkoutSessionsService);
   const splitTagsService = moduleRef.get(SplitTagsService);
 
   return {
-    migrate: () => migrate(new DatabaseService()),
+    migrate: () => migrate(database),
+    close: () => moduleRef.close(),
     createPlan: (trainer, clientId, input) => plansService.create(trainer, clientId, input),
     updatePlan: (trainer, clientId, planId, input) => plansService.update(trainer, clientId, planId, input),
     createWorkoutSession: (trainer, clientId, input) => workoutSessionsService.create(trainer, clientId, input),
@@ -61,7 +62,7 @@ async function loadDbApi(): Promise<DbApi> {
     renameSplitTag: (trainer, clientId, tag, input) => splitTagsService.rename(trainer, clientId, tag, input),
     insertTrainer(id) {
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(trainers)
         .values({
           id,
@@ -76,18 +77,18 @@ async function loadDbApi(): Promise<DbApi> {
     },
     insertClient(id, trainerId) {
       const now = new Date().toISOString();
-      getDb().insert(clients).values({ id, trainerId, name: 'Анна', createdAt: now, updatedAt: now }).run();
+      database.db.insert(clients).values({ id, trainerId, name: 'Анна', createdAt: now, updatedAt: now }).run();
     },
     insertPlan(id, trainerId, clientId, splitTag) {
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(plannedWorkouts)
         .values({ id, trainerId, clientId, plannedDate: '2099-12-31', splitTag, createdAt: now, updatedAt: now })
         .run();
     },
     insertSession(id, trainerId, clientId, splitTag, status) {
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(workoutSessions)
         .values({
           id,
@@ -103,7 +104,7 @@ async function loadDbApi(): Promise<DbApi> {
         .run();
     },
     poolTags(clientId) {
-      return getDb()
+      return database.db
         .select({ tag: clientSplitTags.tag })
         .from(clientSplitTags)
         .where(eq(clientSplitTags.clientId, clientId))
@@ -112,21 +113,21 @@ async function loadDbApi(): Promise<DbApi> {
         .map(row => row.tag);
     },
     planTag(id) {
-      return getDb()
+      return database.db
         .select({ splitTag: plannedWorkouts.splitTag })
         .from(plannedWorkouts)
         .where(eq(plannedWorkouts.id, id))
         .get()?.splitTag;
     },
     sessionTag(id) {
-      return getDb()
+      return database.db
         .select({ splitTag: workoutSessions.splitTag })
         .from(workoutSessions)
         .where(eq(workoutSessions.id, id))
         .get()?.splitTag;
     },
     exec(statement) {
-      getSqlite().exec(statement);
+      database.sqlite.exec(statement);
     }
   };
 }
@@ -139,7 +140,15 @@ function rejectWrites(api: DbApi, event: 'INSERT' | 'UPDATE', table: 'planned_wo
   );
 }
 
+let database: DatabaseService;
+
+beforeAll(async () => {
+  const { DatabaseService } = await import('../db/database.service.ts');
+  database = DatabaseService.open();
+});
+
 afterAll(() => {
+  database.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 
@@ -149,11 +158,15 @@ describe('сведение тега к пулу внутри транзакци�
   let clientId = '';
 
   beforeAll(async () => {
-    api = await loadDbApi();
+    api = await loadDbApi(database);
     api.migrate();
     const trainerId = randomUUID();
     api.insertTrainer(trainerId);
     auth = { trainerId, email: `split-tags-${trainerId}@local`, status: 'active', roles: [] };
+  });
+
+  afterAll(async () => {
+    await api.close();
   });
 
   beforeEach(() => {
@@ -216,11 +229,15 @@ describe('renameSplitTag', () => {
   let clientId = '';
 
   beforeAll(async () => {
-    api = await loadDbApi();
+    api = await loadDbApi(database);
     api.migrate();
     const trainerId = randomUUID();
     api.insertTrainer(trainerId);
     auth = { trainerId, email: `split-tags-${trainerId}@local`, status: 'active', roles: [] };
+  });
+
+  afterAll(async () => {
+    await api.close();
   });
 
   beforeEach(() => {

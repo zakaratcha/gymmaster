@@ -8,7 +8,7 @@
   "scripts": {
     "prepare": "husky",
     "dev": "node --watch --import ./scripts/register-ts.mjs src/server/dev.ts",
-    "build": "vite build && tsc -p tsconfig.server.json && node scripts/copy-server-assets.mjs",
+    "build": "vite build && node scripts/clean-server-build.mjs && tsc -p tsconfig.server.json && node scripts/copy-server-assets.mjs",
     "start": "node dist/server/index.js",
     "db:migrate": "node --import ./scripts/register-ts.mjs src/server/db/migrate.ts",
     "db:backup": "node --import ./scripts/register-ts.mjs src/server/db/backup.ts",
@@ -94,7 +94,6 @@
     "@vitejs/plugin-react": "6.0.2",
     "@vitest/browser-playwright": "4.1.8",
     "@vitest/coverage-v8": "4.1.8",
-    "drizzle-kit": "0.31.10",
     "eslint": "10.5.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-import-resolver-node": "0.4.0",

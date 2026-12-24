@@ -47,6 +47,7 @@ type Modules = {
   readPasswordHash(id: string): string | undefined;
   issueSession(trainerId: string): string;
   sessionIds(trainerId: string): readonly string[];
+  close(): void;
 };
 
 async function loadModules(): Promise<Modules> {
@@ -64,10 +65,11 @@ async function loadModules(): Promise<Modules> {
   const { toClientAddressKey } = await import('./clientAddress.utils.ts');
   const { RateLimitsService } = await import('./rateLimits.service.ts');
   const { SessionsService } = await import('./sessions.service.ts');
+  const database = DatabaseService.open();
 
   async function createAuthProviders(settings: AuthSettings = DEFAULT_AUTH_SETTINGS): Promise<AuthProviders> {
     const moduleRef = await Test.createTestingModule({
-      imports: [AuthSettingsModule.forRoot(settings), DatabaseModule, AuthModule]
+      imports: [AuthSettingsModule.forRoot(settings), DatabaseModule.forRoot(database), AuthModule]
     }).compile();
     return {
       service: moduleRef.get(AuthService),
@@ -77,8 +79,8 @@ async function loadModules(): Promise<Modules> {
     };
   }
 
-  // Строки в БД пишет и читает первый модуль: у всех модулей одно соединение.
-  const { database, sessions: sessionsService } = await createAuthProviders();
+  // У всех модулей одно соединение, открытое здесь; сессии выдаёт первый модуль.
+  const { sessions: sessionsService } = await createAuthProviders();
   migrate(database);
 
   const readPasswordHash = (id: string): string | undefined =>
@@ -116,7 +118,8 @@ async function loadModules(): Promise<Modules> {
         .where(eq(sessions.trainerId, trainerId))
         .all()
         .map(session => session.id);
-    }
+    },
+    close: () => database.close()
   };
 }
 
@@ -288,6 +291,7 @@ describe('журнал и лимиты входа и смены пароля', (
   });
 
   afterAll(() => {
+    modules.close();
     rmSync(dbDir, { recursive: true, force: true });
   });
 

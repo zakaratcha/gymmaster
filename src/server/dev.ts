@@ -33,7 +33,7 @@ const authSettings: AuthSettings = {
   journalFilePath: path.join(root, 'data', 'dev-auth-journal.log')
 };
 
-const database = new DatabaseService();
+const database = DatabaseService.open();
 migrate(database);
 await seedDevTrainers(database);
 
@@ -63,6 +63,7 @@ async function main(): Promise<void> {
   };
 
   const app = await createApp({
+    database,
     trustProxy: 'loopback',
     frontend: [vite.middlewares, transformIndexHtml],
     authSettings

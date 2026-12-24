@@ -4,19 +4,20 @@ import path from 'node:path';
 import type { ExecutionContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Request } from 'express';
-import { afterAll, afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import { AuthModule } from '../auth/auth.module.ts';
-import type { AuthContext } from '../auth/authContext.ts';
+import { type AuthContext, writeCurrentTrainer } from '../auth/authContext.ts';
 import { DEFAULT_AUTH_SETTINGS } from '../auth/authSettings.models.ts';
 import { AuthSettingsModule } from '../auth/authSettings.module.ts';
 import { RateLimitsService } from '../auth/rateLimits.service.ts';
 import { RateLimitedError } from '../common/domainErrors.ts';
 import { DatabaseModule } from '../db/database.module.ts';
+import { DatabaseService } from '../db/database.service.ts';
 import { AdminActionLimitGuard } from './adminActionLimit.guard.ts';
 import { TrainersModule } from './trainers.module.ts';
 
-// Модуль учёток открывает БД при создании: временная БД вместо dev-БД.
+// Временная БД вместо dev-БД; открывается в `beforeAll`, после того как задан путь.
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-admin-action-limit-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
 
@@ -26,12 +27,15 @@ function admin(trainerId: string): AuthContext {
   return { trainerId, email: `${trainerId}@local`, status: 'active', roles: ['trainer', 'platform_admin'] };
 }
 
-function createRequest(auth: AuthContext, body: unknown = {}): Request {
-  return { auth, body, ip: '2001:db8:5::7' } as unknown as Request;
+function createRequest(body: unknown = {}): Request {
+  return { body, ip: '2001:db8:5::7' } as unknown as Request;
 }
 
-function createContext(req: Request): ExecutionContext {
-  return { switchToHttp: () => ({ getRequest: () => req }) } as unknown as ExecutionContext;
+/** Контекст запроса с вошедшим тренером: его записывает `writeCurrentTrainer`, как `AuthGuard`. */
+function createContext(req: Request, auth: AuthContext): ExecutionContext {
+  const context = { switchToHttp: () => ({ getRequest: () => req }) } as unknown as ExecutionContext;
+  writeCurrentTrainer(context, auth);
+  return context;
 }
 
 /** Исключение из `action`; `undefined` — действие прошло без исключения. */
@@ -51,9 +55,14 @@ type AppProviders = {
   readonly loginRateLimits: RateLimitsService;
 };
 
-async function createAppProviders(): Promise<AppProviders> {
+async function createAppProviders(database: DatabaseService): Promise<AppProviders> {
   const moduleRef = await Test.createTestingModule({
-    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule, AuthModule, TrainersModule]
+    imports: [
+      AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS),
+      DatabaseModule.forRoot(database),
+      AuthModule,
+      TrainersModule
+    ]
   }).compile();
   return {
     guard: moduleRef.get(AdminActionLimitGuard, { strict: false }),
@@ -63,18 +72,23 @@ async function createAppProviders(): Promise<AppProviders> {
 }
 
 describe('AdminActionLimitGuard', () => {
+  let database: DatabaseService;
   let providers: AppProviders;
 
   function runAction(auth: AuthContext, body?: unknown, guard = providers.guard): boolean {
-    return guard.canActivate(createContext(createRequest(auth, body)));
+    return guard.canActivate(createContext(createRequest(body), auth));
   }
 
   let warn: MockInstance<(...args: unknown[]) => void>;
 
+  beforeAll(() => {
+    database = DatabaseService.open();
+  });
+
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-03T10:00:00.000Z'));
-    providers = await createAppProviders();
+    providers = await createAppProviders(database);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {
       // журнал не выводится в консоль тестов
     });
@@ -86,6 +100,7 @@ describe('AdminActionLimitGuard', () => {
   });
 
   afterAll(() => {
+    database.close();
     rmSync(dbDir, { recursive: true, force: true });
   });
 
@@ -148,7 +163,7 @@ describe('AdminActionLimitGuard', () => {
       runAction(auth);
     }
 
-    const next = await createAppProviders();
+    const next = await createAppProviders(database);
 
     expect(() => runAction(auth)).toThrow(RateLimitedError);
     expect(runAction(auth, undefined, next.guard)).toBe(true);

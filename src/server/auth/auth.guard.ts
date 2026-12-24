@@ -3,11 +3,10 @@ import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 
 import { toAuthContext } from './auth.mapper.ts';
+import { writeCurrentTrainer } from './authContext.ts';
 import { IS_PUBLIC_KEY } from './public.decorator.ts';
 import { readSessionToken } from './sessionCookie.ts';
 import { SessionsService } from './sessions.service.ts';
-
-import './authContext.ts';
 
 /** Глобальная проверка входа: без сессии тренера — 403 `{"error":"forbidden"}`, кроме маршрутов с `@Public()`. */
 @Injectable()
@@ -37,7 +36,7 @@ export class AuthGuard implements CanActivate {
       return false;
     }
 
-    req.auth = toAuthContext(trainer);
+    writeCurrentTrainer(context, toAuthContext(trainer));
     return true;
   }
 }

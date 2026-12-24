@@ -37,7 +37,7 @@
 ## Стек
 
 - Frontend: React 19, TypeScript, MobX, Vite, Storybook, SCSS/БЭМ;
-- Backend: Node.js, Express, SQLite (Drizzle ORM), bcrypt;
+- Backend: Node.js, NestJS (платформа Express), SQLite (Drizzle ORM), bcrypt;
 - Тесты: Cucumber + Playwright (e2e и API).
 
 ## Структура
@@ -47,7 +47,7 @@ src/
   blocks/      UI-компоненты по БЭМ
   services/    клиентские сервисы по доменам: auth, clients, exercises, plans, workoutSessions
   stores/      MobX-сторы
-  server/      Express API, миграции и сид справочника упражнений
+  server/      API на NestJS, миграции и сид справочника упражнений
 tests/
   e2e/, api/   Gherkin-сценарии
   _harness/    Page Object и step definitions
@@ -86,7 +86,7 @@ Dev-сервер, служебные команды без префикса `pro
 | `SESSION_TTL_DAYS`        | `30`                | Срок жизни сессии в днях: целое от 1 до 36500, только цифрами. С другим значением сервер не стартует — проверьте значение перед обновлением.                                                                                                                                     |
 | `GYMMASTER_COOKIE_SECURE` | `true`              | `false` — cookie сессии прод-сервера без флага `Secure`, только для локальной проверки по HTTP; сервер пишет предупреждение при каждом старте. Пусто или `true` — флаг включён, иное значение — сервер не стартует.                                                              |
 | `GYMMASTER_TRUST_PROXY`   | пусто               | Доверенные reverse proxy прод-сервера, через запятую: адреса, подсети (`10.0.0.0/8`; префикс 1–32 для IPv4, 1–128 для IPv6) и имена `loopback`, `linklocal`, `uniquelocal`. Пусто — `X-Forwarded-For` не учитывается. Некорректный элемент, число или `/0` — сервер не стартует. |
-| `NODE_ENV`                | —                   | На приложение не влияет. В прод-установке ставьте `production`: без него Express отдаёт стек в ответе на необработанную ошибку.                                                                                                                                                  |
+| `NODE_ENV`                | —                   | На ответы не влияет: с `production` и без него необработанная ошибка под `/api` — 500 `{"message":"internal_error"}`, сбой отдачи фронтенда (нет `index.html` сборки) — 404 `{"error":"not_found"}`, стека в ответе нет; стек пишется только в вывод сервера.                    |
 
 Прод-сервер проверяет переменные при старте и с некорректным значением завершается с кодом 1 и сообщением с именем переменной. Dev-сервер всегда ставит cookie без `Secure` и доверяет `X-Forwarded-For` от loopback.
 

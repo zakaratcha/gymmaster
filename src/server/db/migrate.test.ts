@@ -30,6 +30,7 @@ const MIGRATIONS_BEFORE_TAGS = [
 type DbApi = {
   readonly sqlite: DatabaseService['sqlite'];
   migrate(): void;
+  close(): void;
 };
 
 type TagRow = { readonly kind: string; readonly tag: string };
@@ -46,11 +47,12 @@ let api: DbApi;
 async function loadDbApi(): Promise<DbApi> {
   const { migrate } = await import('./migrate.ts');
   const { DatabaseService } = await import('./database.service.ts');
-  const database = new DatabaseService();
+  const database = DatabaseService.open();
 
   return {
     sqlite: database.sqlite,
-    migrate: () => migrate(database)
+    migrate: () => migrate(database),
+    close: () => database.close()
   };
 }
 
@@ -135,6 +137,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  api.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 

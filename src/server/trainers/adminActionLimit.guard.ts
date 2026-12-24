@@ -1,13 +1,12 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 
+import { readCurrentTrainer } from '../auth/authContext.ts';
 import { AuthJournalService } from '../auth/authJournal.service.ts';
 import { readClientAddress } from '../auth/clientAddress.decorator.ts';
 import { toRetryAfterSeconds } from '../auth/rateLimiter.ts';
 import { RateLimitsService } from '../auth/rateLimits.service.ts';
 import { RateLimitedError } from '../common/domainErrors.ts';
-
-import '../auth/authContext.ts';
 
 const ADMIN_ACTION_RATE_LIMITED_ERROR = 'Слишком много действий администратора. Повторите через несколько минут';
 
@@ -21,7 +20,7 @@ export class AdminActionLimitGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
-    const auth = req.auth!;
+    const auth = readCurrentTrainer(context);
     const adminAction = this.rateLimits.adminAction;
     const limit = adminAction.check(auth.trainerId);
 

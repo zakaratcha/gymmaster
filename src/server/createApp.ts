@@ -7,6 +7,7 @@ import type { Express, RequestHandler } from 'express';
 import { AppModule } from './app.module.ts';
 import type { AuthSettings } from './auth/authSettings.models.ts';
 import { invalidJsonBody } from './common/invalidJsonBody.middleware.ts';
+import type { DatabaseService } from './db/database.service.ts';
 
 const API_PREFIX = 'api';
 
@@ -16,11 +17,17 @@ export const NEST_APP_OPTIONS = {
   logger: ['warn', 'error', 'fatal']
 } as const satisfies NestApplicationOptions;
 
-export type CreateAppOptions = {
+/** Слои HTTP вокруг Nest. */
+export type ConfigureAppOptions = {
   /** Отдача фронтенда: запросы к `/api` до этих обработчиков не доходят. */
   readonly frontend: readonly RequestHandler[];
   /** Значение `trust proxy` Express; не задано — не ставится. */
   readonly trustProxy?: string | readonly string[];
+};
+
+export type CreateAppOptions = ConfigureAppOptions & {
+  /** Соединение точки входа: приложение работает на нём и не закрывает его. */
+  readonly database: DatabaseService;
   /** Настройки входа: `Secure` cookie, срок сессии, лимиты, файл журнала. */
   readonly authSettings: AuthSettings;
 };
@@ -50,7 +57,7 @@ function skipApi(handler: RequestHandler): RequestHandler {
 }
 
 /** Ставит слои приложения по порядку и вызывает `init()`. Общая часть прод-, dev-сервера и тестов. */
-export async function configureApp(app: NestExpressApplication, options: CreateAppOptions): Promise<void> {
+export async function configureApp(app: NestExpressApplication, options: ConfigureAppOptions): Promise<void> {
   const instance: Express = app.getHttpAdapter().getInstance();
   instance.disable('x-powered-by');
   if (options.trustProxy !== undefined) {
@@ -75,7 +82,7 @@ export async function configureApp(app: NestExpressApplication, options: CreateA
 /** Настроенное, но не слушающее приложение. */
 export async function createApp(options: CreateAppOptions): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(
-    AppModule.forRoot(options.authSettings),
+    AppModule.forRoot({ database: options.database, authSettings: options.authSettings }),
     NEST_APP_OPTIONS
   );
   await configureApp(app, options);

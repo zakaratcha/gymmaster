@@ -158,24 +158,28 @@ async function run(argv: readonly string[]): Promise<string> {
     throw new AdminCliError(`Некорректный email: ${args.email}`);
   }
 
-  migrate(new DatabaseService());
-
-  const context = await createTrainersContext();
+  const database = DatabaseService.open();
   try {
-    const trainersService = context.get(TrainersService);
-    switch (args.command) {
-      case 'create': {
-        return await createAdmin(trainersService, email);
+    migrate(database);
+    const context = await createTrainersContext(database);
+    try {
+      const trainersService = context.get(TrainersService);
+      switch (args.command) {
+        case 'create': {
+          return await createAdmin(trainersService, email);
+        }
+        case 'grant': {
+          return await changePlatformAdmin(trainersService, email, true);
+        }
+        case 'revoke': {
+          return await changePlatformAdmin(trainersService, email, false);
+        }
       }
-      case 'grant': {
-        return await changePlatformAdmin(trainersService, email, true);
-      }
-      case 'revoke': {
-        return await changePlatformAdmin(trainersService, email, false);
-      }
+    } finally {
+      await context.close();
     }
   } finally {
-    await context.close();
+    database.close();
   }
 }
 

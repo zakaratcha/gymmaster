@@ -1,5 +1,4 @@
 import { DatabaseService } from '../../../src/server/db/database.service';
-import { createTrainersContext } from '../../../src/server/trainers/trainers.context';
 import { countScenarioAccounts, deleteAllScenarioAccounts } from '../commands/scenarioAccounts/scenarioAccountsDb';
 
 const DRY_RUN_FLAG = '--dry-run';
@@ -29,11 +28,11 @@ function run(args: readonly string[], database: DatabaseService): void {
 }
 
 try {
-  const context = await createTrainersContext();
+  const database = DatabaseService.open();
   try {
-    run(process.argv.slice(2), context.get(DatabaseService));
+    run(process.argv.slice(2), database);
   } finally {
-    await context.close();
+    database.close();
   }
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

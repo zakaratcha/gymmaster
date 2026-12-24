@@ -31,7 +31,7 @@ if (!config.cookieSecure) {
   );
 }
 
-const database = new DatabaseService();
+const database = DatabaseService.open();
 migrate(database);
 
 const exposedDevTrainerEmails = await findExposedDevTrainerEmails(database);
@@ -45,6 +45,7 @@ if (exposedDevTrainerEmails.length > 0) {
 async function createServerApp(): Promise<NestExpressApplication> {
   try {
     return await createApp({
+      database,
       trustProxy: config.trustProxy.length > 0 ? config.trustProxy : undefined,
       authSettings: {
         ...DEFAULT_AUTH_SETTINGS,

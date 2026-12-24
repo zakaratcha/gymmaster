@@ -1,10 +1,8 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
-import type { Request } from 'express';
 
-import type { AuthContext } from './authContext.ts';
+import { type AuthContext, readCurrentTrainer } from './authContext.ts';
 
 /** Вошедший тренер: `AuthContext`, который поставил `AuthGuard`. */
 export const CurrentTrainer = createParamDecorator(
-  (_data: unknown, context: ExecutionContext): AuthContext | undefined =>
-    context.switchToHttp().getRequest<Request>().auth
+  (_data: unknown, context: ExecutionContext): AuthContext => readCurrentTrainer(context)
 );

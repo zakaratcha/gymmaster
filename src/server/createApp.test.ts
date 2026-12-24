@@ -86,6 +86,12 @@ class TestAuthController {
   }
 
   @Public()
+  @Get('public-trainer')
+  publicTrainer(@CurrentTrainer() trainer: AuthContext): AuthContext {
+    return trainer;
+  }
+
+  @Public()
   @Post('validated')
   validated(@Body({ schema: validatorSchema(validateNameInput) }) body: NameInput): NameInput {
     return body;
@@ -100,16 +106,16 @@ const frontendHandler: RequestHandler = (req, res) => {
 };
 
 type Api = {
-  readonly getDb: typeof import('./db/client.ts').getDb;
-  readonly getSqlite: typeof import('./db/client.ts').getSqlite;
+  readonly database: import('./db/database.service.ts').DatabaseService;
   readonly DatabaseService: typeof import('./db/database.service.ts').DatabaseService;
+  readonly createApp: typeof import('./createApp.ts').createApp;
+  readonly defaultAuthSettings: import('./auth/authSettings.models.ts').AuthSettings;
   readonly SESSION_COOKIE: string;
   issueTrainerSession(email: string): Promise<{ readonly trainerId: string; readonly token: string }>;
 };
 
 async function loadApi(): Promise<Api & { readonly app: NestExpressApplication }> {
   const { migrate } = await import('./db/migrate.ts');
-  const { getDb, getSqlite } = await import('./db/client.ts');
   const { trainers } = await import('./db/schema.ts');
   const { DatabaseService } = await import('./db/database.service.ts');
   const { hashPassword } = await import('./auth/password.ts');
@@ -117,30 +123,32 @@ async function loadApi(): Promise<Api & { readonly app: NestExpressApplication }
   const { SESSION_COOKIE } = await import('./auth/sessionCookie.ts');
   const { SessionsService } = await import('./auth/sessions.service.ts');
   const { AppModule } = await import('./app.module.ts');
-  const { configureApp, NEST_APP_OPTIONS } = await import('./createApp.ts');
+  const { configureApp, createApp, NEST_APP_OPTIONS } = await import('./createApp.ts');
 
-  migrate(new DatabaseService());
+  const database = DatabaseService.open();
+  migrate(database);
 
   const moduleRef = await Test.createTestingModule({
-    imports: [AppModule.forRoot(DEFAULT_AUTH_SETTINGS)],
+    imports: [AppModule.forRoot({ database, authSettings: DEFAULT_AUTH_SETTINGS })],
     controllers: [TestErrorsController, TestAuthController]
   }).compile();
   const sessions = moduleRef.get(SessionsService, { strict: false });
   const app = moduleRef.createNestApplication<NestExpressApplication>(NEST_APP_OPTIONS);
-  await configureApp(app, { frontend: [frontendHandler], authSettings: DEFAULT_AUTH_SETTINGS });
+  await configureApp(app, { frontend: [frontendHandler] });
   await app.listen(0, '127.0.0.1');
 
   return {
     app,
-    getDb,
-    getSqlite,
+    database,
     DatabaseService,
+    createApp,
+    defaultAuthSettings: DEFAULT_AUTH_SETTINGS,
     SESSION_COOKIE,
     async issueTrainerSession(email) {
       const trainerId = randomUUID();
       const passwordHash = await hashPassword('secret-123');
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(trainers)
         .values({
           id: trainerId,
@@ -173,6 +181,7 @@ describe('createApp', () => {
 
   afterAll(async () => {
     await api.app.close();
+    api.database.close();
     rmSync(dbDir, { recursive: true, force: true });
   });
 
@@ -293,6 +302,20 @@ describe('createApp', () => {
       expect(response.status).toBe(200);
       expect(JSON.parse(response.text)).toEqual({ trainerId, email, status: 'active', roles: ['trainer'] });
     });
+
+    it('@CurrentTrainer() на маршруте с @Public() — 500 internal_error, ошибка в console.error', async () => {
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {
+        // ошибка не выводится в консоль тестов
+      });
+
+      const response = await request('/api/test-auth/public-trainer');
+
+      expect(response.status).toBe(500);
+      expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+      expect(response.text).toBe('{"message":"internal_error"}');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+    });
   });
 
   describe('валидация тела', () => {
@@ -349,10 +372,17 @@ describe('createApp', () => {
     });
   });
 
-  it('DatabaseService отдаёт соединение старых маршрутов', () => {
-    const database = api.app.get(api.DatabaseService);
+  it('createApp работает на переданном DatabaseService, своего соединения не открывает и не закрывает его', async () => {
+    const open = vi.spyOn(api.DatabaseService, 'open');
 
-    expect(database.db).toBe(api.getDb());
-    expect(database.sqlite).toBe(api.getSqlite());
+    const app = await api.createApp({ database: api.database, frontend: [], authSettings: api.defaultAuthSettings });
+    try {
+      expect(app.get(api.DatabaseService)).toBe(api.database);
+    } finally {
+      await app.close();
+    }
+
+    expect(open).not.toHaveBeenCalled();
+    expect(api.database.sqlite.open).toBe(true);
   });
 });

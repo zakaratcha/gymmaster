@@ -25,6 +25,7 @@ type DbApi = {
   readonly trainerEmailConflictError: string;
   readonly exerciseSeedNames: readonly string[];
   migrate(): void;
+  close(): Promise<void>;
   verifyPassword(plain: string, hash: string): Promise<boolean>;
   issueSession(trainerId: string, expectedPasswordHash: string): string | undefined;
   clearTrainers(): void;
@@ -41,7 +42,6 @@ async function loadDbApi(): Promise<DbApi> {
   const { eq } = await import('drizzle-orm');
   const { migrate } = await import('../db/migrate.ts');
   const { DatabaseService } = await import('../db/database.service.ts');
-  const { getDb, getSqlite } = await import('../db/client.ts');
   const { exercises, sessions, trainers } = await import('../db/schema.ts');
   const { verifyPassword } = await import('../auth/password.ts');
   const { DEFAULT_AUTH_SETTINGS } = await import('../auth/authSettings.models.ts');
@@ -51,14 +51,15 @@ async function loadDbApi(): Promise<DbApi> {
   const { DatabaseModule } = await import('../db/database.module.ts');
   const { TrainersModule } = await import('./trainers.module.ts');
   const { TrainersService, TRAINER_EMAIL_CONFLICT_ERROR } = await import('./trainers.service.ts');
+  const database = DatabaseService.open();
   const moduleRef = await Test.createTestingModule({
-    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule, TrainersModule]
+    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule.forRoot(database), TrainersModule]
   }).compile();
   const service = moduleRef.get(TrainersService);
   const sessionsService = moduleRef.get(SessionsService, { strict: false });
 
   const readTrainers = (): readonly TrainerSnapshot[] =>
-    getDb()
+    database.db
       .select()
       .from(trainers)
       .all()
@@ -68,20 +69,24 @@ async function loadDbApi(): Promise<DbApi> {
     service,
     trainerEmailConflictError: TRAINER_EMAIL_CONFLICT_ERROR,
     exerciseSeedNames,
-    migrate: () => migrate(new DatabaseService()),
+    migrate: () => migrate(database),
+    async close() {
+      await moduleRef.close();
+      database.close();
+    },
     verifyPassword,
     issueSession: (trainerId, expectedPasswordHash) => sessionsService.issue(trainerId, expectedPasswordHash),
     clearTrainers() {
-      getDb().delete(exercises).run();
-      getDb().delete(sessions).run();
-      getDb().delete(trainers).run();
+      database.db.delete(exercises).run();
+      database.db.delete(sessions).run();
+      database.db.delete(trainers).run();
     },
     trainers: readTrainers,
     trainer(email) {
       return readTrainers().find(row => row.email === email);
     },
     exerciseNames(trainerId) {
-      return getDb()
+      return database.db
         .select()
         .from(exercises)
         .where(eq(exercises.trainerId, trainerId))
@@ -89,10 +94,10 @@ async function loadDbApi(): Promise<DbApi> {
         .map(row => row.name);
     },
     exerciseCount() {
-      return getDb().select().from(exercises).all().length;
+      return database.db.select().from(exercises).all().length;
     },
     sessionIds(trainerId) {
-      return getDb()
+      return database.db
         .select()
         .from(sessions)
         .where(eq(sessions.trainerId, trainerId))
@@ -100,10 +105,10 @@ async function loadDbApi(): Promise<DbApi> {
         .map(row => row.id);
     },
     setStatus(email, status) {
-      getDb().update(trainers).set({ status }).where(eq(trainers.email, email)).run();
+      database.db.update(trainers).set({ status }).where(eq(trainers.email, email)).run();
     },
     exec(sql) {
-      getSqlite().exec(sql);
+      database.sqlite.exec(sql);
     }
   };
 }
@@ -124,7 +129,8 @@ beforeEach(() => {
   api.clearTrainers();
 });
 
-afterAll(() => {
+afterAll(async () => {
+  await api.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 

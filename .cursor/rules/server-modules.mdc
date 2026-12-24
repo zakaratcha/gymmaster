@@ -43,7 +43,7 @@ alwaysApply: false
   ```
 - Чистые функции и общие типы домена — в маппере, без БД и `@Injectable()`. Другие домены импортируют их из маппера напрямую, а не через сервис: `toStoredMeasure` и `toMeasureColumns` из `measures.mapper.ts`, `RawSetValue` и `SessionSetValues` из `setValues.mapper.ts`.
 
-- Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res`, `req.auth` и `if` на отказ. Исключение из «без `@Res`» — cookie сессии входа: её ставит и снимает `AuthController` через `@Res({ passthrough: true })` и помощники `sessionCookie.ts` (`setSessionCookie`, `clearSessionCookie`); тело и статус из `@HttpCode` отправляет Nest, атрибуты cookie задаются только в `sessionCookie.ts`.
+- Контроллер только переводит HTTP в вызов сервиса и возвращает его результат: тренер — `@CurrentTrainer()`, параметр пути — `@Param`, тело — `@Body({ schema: validatorSchema(…) })`, статус — декоратором (`@HttpCode(204)`). Без `@Req`, `@Res` и `if` на отказ. Исключение из «без `@Res`» — cookie сессии входа: её ставит и снимает `AuthController` через `@Res({ passthrough: true })` и помощники `sessionCookie.ts` (`setSessionCookie`, `clearSessionCookie`); тело и статус из `@HttpCode` отправляет Nest, атрибуты cookie задаются только в `sessionCookie.ts`.
 
   ```ts
   @Delete(':id')
@@ -73,6 +73,7 @@ alwaysApply: false
   ```
 
 - Маршрут без входа — `@Public()` у метода (вход, выход): глобальный `AuthGuard` его пропускает, остальные маршруты без сессии получают 403.
+- Вошедший тренер в запросе — `auth/authContext.ts`: значение под неэкспортируемым символом, без расширения глобального типа `Request`. Пишет только `AuthGuard` (`writeCurrentTrainer`); читают контроллер через `@CurrentTrainer()` и guard'ы через `readCurrentTrainer(context)`, без утверждения о непустоте. Нет тренера (маршрут с `@Public()`) — `readCurrentTrainer` бросает ошибку, ответ 500.
 - Неудача, которая по контракту — ответ 200, а не отказ, — результат метода сервиса, а не доменная ошибка: `AuthService.login` возвращает `{ ok: false, error }`. Ветвление в контроллере на успехе — не обработка отказа. Отказы (429 по лимиту) — доменные ошибки.
 
 - Обработчики контроллера регистрируются в порядке объявления методов: статичный путь (`custom-tags`, `custom-measures`) объявляется раньше `:id` в том же контроллере, иначе он попадёт в обработчик по id. Причину порядка пишет комментарий.
@@ -102,7 +103,7 @@ alwaysApply: false
   }
   ```
 
-- Значение времени запуска (настройки от точки входа) — глобальный модуль с `forRoot` и токеном, без состояния уровня модуля и без чтения окружения при импорте. `AuthSettingsModule.forRoot(settings)` отдаёт значение по токену `AUTH_SETTINGS`; корень подключает его один раз (`AppModule.forRoot(settings)`, контекст без HTTP), провайдеры внедряют `@Inject(AUTH_SETTINGS)`. Статический модуль, который импортируют несколько модулей (`AuthModule` — `AppModule` и `TrainersModule`), остаётся одним экземпляром: лимиты входа у guard'а учёток и у входа общие.
+- Значение времени запуска (настройки от точки входа) — глобальный модуль с `forRoot` и токеном, без состояния уровня модуля и без чтения окружения при импорте. `AuthSettingsModule.forRoot(settings)` отдаёт значение по токену `AUTH_SETTINGS`; корень подключает его один раз (`AppModule.forRoot({ database, authSettings })`, контекст без HTTP), провайдеры внедряют `@Inject(AUTH_SETTINGS)`. Статический модуль, который импортируют несколько модулей (`AuthModule` — `AppModule` и `TrainersModule`), остаётся одним экземпляром: лимиты входа у guard'а учёток и у входа общие.
 
   ```ts
   @Injectable()
@@ -114,7 +115,8 @@ alwaysApply: false
   }
   ```
 
-- Сервис — `@Injectable()`, БД — через внедрённый `DatabaseService` (`this.database.db`), без `getDb()`. Про `Request` и `Response` не знает.
+- Сервис — `@Injectable()`, БД — через внедрённый `DatabaseService` (`this.database.db`). Про `Request` и `Response` не знает.
+- Соединение с БД — одно на процесс: точка входа открывает его `DatabaseService.open()` после разбора окружения и проверки аргументов и передаёт тот же экземпляр миграциям и Nest. В Nest его отдаёт `DatabaseModule.forRoot(database)`, корень подключает его один раз (`AppModule.forRoot({ database, authSettings })`, `createTrainersContext(database)`); модули домена `DatabaseModule` не импортируют. Nest соединение не создаёт и не закрывает, хуков жизненного цикла у `DatabaseService` нет. Закрывает открывший: команда и скрипт очистки — в `finally` после контекста, процесс Cucumber — в `AfterAll` после контекста, unit-тест — в `afterAll` после модулей Nest; серверы держат соединение до конца процесса.
 
   ```ts
   @Injectable()
@@ -199,7 +201,7 @@ alwaysApply: false
     .immediate();
   ```
 
-- Код, который работает до старта Nest, — миграции и создание dev-учёток — получает `DatabaseService` обязательным параметром от точки входа, без значения по умолчанию. Нужные сервисы он создаёт сам через `new` на этом `DatabaseService`, один раз до цикла, и пишет внутри транзакции вызывающего на том же соединении. Точка входа (старт сервера, dev-сервер, служебная команда, прямой запуск миграций) создаёт один `DatabaseService` там, где открывается БД: после разбора окружения и проверки аргументов. Где класс только в сигнатуре — `import type`.
+- Код, который работает до старта Nest, — миграции и создание dev-учёток — получает `DatabaseService` обязательным параметром от точки входа, без значения по умолчанию. Нужные сервисы он создаёт сам через `new` на этом `DatabaseService`, один раз до цикла, и пишет внутри транзакции вызывающего на том же соединении. Точка входа (старт сервера, dev-сервер, служебная команда, прямой запуск миграций) открывает один `DatabaseService` — `DatabaseService.open()` после разбора окружения и проверки аргументов. Где класс только в сигнатуре — `import type`.
 
   ```ts
   export function setExistingExerciseMeasures(database: DatabaseService): void {
@@ -211,17 +213,21 @@ alwaysApply: false
   }
   ```
 
-- Сервисы домена вне HTTP (служебная команда, тестовая обвязка) — контекст `NestFactory.createApplicationContext` от узкого модуля (`DatabaseModule` и модуль домена, настройки по умолчанию `AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS)` — окружение не читается) через одну функцию (`createTrainersContext`), логи Nest — только ошибки; сервис — `context.get(…)`, `exports` для этого не нужен. Контекст создаётся после того, как задан путь к БД, у команды — после миграций; закрывает его вызывающий: команда и скрипт очистки — в `finally`, процесс Cucumber — в `AfterAll`.
+- Сервисы домена вне HTTP (служебная команда, тестовая обвязка) — контекст `NestFactory.createApplicationContext` от узкого модуля (`DatabaseModule.forRoot(database)` и модуль домена, настройки по умолчанию `AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS)` — окружение не читается) через одну функцию (`createTrainersContext(database)`), логи Nest — только ошибки; сервис — `context.get(…)`, `exports` для этого не нужен. Контекст создаётся на открытом соединении, у команды — после миграций; закрывает его вызывающий раньше БД: команда — во внутреннем `finally`, процесс Cucumber — в `AfterAll`. Коду, которому нужна только БД (скрипт очистки), контекст не нужен.
 
   ```ts
-  migrate(new DatabaseService());
-
-  const context = await createTrainersContext();
+  const database = DatabaseService.open();
   try {
-    const trainersService = context.get(TrainersService);
-    // …
+    migrate(database);
+    const context = await createTrainersContext(database);
+    try {
+      const trainersService = context.get(TrainersService);
+      // …
+    } finally {
+      await context.close();
+    }
   } finally {
-    await context.close();
+    database.close();
   }
   ```
 

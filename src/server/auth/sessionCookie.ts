@@ -3,8 +3,6 @@ import type { CookieOptions, Request, Response } from 'express';
 import type { AuthSettings } from './authSettings.models.ts';
 import { sessionTtlMs } from './authSettings.utils.ts';
 
-import './authContext.ts';
-
 export const SESSION_COOKIE = 'gm_session';
 
 /** Атрибуты cookie сессии задаются только здесь: установка и снятие должны совпадать. */

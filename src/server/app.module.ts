@@ -8,6 +8,7 @@ import { ClientsModule } from './clients/clients.module.ts';
 import { ApiExceptionFilter } from './common/apiException.filter.ts';
 import { ValidationError } from './common/domainErrors.ts';
 import { DatabaseModule } from './db/database.module.ts';
+import type { DatabaseService } from './db/database.service.ts';
 import { ExerciseHistoryModule } from './exerciseHistory/exerciseHistory.module.ts';
 import { ExercisesModule } from './exercises/exercises.module.ts';
 import { MeasuresModule } from './measures/measures.module.ts';
@@ -17,9 +18,13 @@ import { SplitTagsModule } from './splitTags/splitTags.module.ts';
 import { TrainersModule } from './trainers/trainers.module.ts';
 import { WorkoutSessionsModule } from './workoutSessions/workoutSessions.module.ts';
 
+type AppModuleOptions = {
+  readonly database: DatabaseService;
+  readonly authSettings: AuthSettings;
+};
+
 @Module({
   imports: [
-    DatabaseModule,
     AuthModule,
     ClientsModule,
     SplitTagsModule,
@@ -42,8 +47,11 @@ import { WorkoutSessionsModule } from './workoutSessions/workoutSessions.module.
   ]
 })
 export class AppModule {
-  /** Корень приложения с настройками входа от точки входа. */
-  static forRoot(authSettings: AuthSettings): DynamicModule {
-    return { module: AppModule, imports: [AuthSettingsModule.forRoot(authSettings)] };
+  /** Корень приложения с соединением и настройками входа от точки входа. */
+  static forRoot(options: AppModuleOptions): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [DatabaseModule.forRoot(options.database), AuthSettingsModule.forRoot(options.authSettings)]
+    };
   }
 }

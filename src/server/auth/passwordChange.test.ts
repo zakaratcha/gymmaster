@@ -16,6 +16,7 @@ type ReplacePasswordAndIssueSession = (
 
 type DbApi = {
   migrate(): void;
+  close(): Promise<void>;
   hashPassword(plain: string): Promise<string>;
   issueSession(trainerId: string, expectedPasswordHash: string): string | undefined;
   replacePasswordAndIssueSession: ReplacePasswordAndIssueSession;
@@ -37,15 +38,19 @@ async function loadDbApi(): Promise<DbApi> {
   const { hashPassword } = await import('./password.ts');
   const { SessionsService } = await import('./sessions.service.ts');
 
+  const database = DatabaseService.open();
   const moduleRef = await Test.createTestingModule({
-    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule],
+    imports: [AuthSettingsModule.forRoot(DEFAULT_AUTH_SETTINGS), DatabaseModule.forRoot(database)],
     providers: [SessionsService]
   }).compile();
-  const database = moduleRef.get(DatabaseService);
   const sessionsService = moduleRef.get(SessionsService);
 
   return {
     migrate: () => migrate(database),
+    async close() {
+      await moduleRef.close();
+      database.close();
+    },
     hashPassword,
     issueSession: (trainerId, expectedPasswordHash) => sessionsService.issue(trainerId, expectedPasswordHash),
     replacePasswordAndIssueSession: (trainerId, expectedHash, newHash) =>
@@ -114,7 +119,8 @@ describe('SessionsService.replacePasswordAndIssue', () => {
     expect(sessionToken).not.toBe('');
   });
 
-  afterAll(() => {
+  afterAll(async () => {
+    await api.close();
     rmSync(dbDir, { recursive: true, force: true });
   });
 

@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { WorkoutSessionStatus } from '../../services/workoutSessions/workoutSessions.models.ts';
 import type { AuthContext } from '../auth/authContext.ts';
 import { ConflictError, NotFoundError } from '../common/domainErrors.ts';
+import type { DatabaseService } from '../db/database.service.ts';
 
 const dbDir = mkdtempSync(path.join(tmpdir(), 'gm-cancel-workout-'));
 process.env.GYMMASTER_DB_PATH = path.join(dbDir, 'test.db');
@@ -36,6 +37,7 @@ type ActiveSession = {
 
 type DbApi = {
   migrate(): void;
+  close(): Promise<void>;
   cancel: WorkoutSessionsService['cancel'];
   create: WorkoutSessionsService['create'];
   insertTrainer(): AuthContext;
@@ -46,10 +48,8 @@ type DbApi = {
   activeSessions(clientId: string): readonly ActiveSession[];
 };
 
-async function loadDbApi(): Promise<DbApi> {
+async function loadDbApi(database: DatabaseService): Promise<DbApi> {
   const { migrate } = await import('../db/migrate.ts');
-  const { DatabaseService } = await import('../db/database.service.ts');
-  const { getDb } = await import('../db/client.ts');
   const {
     clients,
     clientSplitTags,
@@ -64,19 +64,20 @@ async function loadDbApi(): Promise<DbApi> {
   const { WorkoutSessionsModule } = await import('./workoutSessions.module.ts');
   const { WorkoutSessionsService } = await import('./workoutSessions.service.ts');
   const moduleRef = await Test.createTestingModule({
-    imports: [DatabaseModule, WorkoutSessionsModule]
+    imports: [DatabaseModule.forRoot(database), WorkoutSessionsModule]
   }).compile();
   const workoutSessionsService = moduleRef.get(WorkoutSessionsService);
 
   return {
-    migrate: () => migrate(new DatabaseService()),
+    migrate: () => migrate(database),
+    close: () => moduleRef.close(),
     cancel: (trainer, clientId, sessionId) => workoutSessionsService.cancel(trainer, clientId, sessionId),
     create: (trainer, clientId, input) => workoutSessionsService.create(trainer, clientId, input),
     insertTrainer() {
       const id = randomUUID();
       const email = `cancel-${id}@local`;
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(trainers)
         .values({ id, email, password: 'hash', status: 'active', admin: 0, createdAt: now, updatedAt: now })
         .run();
@@ -86,7 +87,7 @@ async function loadDbApi(): Promise<DbApi> {
     insertClient(auth) {
       const id = randomUUID();
       const now = new Date().toISOString();
-      getDb()
+      database.db
         .insert(clients)
         .values({ id, trainerId: auth.trainerId, name: 'Анна', createdAt: now, updatedAt: now })
         .run();
@@ -94,7 +95,7 @@ async function loadDbApi(): Promise<DbApi> {
       return id;
     },
     insertSession(auth, status) {
-      const db = getDb();
+      const { db } = database;
       const { trainerId } = auth;
       const clientId = randomUUID();
       const sessionId = randomUUID();
@@ -153,7 +154,7 @@ async function loadDbApi(): Promise<DbApi> {
       return { clientId, sessionId, exerciseRowIds, setRowIds };
     },
     countRows(session) {
-      const db = getDb();
+      const { db } = database;
 
       return {
         sessions: db.select().from(workoutSessions).where(eq(workoutSessions.id, session.sessionId)).all().length,
@@ -175,7 +176,7 @@ async function loadDbApi(): Promise<DbApi> {
       };
     },
     poolTags(clientId) {
-      return getDb()
+      return database.db
         .select({ tag: clientSplitTags.tag })
         .from(clientSplitTags)
         .where(eq(clientSplitTags.clientId, clientId))
@@ -184,7 +185,7 @@ async function loadDbApi(): Promise<DbApi> {
         .map(row => row.tag);
     },
     activeSessions(clientId) {
-      return getDb()
+      return database.db
         .select({ id: workoutSessions.id, splitTag: workoutSessions.splitTag })
         .from(workoutSessions)
         .where(and(eq(workoutSessions.clientId, clientId), eq(workoutSessions.status, 'in_progress')))
@@ -193,7 +194,15 @@ async function loadDbApi(): Promise<DbApi> {
   };
 }
 
+let database: DatabaseService;
+
+beforeAll(async () => {
+  const { DatabaseService } = await import('../db/database.service.ts');
+  database = DatabaseService.open();
+});
+
 afterAll(() => {
+  database.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 
@@ -205,8 +214,12 @@ describe('cancel', () => {
   let auth: AuthContext;
 
   beforeAll(async () => {
-    api = await loadDbApi();
+    api = await loadDbApi(database);
     api.migrate();
+  });
+
+  afterAll(async () => {
+    await api.close();
   });
 
   beforeEach(() => {
@@ -268,8 +281,12 @@ describe('create', () => {
   let auth: AuthContext;
 
   beforeAll(async () => {
-    api = await loadDbApi();
+    api = await loadDbApi(database);
     api.migrate();
+  });
+
+  afterAll(async () => {
+    await api.close();
   });
 
   beforeEach(() => {

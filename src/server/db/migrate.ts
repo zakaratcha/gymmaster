@@ -92,9 +92,13 @@ export function migrate(database: DatabaseService): void {
 }
 
 function main(): void {
-  const database = new DatabaseService();
-  migrate(database);
-  console.info(`Database migrated: ${database.sqlite.name}`);
+  const database = DatabaseService.open();
+  try {
+    migrate(database);
+    console.info(`Database migrated: ${database.sqlite.name}`);
+  } finally {
+    database.close();
+  }
 }
 
 const directRun =

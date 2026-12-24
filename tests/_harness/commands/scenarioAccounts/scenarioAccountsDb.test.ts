@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { INestApplicationContext } from '@nestjs/common';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DatabaseService } from '../../../../src/server/db/database.service';
@@ -27,11 +26,9 @@ type DbApi = {
   readonly dataTableNames: readonly string[];
   /** Email dev-учёток из `DEV_TRAINER_EMAILS`. */
   readonly devTrainerEmails: readonly string[];
+  /** БД, открытая тестом: с ней работают проверяемые функции. */
+  readonly database: DatabaseService;
   migrate(): void;
-  /** Контекст обвязки: создаётся после миграций. */
-  createContext(): Promise<INestApplicationContext>;
-  /** `DatabaseService` из контекста. */
-  databaseOf(context: INestApplicationContext): DatabaseService;
   clear(): void;
   seedAccount(email: string, createdAt: string): string;
   trainerIds(): readonly string[];
@@ -51,12 +48,10 @@ type WorkoutOwner = {
 async function loadDbApi(): Promise<DbApi> {
   const { asc, count, eq, getTableName } = await import('drizzle-orm');
   const { migrate } = await import('../../../../src/server/db/migrate');
-  const { getDb } = await import('../../../../src/server/db/client');
   const schema = await import('../../../../src/server/db/schema');
   const module = await import('./scenarioAccountsDb');
   const { DEV_TRAINER_EMAILS } = await import('../../../../src/server/db/devTrainers');
   const { DatabaseService } = await import('../../../../src/server/db/database.service');
-  const { createTrainersContext } = await import('../../../../src/server/trainers/trainers.context');
   const {
     clients,
     clientSplitTags,
@@ -93,13 +88,14 @@ async function loadDbApi(): Promise<DbApi> {
     workoutSessions
   ] as const;
   const allTables = [trainers, ...dataTables] as const;
+  const database = DatabaseService.open();
+  const { db } = database;
 
   function seedWorkout(
     { trainerId, clientId, exerciseId, customMeasureId }: WorkoutOwner,
     at: string,
     active: boolean
   ): void {
-    const db = getDb();
     const sessionId = randomUUID();
     db.insert(workoutSessions)
       .values({
@@ -141,15 +137,13 @@ async function loadDbApi(): Promise<DbApi> {
   return {
     dataTableNames: sorted(dataTables.map(table => getTableName(table))),
     devTrainerEmails: DEV_TRAINER_EMAILS,
-    migrate: () => migrate(new DatabaseService()),
-    createContext: createTrainersContext,
-    databaseOf: context => context.get(DatabaseService),
+    database,
+    migrate: () => migrate(database),
     module,
     clear() {
-      getDb().delete(trainers).run();
+      db.delete(trainers).run();
     },
     seedAccount(email, createdAt) {
-      const db = getDb();
       const trainerId = randomUUID();
       const at = createdAt;
       db.insert(trainers)
@@ -234,7 +228,7 @@ async function loadDbApi(): Promise<DbApi> {
       return trainerId;
     },
     trainerIds() {
-      return getDb()
+      return db
         .select({ id: trainers.id })
         .from(trainers)
         .all()
@@ -243,16 +237,16 @@ async function loadDbApi(): Promise<DbApi> {
     tableCounts() {
       const counts: Record<string, number> = {};
       for (const table of allTables) {
-        counts[getTableName(table)] = getDb().select({ value: count() }).from(table).get()?.value ?? 0;
+        counts[getTableName(table)] = db.select({ value: count() }).from(table).get()?.value ?? 0;
       }
       return counts;
     },
     trainerRows(trainerId) {
       const rows: Record<string, TableRows> = {
-        trainers: getDb().select().from(trainers).where(eq(trainers.id, trainerId)).all()
+        trainers: db.select().from(trainers).where(eq(trainers.id, trainerId)).all()
       };
       for (const table of dataTables) {
-        rows[getTableName(table)] = getDb()
+        rows[getTableName(table)] = db
           .select()
           .from(table)
           .where(eq(table.trainerId, trainerId))
@@ -265,7 +259,6 @@ async function loadDbApi(): Promise<DbApi> {
 }
 
 let api: DbApi;
-let context: INestApplicationContext | undefined;
 let database: DatabaseService;
 
 /** Учётки фикстуры: id по email. */
@@ -320,8 +313,7 @@ let unmarked: readonly string[] = [];
 beforeAll(async () => {
   api = await loadDbApi();
   api.migrate();
-  context = await api.createContext();
-  database = api.databaseOf(context);
+  database = api.database;
   unmarked = [...api.devTrainerEmails, legacyTrainer, 'x@local'];
 });
 
@@ -329,8 +321,8 @@ beforeEach(() => {
   api.clear();
 });
 
-afterAll(async () => {
-  await context?.close();
+afterAll(() => {
+  database.close();
   rmSync(dbDir, { recursive: true, force: true });
 });
 
