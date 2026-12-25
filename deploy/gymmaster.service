@@ -1,0 +1,35 @@
+# GymMaster на домашнем сервере, только для внутренней сети. Ставится скриптом scripts/deploy.sh в /etc/systemd/system/.
+# Логи: journalctl -u gymmaster -f -o cat
+[Unit]
+Description=GymMaster — веб-кабинет тренера
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gymmaster
+Group=gymmaster
+WorkingDirectory=/opt/gymmaster
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=GYMMASTER_HOST=0.0.0.0
+# Внутренняя сеть работает по HTTP, с флагом Secure вход не сработает. На хостинге с HTTPS строку удалить.
+Environment=GYMMASTER_COOKIE_SECURE=false
+ExecStart=/opt/node26/bin/node dist/server/index.js
+Restart=on-failure
+RestartSec=5
+# На сервере живут и другие сервисы: ошибка здесь не должна отнять у них память.
+MemoryMax=768M
+UMask=0077
+# Код принадлежит root, на запись доступны только данные.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/gymmaster/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

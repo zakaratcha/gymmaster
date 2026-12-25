@@ -1,0 +1,9 @@
+[Unit]
+Description=GymMaster — ежедневная резервная копия БД
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Europe/Moscow
+Persistent=true
+
+[Install]
+WantedBy=timers.target

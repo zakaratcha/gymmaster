@@ -1,0 +1,22 @@
+# Снимок БД GymMaster на диск бэкапов. Запускает gymmaster-backup.timer и scripts/deploy.sh перед обновлением.
+[Unit]
+Description=GymMaster — резервная копия БД
+# Без диска бэкапов снимок лёг бы на системный диск: лучше явная ошибка.
+AssertPathIsMountPoint=/mnt/backup
+
+[Service]
+Type=oneshot
+User=gymmaster
+Group=gymmaster
+WorkingDirectory=/opt/gymmaster
+# «$$» и «%%» — экранирование systemd: shell получает $(date +%Y…).
+ExecStart=/bin/sh -c 'exec /opt/node26/bin/node dist/server/db/backup.js "/mnt/backup/gymmaster/gymmaster-$$(date +%%Y%%m%%d-%%H%%M%%S).db"'
+ExecStartPost=/usr/bin/find /mnt/backup/gymmaster -name gymmaster-*.db -mtime +14 -delete
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+# Данные на запись: SQLite в режиме WAL создаёт рядом с БД служебные файлы и при чтении.
+ReadWritePaths=/opt/gymmaster/data /mnt/backup/gymmaster
