@@ -91,6 +91,12 @@ sudo -n systemctl start gymmaster gymmaster-backup.timer
 for _ in $(seq 30); do
   if systemctl is-active --quiet gymmaster && curl -fs -m 2 -o /dev/null http://127.0.0.1:3000/; then
     echo "✓ gymmaster запущен"
+    domain=$(sudo -n sed -n 's/^HOME_DOMAIN=//p' /etc/caddy/caddy.env 2>/dev/null || true)
+    if [ -n "$domain" ]; then
+      echo "✓ https://gymmaster.$domain"
+    else
+      echo "! Общий вход не настроен, приложение доступно только на самом сервере: scripts/setup-caddy.sh"
+    fi
     exit 0
   fi
   sleep 1
@@ -100,5 +106,3 @@ systemctl status gymmaster --no-pager | head -20 || true
 journalctl -u gymmaster -n 30 --no-pager -o cat
 exit 1
 REMOTE
-
-echo "✓ http://$HOST:3000"

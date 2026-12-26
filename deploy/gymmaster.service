@@ -1,4 +1,4 @@
-# GymMaster на домашнем сервере, только для внутренней сети. Ставится скриптом scripts/deploy.sh в /etc/systemd/system/.
+# GymMaster на домашнем сервере: слушает 127.0.0.1, снаружи доступен через Caddy (deploy/caddy). Ставится скриптом scripts/deploy.sh в /etc/systemd/system/.
 # Логи: journalctl -u gymmaster -f -o cat
 [Unit]
 Description=GymMaster — веб-кабинет тренера
@@ -12,9 +12,8 @@ Group=gymmaster
 WorkingDirectory=/opt/gymmaster
 Environment=NODE_ENV=production
 Environment=PORT=3000
-Environment=GYMMASTER_HOST=0.0.0.0
-# Внутренняя сеть работает по HTTP, с флагом Secure вход не сработает. На хостинге с HTTPS строку удалить.
-Environment=GYMMASTER_COOKIE_SECURE=false
+# Общий вход (deploy/caddy) ходит к приложению с 127.0.0.1: адрес клиента берётся из его X-Forwarded-For.
+Environment=GYMMASTER_TRUST_PROXY=loopback
 ExecStart=/opt/node26/bin/node dist/server/index.js
 Restart=on-failure
 RestartSec=5

@@ -1,0 +1,15 @@
+# Общий вход домашнего сервера: каждый сайт — своё имя вида <сайт>.<домен>, порт приложения в адресе не нужен.
+# Ставится скриптом scripts/setup-caddy.sh в /etc/caddy/. HOME_DOMAIN и DUCKDNS_API_TOKEN — в /etc/caddy/caddy.env.
+
+# Один сертификат на все сайты. Проверка через DNS: сервер не нужно открывать в интернет.
+*.{$HOME_DOMAIN} {
+	tls {
+		dns duckdns {env.DUCKDNS_API_TOKEN}
+		# DNS провайдера может не показать свежую запись.
+		resolvers 1.1.1.1 8.8.8.8
+	}
+	# Имя, для которого нет файла в sites/.
+	abort
+}
+
+import /etc/caddy/sites/*.caddy
