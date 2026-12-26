@@ -277,6 +277,22 @@ sudo -u gymmaster /opt/node26/bin/node /opt/gymmaster/dist/server/trainers/admin
 
 Новому серверу до первой выкладки нужны SSH по ключу, `sudo` без пароля, `rsync`, `curl`, смонтированный `/mnt/backup` и Node 26 с [nodejs.org](https://nodejs.org/dist/), распакованный в `/opt`, со ссылкой `/opt/node26`. Пользователя, папки и unit-файлы создаёт скрипт.
 
+### Тестовый стенд
+
+Отдельный сайт `https://gymmaster-test.<имя>.duckdns.org` на том же сервере для проверки веток и прототипов. У него свои БД, пользователь `gymmaster-test`, порт 3001 и папка `/opt/gymmaster-test`, оранжевая иконка и название «GymMaster Тест». Копий БД нет.
+
+```bash
+scripts/deploy.sh test
+```
+
+Выкладывается рабочая копия из любой ветки. Рабочую версию скрипт выкладывает только из `main`, обойти — `ALLOW_BRANCH=1`. Администратор стенда:
+
+```bash
+ssh -t 192.168.68.100 'cd /opt/gymmaster-test && sudo -u gymmaster-test /opt/node26/bin/node dist/server/trainers/adminCli.js create <email>'
+```
+
+Начать с пустой БД — остановить `gymmaster-test`, удалить `/opt/gymmaster-test/data/gymmaster.db*` и запустить снова.
+
 ### HTTPS и несколько сайтов
 
 Caddy на портах 80 и 443 принимает запросы ко всем сайтам сервера и различает их по имени: `https://gymmaster.<имя>.duckdns.org`, `https://<другой сайт>.<имя>.duckdns.org`. Порт в адресе не нужен, с HTTP Caddy перенаправляет на HTTPS. Сертификат один на все сайты и получается через DNS, поэтому порты сервера в интернет не открывайте.

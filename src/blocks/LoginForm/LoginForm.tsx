@@ -81,7 +81,7 @@ export const LoginForm: FC = observer(() => {
         <span aria-hidden='true' className={cnLoginForm('Logo')}>
           <LightningBoltIcon />
         </span>
-        <h1 className={cnLoginForm('Title')}>GymMaster</h1>
+        <h1 className={cnLoginForm('Title')}>{import.meta.env.VITE_STAND_NAME ?? 'GymMaster'}</h1>
         <p className={cnLoginForm('Subtitle')}>Кабинет тренера</p>
         <form className={cnLoginForm('Form')} onSubmit={handleSubmit}>
           <Loading visible={state.submitting} />

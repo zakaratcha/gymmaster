@@ -1,0 +1,34 @@
+# Тестовый стенд GymMaster: своя БД, свой пользователь, порт 3001. Ставится командой scripts/deploy.sh test.
+# Логи: journalctl -u gymmaster-test -f -o cat
+[Unit]
+Description=GymMaster — тестовый стенд
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gymmaster-test
+Group=gymmaster-test
+WorkingDirectory=/opt/gymmaster-test
+Environment=NODE_ENV=production
+Environment=PORT=3001
+# Общий вход (deploy/caddy) ходит к приложению с 127.0.0.1: адрес клиента берётся из его X-Forwarded-For.
+Environment=GYMMASTER_TRUST_PROXY=loopback
+ExecStart=/opt/node26/bin/node dist/server/index.js
+Restart=on-failure
+RestartSec=5
+# На сервере живут и другие сервисы: ошибка здесь не должна отнять у них память.
+MemoryMax=768M
+UMask=0077
+# Код принадлежит root, на запись доступны только данные.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/gymmaster-test/data
+ProtectKernelTunables=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target
